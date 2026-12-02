@@ -50,6 +50,7 @@ interface HomeViewProps {
   records: WorkRecord[];
   adjustments: PeriodAdjustment[];
   activeSession: ActiveSession | null;
+  openClockOutSignal?: number;
   onClockIn: (isHoliday: boolean) => void;
   onClockInWithPreset: (hour: number, minute: number, isHoliday: boolean, dayOffset?: number) => void;
   onClockOut: (endEpochMillis?: number) => void;
@@ -72,6 +73,7 @@ export function HomeView({
   records,
   adjustments,
   activeSession,
+  openClockOutSignal = 0,
   onClockIn,
   onClockInWithPreset,
   onClockOut,
@@ -89,6 +91,12 @@ export function HomeView({
   const [showCancelModal, setShowCancelModal] = useState(false);
   const [showCustomStartModal, setShowCustomStartModal] = useState(false);
   const [clockOutPromptMillis, setClockOutPromptMillis] = useState<number | null>(null);
+
+  useEffect(() => {
+    if (openClockOutSignal > 0 && activeSession) {
+      setClockOutPromptMillis(Date.now());
+    }
+  }, [openClockOutSignal, activeSession]);
 
   // 근무 중 1초마다, 퇴근 상태에서는 15초마다 시계 갱신
   useEffect(() => {
@@ -347,7 +355,7 @@ export function HomeView({
                 <span>
                   정규 {String(settings.regularStartHour).padStart(2, '0')}:
                   {String(settings.regularStartMinute).padStart(2, '0')} ·{' '}
-                  {settings.enableClockInSnap ? '자동 스냅 ON' : '실제 시각'}
+                  {settings.enableClockInSnap ? `${settings.clockInUnitMinutes}분 스냅 ON` : '실제 시각'}
                 </span>
               )}
             </div>

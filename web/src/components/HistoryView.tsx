@@ -39,9 +39,18 @@ export function HistoryView({
   const [modalMode, setModalMode] = useState<null | { editing: WorkRecord | null }>(null);
   const [deleteTargetId, setDeleteTargetId] = useState<string | null>(null);
 
+  const todayStr = todayLocalDateStr();
   const period = useMemo(
-    () => getBillingPeriod(todayLocalDateStr(), settings.periodStartDay, periodOffset),
-    [settings.periodStartDay, periodOffset],
+    () => getBillingPeriod(todayStr, settings.periodStartDay, periodOffset),
+    [todayStr, settings.periodStartDay, periodOffset],
+  );
+  const currentPeriod = useMemo(
+    () => getBillingPeriod(todayStr, settings.periodStartDay, 0),
+    [todayStr, settings.periodStartDay],
+  );
+  const prevPeriod = useMemo(
+    () => getBillingPeriod(todayStr, settings.periodStartDay, -1),
+    [todayStr, settings.periodStartDay],
   );
 
   const periodRecords = useMemo(
@@ -72,6 +81,37 @@ export function HistoryView({
   return (
     <div className="space-y-4">
       <section className="rounded-2xl bg-[#111827] p-4 ring-1 ring-white/8">
+        <div className="mb-3 grid grid-cols-2 gap-1.5">
+          <button
+            type="button"
+            onClick={() => setPeriodOffset(0)}
+            className={`rounded-xl px-2.5 py-2 text-left transition ${
+              periodOffset === 0
+                ? 'bg-emerald-500/20 text-emerald-200 ring-1 ring-emerald-400/60'
+                : 'bg-[#0b1120] text-slate-400 ring-1 ring-white/6 hover:text-slate-200'
+            }`}
+          >
+            <div className="text-[11px] font-bold">이번 달</div>
+            <div className="mt-0.5 tabular-nums text-[10px] opacity-80">
+              {currentPeriod.startDate.slice(5)} ~ {currentPeriod.endDate.slice(5)}
+            </div>
+          </button>
+          <button
+            type="button"
+            onClick={() => setPeriodOffset(-1)}
+            className={`rounded-xl px-2.5 py-2 text-left transition ${
+              periodOffset === -1
+                ? 'bg-sky-500/20 text-sky-200 ring-1 ring-sky-400/60'
+                : 'bg-[#0b1120] text-slate-400 ring-1 ring-white/6 hover:text-slate-200'
+            }`}
+          >
+            <div className="text-[11px] font-bold">전달 (마감)</div>
+            <div className="mt-0.5 tabular-nums text-[10px] opacity-80">
+              {prevPeriod.startDate.slice(5)} ~ {prevPeriod.endDate.slice(5)}
+            </div>
+          </button>
+        </div>
+
         <div className="flex items-center justify-between">
           <button
             type="button"
@@ -238,7 +278,7 @@ export function HistoryView({
       {modalMode && (
         <RecordFormModal
           initial={modalMode.editing}
-          defaultBreakMinutes={settings.defaultBreakMinutes}
+          settings={settings}
           onClose={() => setModalMode(null)}
           onSave={(rec) => {
             if (modalMode.editing) {
@@ -270,12 +310,12 @@ export function HistoryView({
 
 function RecordFormModal({
   initial,
-  defaultBreakMinutes,
+  settings,
   onClose,
   onSave,
 }: {
   initial: WorkRecord | null;
-  defaultBreakMinutes: number;
+  settings: SalarySettings;
   onClose: () => void;
   onSave: (record: WorkRecord) => void;
 }) {
@@ -292,9 +332,18 @@ function RecordFormModal({
     initial ? initial.isHoliday : isWeekend(todayLocalDateStr()),
   );
   const [breakMinutes, setBreakMinutes] = useState(() =>
-    initial ? initial.breakMinutes : defaultBreakMinutes,
+    initial ? initial.breakMinutes : settings.defaultBreakMinutes,
   );
   const [memo, setMemo] = useState(() => initial?.memo ?? '');
+
+  const previewShift = useMemo(() => {
+    const [sh, sm] = startTime.split(':').map(Number);
+    const [eh, em] = endTime.split(':').map(Number);
+    const startMs = localDateTimeToMillis(dateStr, sh || 0, sm || 0);
+    let endMs = localDateTimeToMillis(dateStr, eh || 0, em || 0);
+    if (endMs <= startMs) endMs += 24 * 60 * 60 * 1000;
+    return calculateShift(startMs, endMs, isHoliday, Math.max(0, Math.trunc(breakMinutes)), settings);
+  }, [dateStr, startTime, endTime, isHoliday, breakMinutes, settings]);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -392,6 +441,19 @@ function RecordFormModal({
               placeholder="예: 특근, 야간 작업"
               className="mt-1 w-full rounded-xl bg-[#0b1120] px-3 py-2.5 text-sm text-white ring-1 ring-white/10"
             />
+          </div>
+
+          {/* 실시간 계산 미리보기 */}
+          <div className="flex items-center justify-between rounded-xl bg-[#0b1120] px-3.5 py-2.5 text-xs ring-1 ring-white/8 tabular-nums">
+            <span className="text-slate-400">
+              예상 실근무 <strong className="text-slate-100">{formatHours(previewShift.totalWorkedHours)}</strong>
+              {previewShift.nightHolidayHours > 0
+                ? ` · 야간 ${formatHours(previewShift.nightHolidayHours)}`
+                : ''}
+            </span>
+            <span className="font-bold text-emerald-400">
+              수당 +{formatWon(previewShift.totalExtraPay)}
+            </span>
           </div>
         </div>
 

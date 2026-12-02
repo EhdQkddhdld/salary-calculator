@@ -71,12 +71,13 @@ object LocationNotificationHelper {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
+        val cfg = LocationConfigStore(context).load()
         val rawStr = formatTime(rawMillis)
         val recStr = formatTime(recognizedMillis)
         val notif = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_app_launcher)
             .setContentTitle("자동 출근 완료 · 인정 $recStr")
-            .setContentText("회사 도착($rawStr)이 감지되어 30분 단위 스냅으로 출근 기록을 시작했습니다.")
+            .setContentText("회사 도착($rawStr)이 감지되어 ${cfg.clockInUnitMinutes}분 단위 스냅으로 출근 기록을 시작했습니다.")
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setAutoCancel(true)
             .setContentIntent(openAppPendingIntent(context))
@@ -121,7 +122,7 @@ object LocationNotificationHelper {
     }
 
     /**
-     * 퇴근 감지 알림: 이탈 시각 기준 15분 단위 2개 후보 선택 (예: 20:19 이탈 -> [20:00 퇴근] / [20:15 퇴근])
+     * 퇴근 감지 알림: 이탈 시각 기준 설정 단위 2개 후보 + [직접 선택] 확장 버튼
      */
     fun showExitQuarterPromptNotification(
         context: Context,
@@ -159,16 +160,28 @@ object LocationNotificationHelper {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
+        val expandIntent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+            putExtra(MainActivity.EXTRA_OPEN_CLOCKOUT_PROMPT, true)
+        }
+        val expandPending = PendingIntent.getActivity(
+            context,
+            2123,
+            expandIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
         val prefix = if (isTest) "[테스트] " else ""
         val notif = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_app_launcher)
             .setContentTitle("${prefix}회사 이탈 ($exitStr) · 퇴근 시각 선택")
-            .setContentText("퇴근 기록을 $earlierStr 또는 $nearStr 중 어느 시각으로 저장할까요?")
+            .setContentText("퇴근 기록을 $earlierStr 또는 $nearStr 중 선택하거나 앱에서 확장 선택하세요.")
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setAutoCancel(true)
-            .setContentIntent(openAppPendingIntent(context))
+            .setContentIntent(expandPending)
             .addAction(0, "$earlierStr 퇴근", opt1Pending)
             .addAction(0, "$nearStr 퇴근", opt2Pending)
+            .addAction(0, "직접 선택", expandPending)
             .build()
 
         val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager

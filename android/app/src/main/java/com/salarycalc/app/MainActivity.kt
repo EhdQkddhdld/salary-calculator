@@ -51,6 +51,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var locationStore: LocationConfigStore
     private var loadedFallback = false
     private var pageReady = false
+    private var pendingOpenClockOutPrompt = false
     private var fileChooserCallback: ValueCallback<Array<Uri>>? = null
 
     private val fileChooserLauncher = registerForActivityResult(
@@ -97,6 +98,7 @@ class MainActivity : ComponentActivity() {
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        pendingOpenClockOutPrompt = intent?.getBooleanExtra(EXTRA_OPEN_CLOCKOUT_PROMPT, false) == true
 
         WindowCompat.setDecorFitsSystemWindows(window, false)
         WindowInsetsControllerCompat(window, window.decorView).apply {
@@ -163,6 +165,10 @@ class MainActivity : ComponentActivity() {
                     pageReady = true
                     pushNativeStateToWebView()
                     pushLocationStatusToWebView(locationStore.exportStatusJson())
+                    if (pendingOpenClockOutPrompt) {
+                        pendingOpenClockOutPrompt = false
+                        triggerManualClockOutPromptInWebView()
+                    }
                 }
 
                 override fun onReceivedError(
@@ -250,6 +256,19 @@ class MainActivity : ComponentActivity() {
             webView.loadUrl(BuildConfig.WEBAPP_URL)
         } else {
             loadOfflineFallback()
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (intent.getBooleanExtra(EXTRA_OPEN_CLOCKOUT_PROMPT, false)) {
+            if (pageReady) {
+                pushNativeStateToWebView()
+                triggerManualClockOutPromptInWebView()
+            } else {
+                pendingOpenClockOutPrompt = true
+            }
         }
     }
 
@@ -341,6 +360,13 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun triggerManualClockOutPromptInWebView() {
+        val script = "window.__openManualClockOutPrompt && window.__openManualClockOutPrompt();"
+        webView.post {
+            webView.evaluateJavascript(script, null)
+        }
+    }
+
     private fun isNetworkAvailable(): Boolean {
         val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return false
         val network = cm.activeNetwork ?: return false
@@ -349,6 +375,7 @@ class MainActivity : ComponentActivity() {
     }
 
     companion object {
+        const val EXTRA_OPEN_CLOCKOUT_PROMPT = "extra_open_clockout_prompt"
         private const val LOCAL_ASSET_HOST = "appassets.androidplatform.net"
         private const val LOCAL_BUNDLE_URL =
             "https://appassets.androidplatform.net/assets/web/index.html"

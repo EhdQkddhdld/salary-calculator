@@ -96,13 +96,60 @@ class SalaryWidgetProvider : AppWidgetProvider() {
                 activeStartMillis = active?.recognizedStartEpochMillis,
                 activeIsHoliday = active?.isHoliday ?: false
             )
-            val weekly = SalaryCalculator.calculateWeeklySummary(
-                referenceDate = today,
-                records = records,
-                settings = settings,
-                activeStartMillis = active?.recognizedStartEpochMillis,
-                activeIsHoliday = active?.isHoliday ?: false
-            )
+
+            // 16~15 정산 기간 실제 일 누적 급여 + 비례 세금/공제 (홈 화면과 동일 기준)
+            val nowMillis = System.currentTimeMillis()
+            val weekdayDates = mutableSetOf<LocalDate>()
+            var completedExtra = 0L
+            for (r in records) {
+                if (!SalaryCalculator.isInPeriod(r, period)) continue
+                val b = SalaryCalculator.calculateShift(
+                    r.recognizedStartEpochMillis,
+                    r.endEpochMillis,
+                    r.isHoliday,
+                    r.breakMinutes,
+                    settings
+                )
+                if (b.regularHours > 0.0) weekdayDates.add(SalaryCalculator.recordDate(r))
+                completedExtra += b.totalExtraPay
+            }
+            var baseAccrued = weekdayDates.size * settings.dailyBasePay
+            var extraAccrued = completedExtra
+            var liveCarry = 0L
+            if (active != null) {
+                val live = SalaryCalculator.calculateLiveEarnings(
+                    active.recognizedStartEpochMillis,
+                    nowMillis,
+                    active.isHoliday,
+                    settings
+                )
+                val activeDate = Instant.ofEpochMilli(active.recognizedStartEpochMillis)
+                    .atZone(ZoneId.systemDefault())
+                    .toLocalDate()
+                if (!live.isPendingStart && !activeDate.isBefore(period.startDate) && !activeDate.isAfter(period.endDate)) {
+                    if (!weekdayDates.contains(activeDate)) {
+                        baseAccrued += live.baseAccrued
+                        liveCarry = live.totalLiveWon - (live.baseAccrued + live.extraAccrued)
+                    }
+                    extraAccrued += live.extraAccrued
+                }
+            }
+            val accruedGross = baseAccrued + extraAccrued + liveCarry + monthly.bonusAndExtraAllowance
+            val refGross = maxOf(monthly.grossPay, accruedGross)
+            val ratio = if (refGross > 0L && accruedGross > 0L) minOf(1.0, accruedGross.toDouble() / refGross.toDouble()) else 0.0
+            val incTax = SalaryCalculator.floorToTen(monthly.incomeTax * ratio)
+            val localTax = SalaryCalculator.floorToTen(incTax * 0.1)
+            val hBase = SalaryCalculator.floorToTen(monthly.healthInsuranceBase * ratio)
+            val hLtc = SalaryCalculator.floorToTen(monthly.healthInsuranceLongTerm * ratio)
+            val pen = SalaryCalculator.floorToTen(monthly.nationalPension * ratio)
+            val emp = SalaryCalculator.floorToTen(accruedGross * settings.employmentInsuranceRate)
+            val union = SalaryCalculator.floorToTen(monthly.unionFee * ratio)
+            val accruedDed = if (accruedGross > 0L) {
+                incTax + localTax + hBase + hLtc + pen + emp + union + monthly.extraDeduction
+            } else {
+                monthly.extraDeduction
+            }
+            val accruedNetPay = (accruedGross - accruedDed).coerceAtLeast(0L)
 
             val views = RemoteViews(context.packageName, R.layout.widget_salary)
 
@@ -126,10 +173,10 @@ class SalaryWidgetProvider : AppWidgetProvider() {
             )
             views.setOnClickPendingIntent(R.id.widget_action_button, togglePending)
 
-            views.setTextViewText(R.id.widget_net_pay, "월 ${wonFormat.format(monthly.netPay)}원")
+            views.setTextViewText(R.id.widget_net_pay, "누적 ${wonFormat.format(accruedNetPay)}원")
             views.setTextViewText(
                 R.id.widget_sub_info,
-                "일 ${wonFormat.format(daily.totalDailyPay)}원 · 주 ${wonFormat.format(weekly.totalWeeklyPay)}원"
+                "오늘 ${wonFormat.format(daily.totalDailyPay)}원 · ${period.startDate.monthValue}/${period.startDate.dayOfMonth}~${period.endDate.monthValue}/${period.endDate.dayOfMonth}"
             )
 
             if (active != null) {

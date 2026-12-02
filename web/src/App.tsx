@@ -31,6 +31,7 @@ export function App() {
   const [state, setState] = useState<AppStateSnapshot>(() => loadInitialState());
   const [tab, setTab] = useState<NavTab>('home');
   const [toast, setToast] = useState<string | null>(null);
+  const [openClockOutSignal, setOpenClockOutSignal] = useState(0);
 
   const showToast = useCallback((msg: string) => {
     setToast(msg);
@@ -45,6 +46,19 @@ export function App() {
     return subscribeNativeStateUpdates((nativeState) => {
       setState(nativeState);
     });
+  }, []);
+
+  useEffect(() => {
+    const handler = () => {
+      setTab('home');
+      setOpenClockOutSignal((n) => n + 1);
+    };
+    window.__openManualClockOutPrompt = handler;
+    return () => {
+      if (window.__openManualClockOutPrompt === handler) {
+        delete window.__openManualClockOutPrompt;
+      }
+    };
   }, []);
 
   const handleClockIn = (isHoliday: boolean) => {
@@ -255,6 +269,7 @@ export function App() {
               records={state.records}
               adjustments={state.adjustments}
               activeSession={state.activeSession}
+              openClockOutSignal={openClockOutSignal}
               onClockIn={handleClockIn}
               onClockInWithPreset={handleClockInWithPreset}
               onClockOut={handleClockOut}

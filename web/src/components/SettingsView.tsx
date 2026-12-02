@@ -864,13 +864,18 @@ export function SettingsView({
         </button>
       </SectionCard>
 
-      {/* 앱 환경 정보 푸터 */}
-      <div className="flex items-center justify-between px-1 pb-2 text-[11px] text-slate-500">
-        <div className="flex items-center gap-1.5">
-          <Smartphone className="h-3.5 w-3.5" />
-          <span>{bridgeActive ? 'Android 위젯 · 위치 연동 지원' : '웹 PWA 로컬 전용 모드'}</span>
+      {/* 앱 환경 정보 & 비영리 저작권 푸터 */}
+      <div className="space-y-1 px-1 pb-2 text-[11px] text-slate-500">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-1.5">
+            <Smartphone className="h-3.5 w-3.5" />
+            <span>{bridgeActive ? 'Android 위젯 · 위치 연동 지원' : '웹 PWA 로컬 전용 모드'}</span>
+          </div>
+          <span>v2.1.1</span>
         </div>
-        <span>v2.1.0</span>
+        <div className="text-[10px] text-slate-600">
+          © 2026 EhdQkddhdld · 비영리 개인 사용 전용 (상업적 이용 금지)
+        </div>
       </div>
 
       {showResetConfirm && (
