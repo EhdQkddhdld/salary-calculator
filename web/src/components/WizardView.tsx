@@ -261,7 +261,7 @@ export function WizardView({ currentSettings, onApplySettings }: WizardViewProps
             </div>
             <div className="mt-1 flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
               <span className="tabular-nums text-base font-extrabold text-white">
-                {showAfterTax ? '월 실수령(잔업0)' : '월 고정'} {formatWon(displayMonthly)}
+                월 고정 {formatWon(displayMonthly)}
               </span>
               <span className="tabular-nums text-xs font-semibold text-emerald-400">
                 시급{' '}
