@@ -4,7 +4,9 @@ import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
+import android.os.Build
 import android.os.SystemClock
+import android.util.SizeF
 import android.view.View
 import android.widget.RemoteViews
 import com.salarycalc.app.R
@@ -15,6 +17,8 @@ import java.util.Locale
 /**
  * 4×1 가로 슬림 티커 바 위젯
  * - 세로 1칸 컴팩트 바에 1초 실시간 타이머 + 오늘 세후 금액 + 초록/빨강 세금 게이지 + 출근/퇴근 버튼 탑재
+ * - 배치: [↻ + 상태/타이머] [금액 + 초당 금액 / 긴 게이지 + 누적] [출근·퇴근]
+ * - Android 12+ 에서는 위젯 폭에 따라 넓은/컴팩트 레이아웃 자동 전환
  */
 class SlimBarWidgetProvider : AppWidgetProvider() {
 
@@ -44,13 +48,37 @@ class SlimBarWidgetProvider : AppWidgetProvider() {
             }
         }
 
+        /** 이 폭(dp) 이상이면 큰 레이아웃, 미만이면 컴팩트 레이아웃 */
+        private const val WIDE_MIN_WIDTH_DP = 440f
+
         private fun updateWidget(
             context: Context,
             appWidgetManager: AppWidgetManager,
             appWidgetId: Int,
             snap: WidgetDisplaySnapshot
         ) {
-            val views = RemoteViews(context.packageName, R.layout.widget_slim_bar)
+            val views = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                RemoteViews(
+                    mapOf(
+                        SizeF(200f, 40f) to buildViews(context, snap, compact = true),
+                        SizeF(WIDE_MIN_WIDTH_DP, 40f) to buildViews(context, snap, compact = false)
+                    )
+                )
+            } else {
+                buildViews(context, snap, compact = false)
+            }
+            appWidgetManager.updateAppWidget(appWidgetId, views)
+        }
+
+        private fun buildViews(
+            context: Context,
+            snap: WidgetDisplaySnapshot,
+            compact: Boolean
+        ): RemoteViews {
+            val views = RemoteViews(
+                context.packageName,
+                if (compact) R.layout.widget_slim_bar_compact else R.layout.widget_slim_bar
+            )
             views.setOnClickPendingIntent(
                 R.id.slim_body_area,
                 WidgetDataHelper.openAppPendingIntent(context, 2230)
@@ -84,6 +112,7 @@ class SlimBarWidgetProvider : AppWidgetProvider() {
                     views.setViewVisibility(R.id.slim_chronometer, View.GONE)
                     views.setViewVisibility(R.id.slim_timer_idle, View.VISIBLE)
                     views.setTextViewText(R.id.slim_timer_idle, "$recStr 대기")
+                    views.setViewVisibility(R.id.slim_rate, View.GONE)
                     views.setTextViewText(
                         R.id.slim_sub,
                         "누적 ${WidgetDataHelper.wonFormat.format(snap.accruedNetPay)}원"
@@ -94,9 +123,15 @@ class SlimBarWidgetProvider : AppWidgetProvider() {
                     views.setViewVisibility(R.id.slim_timer_idle, View.GONE)
                     views.setViewVisibility(R.id.slim_chronometer, View.VISIBLE)
                     views.setChronometer(R.id.slim_chronometer, baseElapsed, null, true)
+                    // 초당 금액은 금액 옆, 누적은 게이지 옆 (누적에는 오늘 실시간 금액 포함 → 함께 상승)
+                    views.setTextViewText(
+                        R.id.slim_rate,
+                        String.format(Locale.KOREA, "+%.2f원/초", snap.perSecNetRate)
+                    )
+                    views.setViewVisibility(R.id.slim_rate, if (compact) View.GONE else View.VISIBLE)
                     views.setTextViewText(
                         R.id.slim_sub,
-                        String.format(Locale.KOREA, "+%.2f원/초 세후", snap.perSecNetRate)
+                        "누적 ${WidgetDataHelper.wonFormat.format(snap.accruedNetPay)}원"
                     )
                 }
             } else {
@@ -108,7 +143,8 @@ class SlimBarWidgetProvider : AppWidgetProvider() {
                 views.setChronometer(R.id.slim_chronometer, SystemClock.elapsedRealtime(), null, false)
                 views.setViewVisibility(R.id.slim_chronometer, View.GONE)
                 views.setViewVisibility(R.id.slim_timer_idle, View.VISIBLE)
-                views.setTextViewText(R.id.slim_timer_idle, "오늘 세후")
+                views.setTextViewText(R.id.slim_timer_idle, "00:00:00")
+                views.setViewVisibility(R.id.slim_rate, View.GONE)
                 views.setTextViewText(
                     R.id.slim_sub,
                     "누적 ${WidgetDataHelper.wonFormat.format(snap.accruedNetPay)}원"
@@ -122,7 +158,7 @@ class SlimBarWidgetProvider : AppWidgetProvider() {
                 views.setViewVisibility(R.id.slim_tax_bar, View.GONE)
             }
 
-            appWidgetManager.updateAppWidget(appWidgetId, views)
+            return views
         }
     }
 }
