@@ -91,6 +91,7 @@ export function HomeView({
   const [showCancelModal, setShowCancelModal] = useState(false);
   const [showCustomStartModal, setShowCustomStartModal] = useState(false);
   const [clockOutPromptMillis, setClockOutPromptMillis] = useState<number | null>(null);
+  const [tickerAfterTax, setTickerAfterTax] = useState(true);
 
   useEffect(() => {
     if (openClockOutSignal > 0 && activeSession) {
@@ -373,61 +374,143 @@ export function HomeView({
         </div>
 
         {/* 오늘 대형 실시간 일 급여 티커 (근무 중) OR 오늘 완료된 일 급여 요약 (퇴근 후) */}
-        {activeSession && liveSnapshot ? (
-          <div className="mt-3.5 rounded-2xl bg-[#0b1120] p-4 ring-1 ring-white/10">
-            <div className="flex items-center justify-between gap-2">
-              <span className="rounded-md bg-emerald-500/15 px-2 py-0.5 text-xs font-bold text-emerald-300">
-                {liveSnapshot.modeLabel}
-              </span>
-              <span className="tabular-nums font-mono text-base font-bold text-slate-200">
-                {liveSnapshot.timerText}
-              </span>
-            </div>
+        {(() => {
+          const regularDed = Math.max(0, periodSummary.totalDeduction - periodSummary.extraDeduction);
+          const effectiveTaxRate =
+            periodSummary.grossPay > 0
+              ? Math.min(0.6, Math.max(0, regularDed / periodSummary.grossPay))
+              : 0;
+          const netFactor = 1 - effectiveTaxRate;
 
-            <div className="mt-3 flex flex-wrap items-baseline justify-between gap-2">
-              <div className="tabular-nums text-4xl font-black tracking-tight text-white sm:text-5xl">
-                {formatWon(liveSnapshot.totalLiveWon)}
+          if (activeSession && liveSnapshot) {
+            const liveGross = liveSnapshot.totalLiveWon;
+            const liveNet = Math.floor(liveGross * netFactor);
+            const liveTax = Math.max(0, liveGross - liveNet);
+            const displayWon = tickerAfterTax ? liveNet : liveGross;
+            const displayPerSec = tickerAfterTax
+              ? liveSnapshot.perSecRate * netFactor
+              : liveSnapshot.perSecRate;
+
+            return (
+              <div className="mt-3.5 rounded-2xl bg-[#0b1120] p-4 ring-1 ring-white/10">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5">
+                    <span className="rounded-md bg-emerald-500/15 px-2 py-0.5 text-xs font-bold text-emerald-300">
+                      {liveSnapshot.modeLabel}
+                    </span>
+                    <button
+                      id="btn-ticker-tax-mode"
+                      type="button"
+                      onClick={() => setTickerAfterTax((v) => !v)}
+                      className={`rounded-md px-2 py-0.5 text-[11px] font-bold transition ${
+                        tickerAfterTax
+                          ? 'bg-sky-500/20 text-sky-300 ring-1 ring-sky-400/50'
+                          : 'bg-slate-800 text-slate-300 ring-1 ring-white/10'
+                      }`}
+                    >
+                      {tickerAfterTax ? '세후 실수령' : '세전'}
+                    </button>
+                  </div>
+                  <span className="tabular-nums font-mono text-base font-bold text-slate-200">
+                    {liveSnapshot.timerText}
+                  </span>
+                </div>
+
+                <div className="mt-3 flex flex-wrap items-baseline justify-between gap-2">
+                  <div className="tabular-nums text-4xl font-black tracking-tight text-white sm:text-5xl">
+                    {formatWon(displayWon)}
+                  </div>
+                  <span className="rounded-full bg-emerald-500/15 px-2.5 py-1 tabular-nums text-xs font-bold text-emerald-300">
+                    +{displayPerSec.toFixed(2)}원/초
+                  </span>
+                </div>
+
+                <div className="mt-2.5 flex flex-wrap items-center justify-between gap-1 text-xs text-slate-400 tabular-nums">
+                  {tickerAfterTax ? (
+                    <span>
+                      세전 {formatWon(liveGross)} · 세금·공제{' '}
+                      <strong className="text-rose-400">
+                        {liveTax > 0 ? `-${formatWon(liveTax)}` : '0원'}
+                      </strong>
+                    </span>
+                  ) : (
+                    <span>
+                      정규 {formatWon(liveSnapshot.baseAccrued)} + 수당{' '}
+                      <strong className="text-emerald-400">
+                        {formatWon(liveSnapshot.extraAccrued)}
+                      </strong>
+                    </span>
+                  )}
+                  <span>
+                    정규 {settings.regularHoursPerDay}h{' '}
+                    {Math.round(liveSnapshot.progressFraction * 100)}%
+                  </span>
+                </div>
+
+                <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-slate-800">
+                  <div
+                    className="h-full rounded-full bg-emerald-500 transition-all duration-500"
+                    style={{ width: `${Math.round(liveSnapshot.progressFraction * 100)}%` }}
+                  />
+                </div>
               </div>
-              <span className="rounded-full bg-emerald-500/15 px-2.5 py-1 tabular-nums text-xs font-bold text-emerald-300">
-                +{liveSnapshot.perSecRate.toFixed(2)}원/초
-              </span>
-            </div>
+            );
+          }
 
-            <div className="mt-2.5 flex items-center justify-between text-xs text-slate-400 tabular-nums">
-              <span>
-                정규 {formatWon(liveSnapshot.baseAccrued)} + 수당{' '}
-                <strong className="text-emerald-400">{formatWon(liveSnapshot.extraAccrued)}</strong>
-              </span>
-              <span>
-                정규 {settings.regularHoursPerDay}h {Math.round(liveSnapshot.progressFraction * 100)}
-                %
-              </span>
-            </div>
+          if (dailySummary.hasWork) {
+            const dailyGross = dailySummary.totalDailyPay;
+            const dailyNet = Math.floor(dailyGross * netFactor);
+            const dailyTax = Math.max(0, dailyGross - dailyNet);
+            return (
+              <div className="mt-3.5 rounded-2xl bg-[#0b1120] px-4 py-3.5 ring-1 ring-white/10">
+                <div className="flex items-center justify-between text-xs text-slate-400">
+                  <div className="flex items-center gap-1.5">
+                    <span>오늘 일 급여 (퇴근 정산)</span>
+                    <button
+                      id="btn-ticker-tax-mode"
+                      type="button"
+                      onClick={() => setTickerAfterTax((v) => !v)}
+                      className={`rounded-md px-1.5 py-0.5 text-[10px] font-bold ${
+                        tickerAfterTax
+                          ? 'bg-sky-500/20 text-sky-300 ring-1 ring-sky-400/50'
+                          : 'bg-slate-800 text-slate-300 ring-1 ring-white/10'
+                      }`}
+                    >
+                      {tickerAfterTax ? '세후' : '세전'}
+                    </button>
+                  </div>
+                  <span className="tabular-nums">
+                    실근무 {formatHours(dailySummary.totalWorkedHours)}
+                  </span>
+                </div>
+                <div className="mt-1.5 flex items-baseline justify-between gap-2">
+                  <span className="tabular-nums text-3xl font-black text-white">
+                    {formatWon(tickerAfterTax ? dailyNet : dailyGross)}
+                  </span>
+                  <span className="tabular-nums text-xs text-slate-400">
+                    {tickerAfterTax ? (
+                      <>
+                        세전 {formatWon(dailyGross)} · 공제{' '}
+                        <strong className="text-rose-400">
+                          {dailyTax > 0 ? `-${formatWon(dailyTax)}` : '0원'}
+                        </strong>
+                      </>
+                    ) : (
+                      <>
+                        기본 {formatWon(dailySummary.dailyBasePay)} + 수당{' '}
+                        <strong className="text-emerald-400">
+                          {formatWon(dailySummary.extraPay)}
+                        </strong>
+                      </>
+                    )}
+                  </span>
+                </div>
+              </div>
+            );
+          }
 
-            <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-slate-800">
-              <div
-                className="h-full rounded-full bg-emerald-500 transition-all duration-500"
-                style={{ width: `${Math.round(liveSnapshot.progressFraction * 100)}%` }}
-              />
-            </div>
-          </div>
-        ) : dailySummary.hasWork ? (
-          <div className="mt-3.5 rounded-2xl bg-[#0b1120] px-4 py-3.5 ring-1 ring-white/10">
-            <div className="flex items-center justify-between text-xs text-slate-400">
-              <span>오늘 일 급여 (퇴근 정산)</span>
-              <span className="tabular-nums">실근무 {formatHours(dailySummary.totalWorkedHours)}</span>
-            </div>
-            <div className="mt-1.5 flex items-baseline justify-between gap-2">
-              <span className="tabular-nums text-3xl font-black text-white">
-                {formatWon(dailySummary.totalDailyPay)}
-              </span>
-              <span className="tabular-nums text-xs text-slate-400">
-                기본 {formatWon(dailySummary.dailyBasePay)} + 수당{' '}
-                <strong className="text-emerald-400">{formatWon(dailySummary.extraPay)}</strong>
-              </span>
-            </div>
-          </div>
-        ) : null}
+          return null;
+        })()}
 
         {/* 조출 / 정규 + 새벽·야간 직접 지정 5칸 프리셋 */}
         <div className="mt-3.5">

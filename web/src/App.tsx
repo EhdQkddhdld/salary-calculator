@@ -285,6 +285,7 @@ export function App() {
             <HistoryView
               settings={state.settings}
               records={state.records}
+              activeSession={state.activeSession}
               onAddRecord={handleAddRecord}
               onUpdateRecord={handleUpdateRecord}
               onDeleteRecord={handleDeleteRecord}
@@ -304,7 +305,6 @@ export function App() {
               onUpdateSettings={handleUpdateSettings}
               onImportState={handleImportState}
               onResetAll={handleResetAll}
-              onOpenWizard={() => setTab('wizard')}
             />
           )}
         </main>

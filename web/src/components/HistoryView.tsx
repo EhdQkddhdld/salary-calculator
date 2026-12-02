@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { Calendar, ChevronLeft, ChevronRight, Pencil, Plus, Trash2, X } from 'lucide-react';
 import {
   calculateShift,
+  calculateWeeklySummary,
   getBillingPeriod,
   isInPeriod,
   isWeekend,
@@ -16,13 +17,14 @@ import {
   formatTime,
   formatWon,
 } from '../domain/formatters';
-import { type SalarySettings, type WorkRecord } from '../domain/models';
+import { type ActiveSession, type SalarySettings, type WorkRecord } from '../domain/models';
 import { generateId } from '../storage/stateStore';
 import { ConfirmModal, DecimalInput, ToggleSwitch } from './FormControls';
 
 interface HistoryViewProps {
   settings: SalarySettings;
   records: WorkRecord[];
+  activeSession: ActiveSession | null;
   onAddRecord: (record: WorkRecord) => void;
   onUpdateRecord: (record: WorkRecord) => void;
   onDeleteRecord: (id: string) => void;
@@ -31,6 +33,7 @@ interface HistoryViewProps {
 export function HistoryView({
   settings,
   records,
+  activeSession,
   onAddRecord,
   onUpdateRecord,
   onDeleteRecord,
@@ -52,6 +55,35 @@ export function HistoryView({
     () => getBillingPeriod(todayStr, settings.periodStartDay, -1),
     [todayStr, settings.periodStartDay],
   );
+
+  // 이번 주(월~일) 근무시간 / 주 52시간 한도 계산 (근무 중인 세션 포함)
+  const weeklySummary = useMemo(
+    () =>
+      calculateWeeklySummary(todayStr, records, settings, {
+        activeStartMillis: activeSession?.recognizedStartEpochMillis ?? null,
+        activeIsHoliday: activeSession?.isHoliday ?? false,
+        nowMillis: Date.now(),
+      }),
+    [todayStr, records, settings, activeSession],
+  );
+
+  const weeklyHours = weeklySummary.totalWorkedHours;
+  const weeklyLimit = 52;
+  const weeklyPct = Math.min(100, Math.round((weeklyHours / weeklyLimit) * 100));
+  const weeklyRemaining = Math.max(0, weeklyLimit - weeklyHours);
+  const weeklyOver = Math.max(0, weeklyHours - weeklyLimit);
+  const weeklyBarColor =
+    weeklyHours >= 50
+      ? 'bg-rose-500'
+      : weeklyHours >= 44
+        ? 'bg-amber-400'
+        : 'bg-emerald-500';
+  const weeklyTextColor =
+    weeklyHours >= 50
+      ? 'text-rose-400'
+      : weeklyHours >= 44
+        ? 'text-amber-300'
+        : 'text-emerald-400';
 
   const periodRecords = useMemo(
     () =>
@@ -149,16 +181,51 @@ export function HistoryView({
             </div>
           </div>
           <div className="rounded-xl bg-[#0b1120] p-2.5">
-            <div className="text-[10px] text-slate-400">총 실근무</div>
+            <div className="text-[10px] text-slate-400">기간 실근무</div>
             <div className="mt-0.5 tabular-nums text-sm font-bold text-sky-300">
               {formatHours(totals.totalHours)}
             </div>
           </div>
           <div className="rounded-xl bg-[#0b1120] p-2.5">
-            <div className="text-[10px] text-slate-400">총 수당</div>
+            <div className="text-[10px] text-slate-400">기간 수당</div>
             <div className="mt-0.5 tabular-nums text-sm font-bold text-emerald-400">
               {formatWon(totals.totalExtraPay)}
             </div>
+          </div>
+        </div>
+
+        {/* 주 52시간 한도 트래커 (월~일) */}
+        <div
+          id="weekly-52h-card"
+          className="mt-2.5 rounded-xl bg-[#0b1120] p-3 ring-1 ring-white/6"
+        >
+          <div className="flex items-center justify-between gap-2 text-xs">
+            <span className="font-semibold text-slate-300">
+              이번 주 근무 ({weeklySummary.weekStart.slice(5)}~{weeklySummary.weekEnd.slice(5)})
+            </span>
+            <span className={`tabular-nums font-extrabold ${weeklyTextColor}`}>
+              {formatHours(weeklyHours)} / {weeklyLimit}h
+            </span>
+          </div>
+          <div className="relative mt-2 h-2 w-full overflow-hidden rounded-full bg-slate-800">
+            <div
+              className={`h-full rounded-full transition-all duration-300 ${weeklyBarColor}`}
+              style={{ width: `${weeklyPct}%` }}
+            />
+            {/* 법정 기본 40시간 기준선 */}
+            <div
+              title="법정 기본 40시간"
+              className="absolute bottom-0 top-0 w-0.5 bg-white/35"
+              style={{ left: `${(40 / 52) * 100}%` }}
+            />
+          </div>
+          <div className="mt-1.5 flex items-center justify-between tabular-nums text-[10px] text-slate-400">
+            <span>기본 40h · 연장 한도 12h</span>
+            <span className={weeklyOver > 0 ? 'font-bold text-rose-400' : 'text-slate-300'}>
+              {weeklyOver > 0
+                ? `52시간 ${formatHours(weeklyOver)} 초과`
+                : `남은 한도 ${formatHours(weeklyRemaining)}`}
+            </span>
           </div>
         </div>
 
