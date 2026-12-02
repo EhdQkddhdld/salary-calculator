@@ -1,0 +1,277 @@
+import { useCallback, useEffect, useState } from 'react';
+import { CalendarClock, Home, Settings, Wand2 } from 'lucide-react';
+import { HistoryView } from './components/HistoryView';
+import { HomeView } from './components/HomeView';
+import { SettingsView } from './components/SettingsView';
+import { WizardView } from './components/WizardView';
+import { snapClockInMillis } from './domain/calculator';
+import {
+  type AppStateSnapshot,
+  type PeriodAdjustment,
+  type SalarySettings,
+  type WorkRecord,
+} from './domain/models';
+import {
+  createInitialAppState,
+  generateId,
+  isAndroidBridgeAvailable,
+  loadInitialState,
+  persistState,
+  subscribeNativeStateUpdates,
+} from './storage/stateStore';
+
+type NavTab = 'home' | 'history' | 'wizard' | 'settings';
+
+export function App() {
+  const [state, setState] = useState<AppStateSnapshot>(() => loadInitialState());
+  const [tab, setTab] = useState<NavTab>('home');
+  const [toast, setToast] = useState<string | null>(null);
+
+  const showToast = useCallback((msg: string) => {
+    setToast(msg);
+    window.setTimeout(() => setToast(null), 2400);
+  }, []);
+
+  const commit = useCallback((updater: (prev: AppStateSnapshot) => AppStateSnapshot) => {
+    setState((prev) => persistState(updater(prev)));
+  }, []);
+
+  // Android 홈 위젯 변경 → WebView 즉시 반영 구독
+  useEffect(() => {
+    return subscribeNativeStateUpdates((nativeState) => {
+      setState(nativeState);
+    });
+  }, []);
+
+  const handleClockIn = (isHoliday: boolean) => {
+    const now = Date.now();
+    commit((prev) => {
+      const recognized = snapClockInMillis(now, isHoliday, prev.settings);
+      return {
+        ...prev,
+        activeSession: {
+          rawStartEpochMillis: now,
+          recognizedStartEpochMillis: recognized,
+          isHoliday,
+        },
+      };
+    });
+    showToast('출근 기록을 시작했습니다.');
+  };
+
+  const handleClockOut = () => {
+    const now = Date.now();
+    commit((prev) => {
+      if (!prev.activeSession) return prev;
+      const endMillis = Math.max(now, prev.activeSession.recognizedStartEpochMillis + 60_000);
+      const newRecord: WorkRecord = {
+        id: generateId(),
+        rawStartEpochMillis: prev.activeSession.rawStartEpochMillis,
+        recognizedStartEpochMillis: prev.activeSession.recognizedStartEpochMillis,
+        endEpochMillis: endMillis,
+        isHoliday: prev.activeSession.isHoliday,
+        breakMinutes: prev.settings.defaultBreakMinutes,
+        memo: '',
+      };
+      return {
+        ...prev,
+        records: [newRecord, ...prev.records].sort(
+          (a, b) => b.recognizedStartEpochMillis - a.recognizedStartEpochMillis,
+        ),
+        activeSession: null,
+      };
+    });
+    showToast('퇴근 완료! 근무 기록이 저장되었습니다.');
+  };
+
+  const handleUpdateActiveRecognizedStart = (recognizedMillis: number) => {
+    commit((prev) => {
+      if (!prev.activeSession) return prev;
+      return {
+        ...prev,
+        activeSession: {
+          ...prev.activeSession,
+          recognizedStartEpochMillis: recognizedMillis,
+        },
+      };
+    });
+  };
+
+  const handleToggleActiveHoliday = (isHoliday: boolean) => {
+    commit((prev) => {
+      if (!prev.activeSession) return prev;
+      return {
+        ...prev,
+        activeSession: {
+          ...prev.activeSession,
+          isHoliday,
+        },
+      };
+    });
+  };
+
+  const handleAddRecord = (record: WorkRecord) => {
+    commit((prev) => ({
+      ...prev,
+      records: [record, ...prev.records].sort(
+        (a, b) => b.recognizedStartEpochMillis - a.recognizedStartEpochMillis,
+      ),
+    }));
+    showToast('근무 기록을 추가했습니다.');
+  };
+
+  const handleDeleteRecord = (id: string) => {
+    commit((prev) => ({
+      ...prev,
+      records: prev.records.filter((r) => r.id !== id),
+    }));
+  };
+
+  const handleAddAdjustment = (adj: PeriodAdjustment) => {
+    commit((prev) => ({
+      ...prev,
+      adjustments: [...prev.adjustments, adj],
+    }));
+    showToast(`${adj.label} 항목을 반영했습니다.`);
+  };
+
+  const handleDeleteAdjustment = (id: string) => {
+    commit((prev) => ({
+      ...prev,
+      adjustments: prev.adjustments.filter((a) => a.id !== id),
+    }));
+  };
+
+  const handleUpdateSettings = (nextSettings: SalarySettings) => {
+    commit((prev) => ({
+      ...prev,
+      settings: nextSettings,
+    }));
+  };
+
+  const handleApplyWizardSettings = (nextSettings: SalarySettings) => {
+    handleUpdateSettings(nextSettings);
+    setTab('home');
+    showToast('맞춤 급여 프로필이 저장되었습니다.');
+  };
+
+  const handleImportState = (nextState: AppStateSnapshot) => {
+    commit(() => nextState);
+  };
+
+  const handleResetAll = () => {
+    commit(() => createInitialAppState());
+  };
+
+  const bridgeActive = isAndroidBridgeAvailable();
+
+  return (
+    <div className="min-h-dvh bg-[#0b1120] text-slate-100">
+      <div className="mx-auto flex min-h-dvh max-w-lg flex-col">
+        {/* 상단 헤더 */}
+        <header className="safe-top sticky top-0 z-30 border-b border-white/6 bg-[#0b1120]/90 px-4 pb-3 backdrop-blur-md">
+          <div className="flex items-center justify-between">
+            <div>
+              <h1 className="text-lg font-extrabold tracking-tight text-white">월급 계산기</h1>
+              <p className="text-[11px] text-slate-400">
+                {bridgeActive
+                  ? 'Android 4×2 위젯 실시간 동기화'
+                  : '기기 로컬 전용 · 2026 간이세액표 PWA'}
+              </p>
+            </div>
+            <span className="rounded-lg bg-slate-800/90 px-2.5 py-1 text-[10px] font-semibold text-slate-300 ring-1 ring-white/8">
+              v2.0 Hybrid
+            </span>
+          </div>
+        </header>
+
+        {/* 토스트 알림 */}
+        {toast && (
+          <div className="fixed left-1/2 top-16 z-50 -translate-x-1/2 rounded-full bg-slate-100 px-4 py-2 text-xs font-bold text-slate-950 shadow-xl">
+            {toast}
+          </div>
+        )}
+
+        {/* 본문 */}
+        <main className="flex-1 px-4 pb-24 pt-4">
+          {tab === 'home' && (
+            <HomeView
+              settings={state.settings}
+              records={state.records}
+              adjustments={state.adjustments}
+              activeSession={state.activeSession}
+              onClockIn={handleClockIn}
+              onClockOut={handleClockOut}
+              onUpdateActiveRecognizedStart={handleUpdateActiveRecognizedStart}
+              onToggleActiveHoliday={handleToggleActiveHoliday}
+              onAddAdjustment={handleAddAdjustment}
+              onDeleteAdjustment={handleDeleteAdjustment}
+              onOpenWizard={() => setTab('wizard')}
+            />
+          )}
+
+          {tab === 'history' && (
+            <HistoryView
+              settings={state.settings}
+              records={state.records}
+              onAddRecord={handleAddRecord}
+              onDeleteRecord={handleDeleteRecord}
+            />
+          )}
+
+          {tab === 'wizard' && (
+            <WizardView
+              currentSettings={state.settings}
+              onApplySettings={handleApplyWizardSettings}
+            />
+          )}
+
+          {tab === 'settings' && (
+            <SettingsView
+              state={state}
+              onUpdateSettings={handleUpdateSettings}
+              onImportState={handleImportState}
+              onResetAll={handleResetAll}
+              onOpenWizard={() => setTab('wizard')}
+            />
+          )}
+        </main>
+
+        {/* 하단 네비게이션 */}
+        <nav
+          aria-label="주요 메뉴"
+          className="safe-bottom fixed bottom-0 left-0 right-0 z-30 border-t border-white/8 bg-[#0b1120]/95 backdrop-blur-md"
+        >
+          <div className="mx-auto grid max-w-lg grid-cols-4 px-2 pt-1.5">
+            {(
+              [
+                ['home', '홈', Home],
+                ['history', '기록', CalendarClock],
+                ['wizard', '마법사', Wand2],
+                ['settings', '설정', Settings],
+              ] as const
+            ).map(([key, label, Icon]) => {
+              const active = tab === key;
+              return (
+                <button
+                  key={key}
+                  id={`nav-${key}`}
+                  type="button"
+                  onClick={() => setTab(key)}
+                  className={`flex flex-col items-center gap-1 rounded-xl py-1.5 text-[11px] font-semibold transition ${
+                    active ? 'text-emerald-400' : 'text-slate-400 hover:text-slate-200'
+                  }`}
+                >
+                  <Icon className="h-5 w-5" />
+                  <span>{label}</span>
+                </button>
+              );
+            })}
+          </div>
+        </nav>
+      </div>
+    </div>
+  );
+}
+
+export default App;

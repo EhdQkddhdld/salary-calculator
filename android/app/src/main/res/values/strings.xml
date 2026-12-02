@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">월급 계산기</string>
+    <string name="widget_name">월급 계산기 출퇴근 위젯</string>
+    <string name="widget_description">원터치 출근·퇴근 기록과 일/주/월 예상 급여를 홈 화면에서 확인합니다.</string>
+</resources>

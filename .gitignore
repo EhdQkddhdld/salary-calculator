@@ -1,0 +1,27 @@
+# OS / Editor
+.DS_Store
+Thumbs.db
+.idea/
+*.iml
+.vscode/
+
+# Node / Web
+web/node_modules/
+web/dist/
+web/.vite/
+*.log
+
+# Android / Gradle
+android/.gradle/
+android/.kotlin/
+android/local.properties
+android/build/
+android/app/build/
+android/captures/
+*.apk
+*.aab
+*.keystore
+*.jks
+
+# Local generated fallback bundle (synced during build/CI)
+# Keep a placeholder or sync script; generated files in assets/web can be committed or built in CI

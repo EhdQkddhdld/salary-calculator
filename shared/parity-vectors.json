@@ -1,0 +1,44 @@
+{
+  "description": "웹(TypeScript)과 안드로이드(Kotlin) 엔진 간 0원 오차 검증을 위한 공통 가상 테스트 벡터 (실제 개인 수치 없음)",
+  "ntsTaxVectors": [
+    { "monthlyTaxableWon": 1050000, "dependents": 1, "children": 0, "withholdingPct": 100, "calibration": 1.0, "expectedTax": 0 },
+    { "monthlyTaxableWon": 4265000, "dependents": 1, "children": 0, "withholdingPct": 100, "calibration": 1.0, "expectedTax": 230670 },
+    { "monthlyTaxableWon": 4265000, "dependents": 2, "children": 0, "withholdingPct": 100, "calibration": 1.0, "expectedTax": 202460 },
+    { "monthlyTaxableWon": 4265000, "dependents": 3, "children": 0, "withholdingPct": 100, "calibration": 1.0, "expectedTax": 141380 },
+    { "monthlyTaxableWon": 4265000, "dependents": 3, "children": 1, "withholdingPct": 100, "calibration": 1.0, "expectedTax": 120550 },
+    { "monthlyTaxableWon": 3400000, "dependents": 1, "children": 0, "withholdingPct": 80, "calibration": 1.0, "expectedTax": 90880 },
+    { "monthlyTaxableWon": 3400000, "dependents": 1, "children": 0, "withholdingPct": 100, "calibration": 1.0, "expectedTax": 113610 },
+    { "monthlyTaxableWon": 3400000, "dependents": 1, "children": 0, "withholdingPct": 120, "calibration": 1.0, "expectedTax": 136330 }
+  ],
+  "snapVectors": [
+    { "rawHour": 7, "rawMinute": 31, "expectedHour": 8, "expectedMinute": 30 },
+    { "rawHour": 8, "rawMinute": 5, "expectedHour": 8, "expectedMinute": 30 },
+    { "rawHour": 8, "rawMinute": 30, "expectedHour": 8, "expectedMinute": 30 },
+    { "rawHour": 7, "rawMinute": 1, "expectedHour": 7, "expectedMinute": 30 },
+    { "rawHour": 7, "rawMinute": 30, "expectedHour": 7, "expectedMinute": 30 },
+    { "rawHour": 6, "rawMinute": 40, "expectedHour": 7, "expectedMinute": 0 },
+    { "rawHour": 6, "rawMinute": 10, "expectedHour": 6, "expectedMinute": 30 }
+  ],
+  "wizardVector": {
+    "annualSalary": 39000000,
+    "annualDivisor": 13,
+    "grossPay": 3576000,
+    "baseSalary": 2250000,
+    "preservationAllowance": 750000,
+    "overtimePay": 576000,
+    "overtimeHours": 20.0,
+    "nightHours": 4.0,
+    "holidayHours": 8.0,
+    "holidayOvertimeHours": 2.0,
+    "dependentsCount": 1,
+    "children8to20Count": 0,
+    "healthInsuranceBase": 110000,
+    "healthInsuranceLongTerm": 14000,
+    "nationalPension": 135000,
+    "unionFee": 5000,
+    "expectedContractMonthlyBase": 3000000,
+    "expectedWeightedExtraHours": 48.0,
+    "expectedDerivedHourlyWage": 12000.0,
+    "expectedMatchedWithholdingPercent": 100
+  }
+}

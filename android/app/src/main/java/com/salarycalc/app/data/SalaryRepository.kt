@@ -1,0 +1,404 @@
+package com.salarycalc.app.data
+
+import android.content.Context
+import com.salarycalc.app.domain.SalaryCalculator
+import org.json.JSONArray
+import org.json.JSONObject
+import java.time.LocalDate
+
+class SalaryRepository(context: Context) {
+
+    private val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+
+    fun loadUpdatedAtMillis(): Long = prefs.getLong(KEY_UPDATED_AT, 0L)
+
+    fun loadSettings(): SalarySettings {
+        val raw = prefs.getString(KEY_SETTINGS, null) ?: return SalarySettings()
+        return try {
+            parseSettingsJson(JSONObject(raw))
+        } catch (_: Exception) {
+            SalarySettings()
+        }
+    }
+
+    fun saveSettings(settings: SalarySettings, updatedAt: Long = System.currentTimeMillis()) {
+        prefs.edit()
+            .putString(KEY_SETTINGS, serializeSettingsJson(settings).toString())
+            .putLong(KEY_UPDATED_AT, updatedAt)
+            .commit()
+    }
+
+    fun loadRecords(): List<WorkRecord> {
+        val raw = prefs.getString(KEY_RECORDS, null) ?: return emptyList()
+        return try {
+            parseRecordsJson(JSONArray(raw))
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    fun saveRecords(records: List<WorkRecord>, updatedAt: Long = System.currentTimeMillis()) {
+        prefs.edit()
+            .putString(KEY_RECORDS, serializeRecordsJson(records).toString())
+            .putLong(KEY_UPDATED_AT, updatedAt)
+            .commit()
+    }
+
+    fun addRecord(record: WorkRecord) {
+        val current = loadRecords().toMutableList()
+        current.add(record)
+        saveRecords(current)
+    }
+
+    fun deleteRecord(id: String) {
+        saveRecords(loadRecords().filterNot { it.id == id })
+    }
+
+    fun loadAdjustments(): List<PeriodAdjustment> {
+        val raw = prefs.getString(KEY_ADJUSTMENTS, null) ?: return emptyList()
+        return try {
+            parseAdjustmentsJson(JSONArray(raw))
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    fun saveAdjustments(adjustments: List<PeriodAdjustment>, updatedAt: Long = System.currentTimeMillis()) {
+        prefs.edit()
+            .putString(KEY_ADJUSTMENTS, serializeAdjustmentsJson(adjustments).toString())
+            .putLong(KEY_UPDATED_AT, updatedAt)
+            .commit()
+    }
+
+    fun addAdjustment(adjustment: PeriodAdjustment) {
+        val current = loadAdjustments().toMutableList()
+        current.add(adjustment)
+        saveAdjustments(current)
+    }
+
+    fun deleteAdjustment(id: String) {
+        saveAdjustments(loadAdjustments().filterNot { it.id == id })
+    }
+
+    fun loadActiveSession(): ActiveSession? {
+        val recStart = prefs.getLong(KEY_ACTIVE_REC_START, -1L)
+        if (recStart <= 0L) return null
+        val rawStart = prefs.getLong(KEY_ACTIVE_RAW_START, recStart)
+        val isHoliday = prefs.getBoolean(KEY_ACTIVE_HOLIDAY, false)
+        return ActiveSession(rawStart, recStart, isHoliday)
+    }
+
+    fun saveActiveSession(session: ActiveSession?, updatedAt: Long = System.currentTimeMillis()) {
+        val editor = prefs.edit().putLong(KEY_UPDATED_AT, updatedAt)
+        if (session == null) {
+            editor
+                .remove(KEY_ACTIVE_RAW_START)
+                .remove(KEY_ACTIVE_REC_START)
+                .remove(KEY_ACTIVE_HOLIDAY)
+        } else {
+            editor
+                .putLong(KEY_ACTIVE_RAW_START, session.rawStartEpochMillis)
+                .putLong(KEY_ACTIVE_REC_START, session.recognizedStartEpochMillis)
+                .putBoolean(KEY_ACTIVE_HOLIDAY, session.isHoliday)
+        }
+        editor.commit()
+    }
+
+    fun clockIn(
+        isHoliday: Boolean = SalaryCalculator.isWeekend(LocalDate.now()),
+        nowMillis: Long = System.currentTimeMillis(),
+        overrideRecognizedMillis: Long? = null
+    ): ActiveSession {
+        val settings = loadSettings()
+        val recognized = overrideRecognizedMillis ?: SalaryCalculator.snapClockInMillis(nowMillis, isHoliday, settings)
+        val session = ActiveSession(nowMillis, recognized, isHoliday)
+        saveActiveSession(session, nowMillis)
+        return session
+    }
+
+    fun updateActiveRecognizedStart(recognizedMillis: Long) {
+        if (loadActiveSession() != null) {
+            prefs.edit()
+                .putLong(KEY_ACTIVE_REC_START, recognizedMillis)
+                .putLong(KEY_UPDATED_AT, System.currentTimeMillis())
+                .commit()
+        }
+    }
+
+    fun setActiveHoliday(isHoliday: Boolean) {
+        if (loadActiveSession() != null) {
+            prefs.edit()
+                .putBoolean(KEY_ACTIVE_HOLIDAY, isHoliday)
+                .putLong(KEY_UPDATED_AT, System.currentTimeMillis())
+                .commit()
+        }
+    }
+
+    fun clockOut(nowMillis: Long = System.currentTimeMillis()): WorkRecord? {
+        val active = loadActiveSession() ?: return null
+        val settings = loadSettings()
+        val endMillis = maxOf(nowMillis, active.recognizedStartEpochMillis + 60_000L)
+        val record = WorkRecord(
+            rawStartEpochMillis = active.rawStartEpochMillis,
+            recognizedStartEpochMillis = active.recognizedStartEpochMillis,
+            endEpochMillis = endMillis,
+            isHoliday = active.isHoliday,
+            breakMinutes = settings.defaultBreakMinutes
+        )
+        addRecord(record)
+        saveActiveSession(null, nowMillis)
+        return record
+    }
+
+    /**
+     * WebView PWA ↔ Android 위젯 양방향 동기화용 전체 상태 JSON 직렬화 (schemaVersion: 2 호환)
+     */
+    fun exportFullStateJson(): String {
+        val active = loadActiveSession()
+        val root = JSONObject().apply {
+            put("schemaVersion", 2)
+            put("updatedAtMillis", loadUpdatedAtMillis())
+            put("exportedAtMillis", System.currentTimeMillis())
+            put("settings", serializeSettingsJson(loadSettings()))
+            put("records", serializeRecordsJson(loadRecords()))
+            put("adjustments", serializeAdjustmentsJson(loadAdjustments()))
+            if (active != null) {
+                put("activeSession", JSONObject().apply {
+                    put("rawStartEpochMillis", active.rawStartEpochMillis)
+                    put("recognizedStartEpochMillis", active.recognizedStartEpochMillis)
+                    put("isHoliday", active.isHoliday)
+                })
+            } else {
+                put("activeSession", JSONObject.NULL)
+            }
+        }
+        return root.toString()
+    }
+
+    /**
+     * WebView PWA → Android SharedPreferences 전체 상태 반영
+     */
+    fun importFullStateJson(jsonText: String): Boolean {
+        return try {
+            val root = JSONObject(jsonText)
+            val settingsObj = root.optJSONObject("settings") ?: return false
+            val importedSettings = parseSettingsJson(settingsObj)
+            val importedRecords = root.optJSONArray("records")?.let { parseRecordsJson(it) } ?: emptyList()
+            val importedAdjustments = root.optJSONArray("adjustments")?.let { parseAdjustmentsJson(it) } ?: emptyList()
+            val updatedAt = root.optLong("updatedAtMillis", System.currentTimeMillis())
+
+            val activeObj = root.optJSONObject("activeSession")
+            val importedActive = if (activeObj != null) {
+                val recStart = activeObj.optLong("recognizedStartEpochMillis", -1L)
+                if (recStart > 0L) {
+                    ActiveSession(
+                        rawStartEpochMillis = activeObj.optLong("rawStartEpochMillis", recStart),
+                        recognizedStartEpochMillis = recStart,
+                        isHoliday = activeObj.optBoolean("isHoliday", false)
+                    )
+                } else null
+            } else null
+
+            val editor = prefs.edit()
+                .putString(KEY_SETTINGS, serializeSettingsJson(importedSettings).toString())
+                .putString(KEY_RECORDS, serializeRecordsJson(importedRecords).toString())
+                .putString(KEY_ADJUSTMENTS, serializeAdjustmentsJson(importedAdjustments).toString())
+                .putLong(KEY_UPDATED_AT, updatedAt)
+
+            if (importedActive != null) {
+                editor
+                    .putLong(KEY_ACTIVE_RAW_START, importedActive.rawStartEpochMillis)
+                    .putLong(KEY_ACTIVE_REC_START, importedActive.recognizedStartEpochMillis)
+                    .putBoolean(KEY_ACTIVE_HOLIDAY, importedActive.isHoliday)
+            } else {
+                editor
+                    .remove(KEY_ACTIVE_RAW_START)
+                    .remove(KEY_ACTIVE_REC_START)
+                    .remove(KEY_ACTIVE_HOLIDAY)
+            }
+            editor.commit()
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    fun exportBackupJson(): String {
+        val root = JSONObject().apply {
+            put("schemaVersion", 2)
+            put("exportedAtMillis", System.currentTimeMillis())
+            put("settings", serializeSettingsJson(loadSettings()))
+            put("records", serializeRecordsJson(loadRecords()))
+            put("adjustments", serializeAdjustmentsJson(loadAdjustments()))
+        }
+        return root.toString(2)
+    }
+
+    fun importBackupJson(jsonText: String): Boolean = importFullStateJson(jsonText)
+
+    private fun parseSettingsJson(obj: JSONObject): SalarySettings {
+        val d = SalarySettings()
+        val baseSalary = obj.optLong("baseSalary", d.baseSalary)
+        val preservation = obj.optLong("preservationAllowance", d.preservationAllowance)
+        val healthBase = obj.optLong("healthInsuranceBase", d.healthInsuranceBase)
+        val pension = obj.optLong("nationalPension", d.nationalPension)
+        val defaultConfigured = (baseSalary + preservation) > 0L
+        val defaultAutoIns = if (obj.has("useAutoInsurance")) {
+            obj.optBoolean("useAutoInsurance", d.useAutoInsurance)
+        } else {
+            (healthBase == 0L && pension == 0L)
+        }
+        return SalarySettings(
+            isConfigured = obj.optBoolean("isConfigured", defaultConfigured),
+            annualSalary = obj.optLong("annualSalary", d.annualSalary),
+            annualDivisor = obj.optInt("annualDivisor", d.annualDivisor).coerceIn(1, 24),
+            periodStartDay = obj.optInt("periodStartDay", d.periodStartDay),
+            baseSalary = baseSalary,
+            preservationAllowance = preservation,
+            hourlyWage = obj.optDouble("hourlyWage", d.hourlyWage),
+            nonTaxableMonthly = obj.optLong("nonTaxableMonthly", d.nonTaxableMonthly),
+            regularStartHour = obj.optInt("regularStartHour", d.regularStartHour),
+            regularStartMinute = obj.optInt("regularStartMinute", d.regularStartMinute),
+            earlyDeadlineHour = obj.optInt("earlyDeadlineHour", d.earlyDeadlineHour),
+            earlyDeadlineMinute = obj.optInt("earlyDeadlineMinute", d.earlyDeadlineMinute),
+            regularHoursPerDay = obj.optDouble("regularHoursPerDay", d.regularHoursPerDay),
+            defaultBreakMinutes = obj.optInt("defaultBreakMinutes", d.defaultBreakMinutes),
+            workingDaysPerMonthForDailyView = obj.optInt("workingDaysPerMonthForDailyView", d.workingDaysPerMonthForDailyView),
+            enableClockInSnap = obj.optBoolean("enableClockInSnap", d.enableClockInSnap),
+            overtimeMultiplier = obj.optDouble("overtimeMultiplier", d.overtimeMultiplier),
+            holidayMultiplier = obj.optDouble("holidayMultiplier", d.holidayMultiplier),
+            holidayOvertimeMultiplier = obj.optDouble("holidayOvertimeMultiplier", d.holidayOvertimeMultiplier),
+            nightAddMultiplier = obj.optDouble("nightAddMultiplier", d.nightAddMultiplier),
+            nightStartHour = obj.optInt("nightStartHour", d.nightStartHour),
+            nightEndHour = obj.optInt("nightEndHour", d.nightEndHour),
+            useSimplifiedTaxTable = obj.optBoolean("useSimplifiedTaxTable", d.useSimplifiedTaxTable),
+            dependentsCount = obj.optInt("dependentsCount", d.dependentsCount).coerceIn(1, 11),
+            children8to20Count = obj.optInt("children8to20Count", d.children8to20Count).coerceAtLeast(0),
+            taxWithholdingPercent = obj.optInt("taxWithholdingPercent", d.taxWithholdingPercent).coerceIn(80, 120),
+            taxCalibrationFactor = obj.optDouble("taxCalibrationFactor", d.taxCalibrationFactor).coerceIn(0.5, 1.5),
+            useAutoInsurance = defaultAutoIns,
+            healthInsuranceBase = healthBase,
+            healthInsuranceLongTerm = obj.optLong("healthInsuranceLongTerm", d.healthInsuranceLongTerm),
+            nationalPension = pension,
+            unionFee = obj.optLong("unionFee", d.unionFee),
+            employmentInsuranceRate = obj.optDouble("employmentInsuranceRate", d.employmentInsuranceRate),
+            incomeTaxRate = obj.optDouble("incomeTaxRate", d.incomeTaxRate)
+        )
+    }
+
+    private fun serializeSettingsJson(settings: SalarySettings): JSONObject = JSONObject().apply {
+        put("isConfigured", settings.isConfigured)
+        put("annualSalary", settings.annualSalary)
+        put("annualDivisor", settings.annualDivisor)
+        put("periodStartDay", settings.periodStartDay)
+        put("baseSalary", settings.baseSalary)
+        put("preservationAllowance", settings.preservationAllowance)
+        put("hourlyWage", settings.hourlyWage)
+        put("nonTaxableMonthly", settings.nonTaxableMonthly)
+        put("regularStartHour", settings.regularStartHour)
+        put("regularStartMinute", settings.regularStartMinute)
+        put("earlyDeadlineHour", settings.earlyDeadlineHour)
+        put("earlyDeadlineMinute", settings.earlyDeadlineMinute)
+        put("regularHoursPerDay", settings.regularHoursPerDay)
+        put("defaultBreakMinutes", settings.defaultBreakMinutes)
+        put("workingDaysPerMonthForDailyView", settings.workingDaysPerMonthForDailyView)
+        put("enableClockInSnap", settings.enableClockInSnap)
+        put("overtimeMultiplier", settings.overtimeMultiplier)
+        put("holidayMultiplier", settings.holidayMultiplier)
+        put("holidayOvertimeMultiplier", settings.holidayOvertimeMultiplier)
+        put("nightAddMultiplier", settings.nightAddMultiplier)
+        put("nightStartHour", settings.nightStartHour)
+        put("nightEndHour", settings.nightEndHour)
+        put("useSimplifiedTaxTable", settings.useSimplifiedTaxTable)
+        put("dependentsCount", settings.dependentsCount)
+        put("children8to20Count", settings.children8to20Count)
+        put("taxWithholdingPercent", settings.taxWithholdingPercent)
+        put("taxCalibrationFactor", settings.taxCalibrationFactor)
+        put("useAutoInsurance", settings.useAutoInsurance)
+        put("healthInsuranceBase", settings.healthInsuranceBase)
+        put("healthInsuranceLongTerm", settings.healthInsuranceLongTerm)
+        put("nationalPension", settings.nationalPension)
+        put("unionFee", settings.unionFee)
+        put("employmentInsuranceRate", settings.employmentInsuranceRate)
+        put("incomeTaxRate", settings.incomeTaxRate)
+    }
+
+    private fun parseRecordsJson(arr: JSONArray): List<WorkRecord> {
+        val list = mutableListOf<WorkRecord>()
+        for (i in 0 until arr.length()) {
+            val obj = arr.getJSONObject(i)
+            val recStart = obj.optLong("recognizedStartEpochMillis", obj.optLong("startEpochMillis"))
+            val rawStart = obj.optLong("rawStartEpochMillis", recStart)
+            list.add(
+                WorkRecord(
+                    id = obj.optString("id"),
+                    rawStartEpochMillis = rawStart,
+                    recognizedStartEpochMillis = recStart,
+                    endEpochMillis = obj.optLong("endEpochMillis"),
+                    isHoliday = obj.optBoolean("isHoliday", false),
+                    breakMinutes = obj.optInt("breakMinutes", 60),
+                    memo = obj.optString("memo", "")
+                )
+            )
+        }
+        return list.sortedByDescending { it.recognizedStartEpochMillis }
+    }
+
+    private fun serializeRecordsJson(records: List<WorkRecord>): JSONArray {
+        val arr = JSONArray()
+        records.sortedByDescending { it.recognizedStartEpochMillis }.forEach { r ->
+            arr.put(JSONObject().apply {
+                put("id", r.id)
+                put("rawStartEpochMillis", r.rawStartEpochMillis)
+                put("recognizedStartEpochMillis", r.recognizedStartEpochMillis)
+                put("endEpochMillis", r.endEpochMillis)
+                put("isHoliday", r.isHoliday)
+                put("breakMinutes", r.breakMinutes)
+                put("memo", r.memo)
+            })
+        }
+        return arr
+    }
+
+    private fun parseAdjustmentsJson(arr: JSONArray): List<PeriodAdjustment> {
+        val list = mutableListOf<PeriodAdjustment>()
+        for (i in 0 until arr.length()) {
+            val obj = arr.getJSONObject(i)
+            list.add(
+                PeriodAdjustment(
+                    id = obj.optString("id"),
+                    periodKey = obj.optString("periodKey"),
+                    label = obj.optString("label", "기타 항목"),
+                    amount = obj.optLong("amount", 0L),
+                    isTaxable = obj.optBoolean("isTaxable", true)
+                )
+            )
+        }
+        return list
+    }
+
+    private fun serializeAdjustmentsJson(adjustments: List<PeriodAdjustment>): JSONArray {
+        val arr = JSONArray()
+        adjustments.forEach { a ->
+            arr.put(JSONObject().apply {
+                put("id", a.id)
+                put("periodKey", a.periodKey)
+                put("label", a.label)
+                put("amount", a.amount)
+                put("isTaxable", a.isTaxable)
+            })
+        }
+        return arr
+    }
+
+    companion object {
+        private const val PREFS_NAME = "salary_calculator_prefs"
+        private const val KEY_SETTINGS = "settings_json"
+        private const val KEY_RECORDS = "records_json"
+        private const val KEY_ADJUSTMENTS = "adjustments_json"
+        private const val KEY_ACTIVE_RAW_START = "active_raw_start_millis"
+        private const val KEY_ACTIVE_REC_START = "active_rec_start_millis"
+        private const val KEY_ACTIVE_HOLIDAY = "active_holiday"
+        private const val KEY_UPDATED_AT = "updated_at_millis"
+    }
+}
