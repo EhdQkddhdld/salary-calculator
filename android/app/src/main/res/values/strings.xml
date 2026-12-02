@@ -7,4 +7,6 @@
     <string name="widget_mini_ticker_description">오늘 세후 실수령액, 1초 경과 타이머, 세금 비율 게이지를 깔끔한 2×2 크기로 표시합니다.</string>
     <string name="widget_mini_action_name">미니 티커 · 출퇴근 (2×2)</string>
     <string name="widget_mini_action_description">2×2 미니 티커에 원터치 출근·퇴근 버튼을 함께 담은 컴팩트 위젯입니다.</string>
+    <string name="widget_slim_bar_name">슬림 티커 바 (4×1)</string>
+    <string name="widget_slim_bar_description">세로 한 줄 슬림 바에 실시간 타이머, 오늘 세후 실수령액, 세금 게이지와 출퇴근 버튼을 담았습니다.</string>
 </resources>

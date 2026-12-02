@@ -66,6 +66,7 @@ class SalaryWidgetProvider : AppWidgetProvider() {
             }
             MiniTickerWidgetProvider.refreshAll(context, snap)
             MiniActionWidgetProvider.refreshAll(context, snap)
+            SlimBarWidgetProvider.refreshAll(context, snap)
             WidgetDataHelper.syncTickerAlarm(context, snap.active != null)
         }
 

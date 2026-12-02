@@ -283,6 +283,7 @@ object WidgetDataHelper {
         val c1 = mgr.getAppWidgetIds(ComponentName(context, SalaryWidgetProvider::class.java)).isNotEmpty()
         val c2 = mgr.getAppWidgetIds(ComponentName(context, MiniTickerWidgetProvider::class.java)).isNotEmpty()
         val c3 = mgr.getAppWidgetIds(ComponentName(context, MiniActionWidgetProvider::class.java)).isNotEmpty()
-        return c1 || c2 || c3
+        val c4 = mgr.getAppWidgetIds(ComponentName(context, SlimBarWidgetProvider::class.java)).isNotEmpty()
+        return c1 || c2 || c3 || c4
     }
 }
