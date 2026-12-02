@@ -1,0 +1,234 @@
+import { useEffect, useState } from 'react';
+import { formatKoreanWonReadable } from '../domain/formatters';
+
+const commaFmt = new Intl.NumberFormat('ko-KR');
+
+/**
+ * 천단위 콤마 자동 포맷 + 한글 금액 미리보기(예: 225만원) 지원 정수 금액 입력 컴포넌트
+ */
+export function MoneyInput({
+  label,
+  value,
+  onChange,
+  placeholder = '0',
+  showReadable = true,
+  compact = false,
+}: {
+  label: string;
+  value: number;
+  onChange: (nextWon: number) => void;
+  placeholder?: string;
+  showReadable?: boolean;
+  compact?: boolean;
+}) {
+  const displayValue = value > 0 ? commaFmt.format(Math.round(value)) : '';
+  const readable = showReadable && value >= 10_000 ? formatKoreanWonReadable(value) : '';
+
+  return (
+    <div>
+      <div className="flex items-baseline justify-between gap-2">
+        <label className="block text-[11px] font-medium text-slate-400">{label}</label>
+        {readable && (
+          <span className="truncate text-[10px] font-semibold text-sky-400/90">{readable}</span>
+        )}
+      </div>
+      <input
+        type="text"
+        inputMode="numeric"
+        value={displayValue}
+        placeholder={placeholder}
+        onChange={(e) => {
+          const digits = e.target.value.replace(/[^0-9]/g, '');
+          if (!digits) {
+            onChange(0);
+            return;
+          }
+          const num = Number(digits);
+          if (Number.isFinite(num)) {
+            onChange(Math.min(num, 9_999_999_999));
+          }
+        }}
+        className={`mt-1 w-full rounded-xl bg-[#0b1120] px-3 tabular-nums text-white ring-1 ring-white/10 placeholder:text-slate-600 focus:outline-none focus:ring-sky-400 ${
+          compact ? 'py-2 text-xs' : 'py-2.5 text-sm'
+        }`}
+      />
+    </div>
+  );
+}
+
+/**
+ * 소수점(.) 입력 중 커서/소수점이 사라지지 않도록 문자열 상태를 유지하는 실수/정수 입력 컴포넌트
+ */
+export function DecimalInput({
+  label,
+  value,
+  onChange,
+  placeholder = '0',
+  integerOnly = false,
+  suffix,
+  compact = false,
+  maxDecimals,
+}: {
+  label: string;
+  value: number;
+  onChange: (nextVal: number) => void;
+  placeholder?: string;
+  integerOnly?: boolean;
+  suffix?: string;
+  compact?: boolean;
+  maxDecimals?: number;
+}) {
+  const formatProp = (n: number) => {
+    if (!Number.isFinite(n) || n === 0) return '';
+    if (maxDecimals !== undefined) {
+      return Number(n.toFixed(maxDecimals)).toString();
+    }
+    return String(n);
+  };
+
+  const [text, setText] = useState(() => formatProp(value));
+  const [focused, setFocused] = useState(false);
+
+  useEffect(() => {
+    if (!focused) {
+      setText(formatProp(value));
+    }
+  }, [value, focused]);
+
+  return (
+    <div>
+      <label className="block text-[11px] font-medium text-slate-400">{label}</label>
+      <div className="relative mt-1">
+        <input
+          type="text"
+          inputMode={integerOnly ? 'numeric' : 'decimal'}
+          value={text}
+          placeholder={placeholder}
+          onFocus={() => setFocused(true)}
+          onBlur={() => {
+            setFocused(false);
+            const cleaned = text.replace(/,/g, '').trim();
+            const parsed = cleaned === '' ? 0 : Number(cleaned);
+            const safe = Number.isFinite(parsed) && parsed >= 0 ? parsed : 0;
+            onChange(integerOnly ? Math.trunc(safe) : safe);
+            setText(formatProp(integerOnly ? Math.trunc(safe) : safe));
+          }}
+          onChange={(e) => {
+            const raw = e.target.value;
+            const pattern = integerOnly ? /^[0-9]*$/ : /^[0-9]*\.?[0-9]*$/;
+            if (!pattern.test(raw)) return;
+            setText(raw);
+            if (raw === '' || raw === '.') {
+              onChange(0);
+              return;
+            }
+            // 끝이 '.'일 때는 타이핑 중이므로 기존 정수값만 반영하고 text는 그대로 유지
+            const parsed = Number(raw);
+            if (Number.isFinite(parsed) && parsed >= 0) {
+              onChange(integerOnly ? Math.trunc(parsed) : parsed);
+            }
+          }}
+          className={`w-full rounded-xl bg-[#0b1120] px-3 tabular-nums text-white ring-1 ring-white/10 placeholder:text-slate-600 focus:outline-none focus:ring-sky-400 ${
+            suffix ? 'pr-8' : ''
+          } ${compact ? 'py-2 text-xs' : 'py-2.5 text-sm'}`}
+        />
+        {suffix && (
+          <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs text-slate-400">
+            {suffix}
+          </span>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * 모바일 네이티브 스타일 토글 스위치
+ */
+export function ToggleSwitch({
+  label,
+  description,
+  checked,
+  onChange,
+}: {
+  label: string;
+  description?: string;
+  checked: boolean;
+  onChange: (next: boolean) => void;
+}) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      onClick={() => onChange(!checked)}
+      className="flex w-full items-center justify-between gap-3 rounded-xl bg-[#0b1120] px-3.5 py-3 text-left transition active:scale-[0.995]"
+    >
+      <div className="min-w-0 flex-1">
+        <div className="text-xs font-semibold text-slate-200">{label}</div>
+        {description && <div className="mt-0.5 text-[11px] text-slate-400">{description}</div>}
+      </div>
+      <span
+        className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${
+          checked ? 'bg-emerald-500' : 'bg-slate-700'
+        }`}
+      >
+        <span
+          className={`inline-block h-4.5 w-4.5 rounded-full bg-white shadow transition-transform ${
+            checked ? 'translate-x-5.5' : 'translate-x-1'
+          }`}
+        />
+      </span>
+    </button>
+  );
+}
+
+/**
+ * WebView 친화적 커스텀 확인 모달 (브라우저 기본 window.confirm 대체)
+ */
+export function ConfirmModal({
+  title,
+  message,
+  confirmLabel = '확인',
+  cancelLabel = '취소',
+  danger = false,
+  onConfirm,
+  onCancel,
+}: {
+  title: string;
+  message: string;
+  confirmLabel?: string;
+  cancelLabel?: string;
+  danger?: boolean;
+  onConfirm: () => void;
+  onCancel: () => void;
+}) {
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-5">
+      <div className="w-full max-w-sm rounded-2xl bg-[#111827] p-5 shadow-2xl ring-1 ring-white/12">
+        <h3 className="text-base font-bold text-white">{title}</h3>
+        <p className="mt-2 text-xs leading-relaxed text-slate-300">{message}</p>
+        <div className="mt-5 grid grid-cols-2 gap-2.5">
+          <button
+            type="button"
+            onClick={onCancel}
+            className="rounded-xl bg-slate-800 py-2.5 text-xs font-bold text-slate-200 hover:bg-slate-700"
+          >
+            {cancelLabel}
+          </button>
+          <button
+            type="button"
+            onClick={onConfirm}
+            className={`rounded-xl py-2.5 text-xs font-bold ${
+              danger
+                ? 'bg-rose-500 text-white hover:bg-rose-400'
+                : 'bg-emerald-500 text-slate-950 hover:bg-emerald-400'
+            }`}
+          >
+            {confirmLabel}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}

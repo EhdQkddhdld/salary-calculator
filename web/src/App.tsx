@@ -4,7 +4,12 @@ import { HistoryView } from './components/HistoryView';
 import { HomeView } from './components/HomeView';
 import { SettingsView } from './components/SettingsView';
 import { WizardView } from './components/WizardView';
-import { snapClockInMillis } from './domain/calculator';
+import {
+  localDateFromMillis,
+  localDateTimeToMillis,
+  snapClockInMillis,
+  todayLocalDateStr,
+} from './domain/calculator';
 import {
   type AppStateSnapshot,
   type PeriodAdjustment,
@@ -36,7 +41,6 @@ export function App() {
     setState((prev) => persistState(updater(prev)));
   }, []);
 
-  // Android 홈 위젯 변경 → WebView 즉시 반영 구독
   useEffect(() => {
     return subscribeNativeStateUpdates((nativeState) => {
       setState(nativeState);
@@ -57,6 +61,39 @@ export function App() {
       };
     });
     showToast('출근 기록을 시작했습니다.');
+  };
+
+  const handleClockInWithPreset = (hour: number, minute: number, isHoliday: boolean) => {
+    const now = Date.now();
+    commit((prev) => {
+      if (prev.activeSession) {
+        const baseDate = localDateFromMillis(prev.activeSession.rawStartEpochMillis);
+        const recognized = localDateTimeToMillis(baseDate, hour, minute);
+        return {
+          ...prev,
+          activeSession: {
+            ...prev.activeSession,
+            recognizedStartEpochMillis: recognized,
+          },
+        };
+      }
+      const today = todayLocalDateStr(now);
+      const recognized = localDateTimeToMillis(today, hour, minute);
+      return {
+        ...prev,
+        activeSession: {
+          rawStartEpochMillis: now,
+          recognizedStartEpochMillis: recognized,
+          isHoliday,
+        },
+      };
+    });
+    const label = `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`;
+    showToast(
+      state.activeSession
+        ? `인정 출근 시각을 ${label}로 변경했습니다.`
+        : `${label} 인정 출근으로 시작했습니다.`,
+    );
   };
 
   const handleClockOut = () => {
@@ -84,17 +121,12 @@ export function App() {
     showToast('퇴근 완료! 근무 기록이 저장되었습니다.');
   };
 
-  const handleUpdateActiveRecognizedStart = (recognizedMillis: number) => {
-    commit((prev) => {
-      if (!prev.activeSession) return prev;
-      return {
-        ...prev,
-        activeSession: {
-          ...prev.activeSession,
-          recognizedStartEpochMillis: recognizedMillis,
-        },
-      };
-    });
+  const handleCancelActiveSession = () => {
+    commit((prev) => ({
+      ...prev,
+      activeSession: null,
+    }));
+    showToast('출근 상태를 취소했습니다.');
   };
 
   const handleToggleActiveHoliday = (isHoliday: boolean) => {
@@ -120,11 +152,22 @@ export function App() {
     showToast('근무 기록을 추가했습니다.');
   };
 
+  const handleUpdateRecord = (updated: WorkRecord) => {
+    commit((prev) => ({
+      ...prev,
+      records: prev.records
+        .map((r) => (r.id === updated.id ? updated : r))
+        .sort((a, b) => b.recognizedStartEpochMillis - a.recognizedStartEpochMillis),
+    }));
+    showToast('근무 기록을 수정했습니다.');
+  };
+
   const handleDeleteRecord = (id: string) => {
     commit((prev) => ({
       ...prev,
       records: prev.records.filter((r) => r.id !== id),
     }));
+    showToast('근무 기록을 삭제했습니다.');
   };
 
   const handleAddAdjustment = (adj: PeriodAdjustment) => {
@@ -169,25 +212,31 @@ export function App() {
     <div className="min-h-dvh bg-[#0b1120] text-slate-100">
       <div className="mx-auto flex min-h-dvh max-w-lg flex-col">
         {/* 상단 헤더 */}
-        <header className="safe-top sticky top-0 z-30 border-b border-white/6 bg-[#0b1120]/90 px-4 pb-3 backdrop-blur-md">
-          <div className="flex items-center justify-between">
+        <header className="safe-top sticky top-0 z-30 border-b border-white/6 bg-[#0b1120]/92 px-4 pb-3 backdrop-blur-md">
+          <div className="flex items-center justify-between gap-2">
             <div>
               <h1 className="text-lg font-extrabold tracking-tight text-white">월급 계산기</h1>
               <p className="text-[11px] text-slate-400">
                 {bridgeActive
                   ? 'Android 4×2 위젯 실시간 동기화'
-                  : '기기 로컬 전용 · 2026 간이세액표 PWA'}
+                  : '기기 로컬 전용 · 2026 간이세액표'}
               </p>
             </div>
-            <span className="rounded-lg bg-slate-800/90 px-2.5 py-1 text-[10px] font-semibold text-slate-300 ring-1 ring-white/8">
-              v2.0 Hybrid
-            </span>
+            <button
+              type="button"
+              onClick={() => setTab('wizard')}
+              className="rounded-lg bg-slate-800/90 px-2.5 py-1 text-[11px] font-semibold tabular-nums text-emerald-300 ring-1 ring-white/8 hover:bg-slate-800"
+            >
+              {state.settings.hourlyWage > 0
+                ? `시급 ${Math.round(state.settings.hourlyWage).toLocaleString('ko-KR')}원`
+                : '급여 미설정'}
+            </button>
           </div>
         </header>
 
         {/* 토스트 알림 */}
         {toast && (
-          <div className="fixed left-1/2 top-16 z-50 -translate-x-1/2 rounded-full bg-slate-100 px-4 py-2 text-xs font-bold text-slate-950 shadow-xl">
+          <div className="fixed left-1/2 top-16 z-50 -translate-x-1/2 whitespace-nowrap rounded-full bg-slate-100 px-4 py-2 text-xs font-bold text-slate-950 shadow-xl">
             {toast}
           </div>
         )}
@@ -201,8 +250,9 @@ export function App() {
               adjustments={state.adjustments}
               activeSession={state.activeSession}
               onClockIn={handleClockIn}
+              onClockInWithPreset={handleClockInWithPreset}
               onClockOut={handleClockOut}
-              onUpdateActiveRecognizedStart={handleUpdateActiveRecognizedStart}
+              onCancelActiveSession={handleCancelActiveSession}
               onToggleActiveHoliday={handleToggleActiveHoliday}
               onAddAdjustment={handleAddAdjustment}
               onDeleteAdjustment={handleDeleteAdjustment}
@@ -215,6 +265,7 @@ export function App() {
               settings={state.settings}
               records={state.records}
               onAddRecord={handleAddRecord}
+              onUpdateRecord={handleUpdateRecord}
               onDeleteRecord={handleDeleteRecord}
             />
           )}
@@ -247,7 +298,7 @@ export function App() {
               [
                 ['home', '홈', Home],
                 ['history', '기록', CalendarClock],
-                ['wizard', '마법사', Wand2],
+                ['wizard', '급여산출', Wand2],
                 ['settings', '설정', Settings],
               ] as const
             ).map(([key, label, Icon]) => {

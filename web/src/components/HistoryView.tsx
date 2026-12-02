@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Calendar, ChevronLeft, ChevronRight, Plus, Trash2, X } from 'lucide-react';
+import { Calendar, ChevronLeft, ChevronRight, Pencil, Plus, Trash2, X } from 'lucide-react';
 import {
   calculateShift,
   getBillingPeriod,
@@ -18,11 +18,13 @@ import {
 } from '../domain/formatters';
 import { type SalarySettings, type WorkRecord } from '../domain/models';
 import { generateId } from '../storage/stateStore';
+import { ConfirmModal, DecimalInput, ToggleSwitch } from './FormControls';
 
 interface HistoryViewProps {
   settings: SalarySettings;
   records: WorkRecord[];
   onAddRecord: (record: WorkRecord) => void;
+  onUpdateRecord: (record: WorkRecord) => void;
   onDeleteRecord: (id: string) => void;
 }
 
@@ -30,10 +32,12 @@ export function HistoryView({
   settings,
   records,
   onAddRecord,
+  onUpdateRecord,
   onDeleteRecord,
 }: HistoryViewProps) {
   const [periodOffset, setPeriodOffset] = useState(0);
-  const [showAddModal, setShowAddModal] = useState(false);
+  const [modalMode, setModalMode] = useState<null | { editing: WorkRecord | null }>(null);
+  const [deleteTargetId, setDeleteTargetId] = useState<string | null>(null);
 
   const period = useMemo(
     () => getBillingPeriod(todayLocalDateStr(), settings.periodStartDay, periodOffset),
@@ -121,7 +125,7 @@ export function HistoryView({
         <button
           id="btn-add-manual-record"
           type="button"
-          onClick={() => setShowAddModal(true)}
+          onClick={() => setModalMode({ editing: null })}
           className="mt-3 flex w-full items-center justify-center gap-1.5 rounded-xl bg-slate-800 py-2.5 text-xs font-bold text-slate-100 transition hover:bg-slate-700"
         >
           <Plus className="h-4 w-4" />
@@ -168,14 +172,22 @@ export function HistoryView({
                       {formatTime(rec.endEpochMillis)} (실근무 {formatHours(b.totalWorkedHours)})
                     </div>
                   </div>
-                  <div className="flex items-center gap-2">
-                    <span className="tabular-nums text-sm font-bold text-emerald-400">
+                  <div className="flex items-center gap-1">
+                    <span className="mr-1 tabular-nums text-sm font-bold text-emerald-400">
                       +{formatWon(b.totalExtraPay)}
                     </span>
                     <button
                       type="button"
+                      aria-label="기록 수정"
+                      onClick={() => setModalMode({ editing: rec })}
+                      className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-800 hover:text-sky-300"
+                    >
+                      <Pencil className="h-4 w-4" />
+                    </button>
+                    <button
+                      type="button"
                       aria-label="기록 삭제"
-                      onClick={() => onDeleteRecord(rec.id)}
+                      onClick={() => setDeleteTargetId(rec.id)}
                       className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-800 hover:text-rose-400"
                     >
                       <Trash2 className="h-4 w-4" />
@@ -216,22 +228,39 @@ export function HistoryView({
                   )}
                 </div>
 
-                {rec.memo && (
-                  <p className="mt-2 text-xs text-slate-400">{rec.memo}</p>
-                )}
+                {rec.memo && <p className="mt-2 text-xs text-slate-400">{rec.memo}</p>}
               </li>
             );
           })}
         </ul>
       )}
 
-      {showAddModal && (
-        <ManualRecordModal
+      {modalMode && (
+        <RecordFormModal
+          initial={modalMode.editing}
           defaultBreakMinutes={settings.defaultBreakMinutes}
-          onClose={() => setShowAddModal(false)}
+          onClose={() => setModalMode(null)}
           onSave={(rec) => {
-            onAddRecord(rec);
-            setShowAddModal(false);
+            if (modalMode.editing) {
+              onUpdateRecord(rec);
+            } else {
+              onAddRecord(rec);
+            }
+            setModalMode(null);
+          }}
+        />
+      )}
+
+      {deleteTargetId && (
+        <ConfirmModal
+          title="근무 기록을 삭제할까요?"
+          message="삭제한 기록은 복구할 수 없습니다."
+          confirmLabel="삭제"
+          danger
+          onCancel={() => setDeleteTargetId(null)}
+          onConfirm={() => {
+            onDeleteRecord(deleteTargetId);
+            setDeleteTargetId(null);
           }}
         />
       )}
@@ -239,21 +268,33 @@ export function HistoryView({
   );
 }
 
-function ManualRecordModal({
+function RecordFormModal({
+  initial,
   defaultBreakMinutes,
   onClose,
   onSave,
 }: {
+  initial: WorkRecord | null;
   defaultBreakMinutes: number;
   onClose: () => void;
   onSave: (record: WorkRecord) => void;
 }) {
-  const [dateStr, setDateStr] = useState(() => todayLocalDateStr());
-  const [startTime, setStartTime] = useState('08:30');
-  const [endTime, setEndTime] = useState('17:30');
-  const [isHoliday, setIsHoliday] = useState(() => isWeekend(todayLocalDateStr()));
-  const [breakMinutes, setBreakMinutes] = useState(String(defaultBreakMinutes));
-  const [memo, setMemo] = useState('');
+  const [dateStr, setDateStr] = useState(() =>
+    initial ? recordDate(initial) : todayLocalDateStr(),
+  );
+  const [startTime, setStartTime] = useState(() =>
+    initial ? formatTime(initial.recognizedStartEpochMillis) : '08:30',
+  );
+  const [endTime, setEndTime] = useState(() =>
+    initial ? formatTime(initial.endEpochMillis) : '17:30',
+  );
+  const [isHoliday, setIsHoliday] = useState(() =>
+    initial ? initial.isHoliday : isWeekend(todayLocalDateStr()),
+  );
+  const [breakMinutes, setBreakMinutes] = useState(() =>
+    initial ? initial.breakMinutes : defaultBreakMinutes,
+  );
+  const [memo, setMemo] = useState(() => initial?.memo ?? '');
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -261,29 +302,30 @@ function ManualRecordModal({
     const [eh, em] = endTime.split(':').map(Number);
     const startMs = localDateTimeToMillis(dateStr, sh || 0, sm || 0);
     let endMs = localDateTimeToMillis(dateStr, eh || 0, em || 0);
-    // 자정 넘긴 익일 퇴근 지원
     if (endMs <= startMs) {
       endMs += 24 * 60 * 60 * 1000;
     }
     onSave({
-      id: generateId(),
-      rawStartEpochMillis: startMs,
+      id: initial?.id ?? generateId(),
+      rawStartEpochMillis: initial ? initial.rawStartEpochMillis : startMs,
       recognizedStartEpochMillis: startMs,
       endEpochMillis: endMs,
       isHoliday,
-      breakMinutes: Math.max(0, Number(breakMinutes) || 0),
+      breakMinutes: Math.max(0, Math.trunc(breakMinutes)),
       memo: memo.trim(),
     });
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 p-4 sm:items-center">
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/75 p-4 sm:items-center">
       <form
         onSubmit={handleSubmit}
-        className="w-full max-w-md rounded-2xl bg-[#111827] p-5 ring-1 ring-white/10"
+        className="max-h-[85dvh] w-full max-w-md overflow-y-auto rounded-2xl bg-[#111827] p-5 ring-1 ring-white/10"
       >
         <div className="flex items-center justify-between">
-          <h3 className="text-base font-bold text-white">근무 기록 수동 추가</h3>
+          <h3 className="text-base font-bold text-white">
+            {initial ? '근무 기록 수정' : '근무 기록 수동 추가'}
+          </h3>
           <button type="button" onClick={onClose} className="rounded-lg p-1 text-slate-400">
             <X className="h-5 w-5" />
           </button>
@@ -291,21 +333,21 @@ function ManualRecordModal({
 
         <div className="mt-4 space-y-3">
           <div>
-            <label className="block text-xs text-slate-400">근무 날짜</label>
+            <label className="block text-[11px] font-medium text-slate-400">근무 날짜</label>
             <input
               type="date"
               value={dateStr}
               onChange={(e) => {
                 setDateStr(e.target.value);
-                setIsHoliday(isWeekend(e.target.value));
+                if (!initial) setIsHoliday(isWeekend(e.target.value));
               }}
               className="mt-1 w-full rounded-xl bg-[#0b1120] px-3 py-2.5 text-sm text-white ring-1 ring-white/10"
             />
           </div>
 
-          <div className="grid grid-cols-2 gap-2">
+          <div className="grid grid-cols-2 gap-2.5">
             <div>
-              <label className="block text-xs text-slate-400">인정 출근 시각</label>
+              <label className="block text-[11px] font-medium text-slate-400">인정 출근 시각</label>
               <input
                 type="time"
                 value={startTime}
@@ -314,7 +356,9 @@ function ManualRecordModal({
               />
             </div>
             <div>
-              <label className="block text-xs text-slate-400">퇴근 시각 (익일 자동)</label>
+              <label className="block text-[11px] font-medium text-slate-400">
+                퇴근 시각 (익일 자동)
+              </label>
               <input
                 type="time"
                 value={endTime}
@@ -324,34 +368,23 @@ function ManualRecordModal({
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-2">
-            <div>
-              <label className="block text-xs text-slate-400">휴게 시간 (분)</label>
-              <input
-                type="number"
-                inputMode="numeric"
-                value={breakMinutes}
-                onChange={(e) => setBreakMinutes(e.target.value)}
-                className="mt-1 w-full rounded-xl bg-[#0b1120] px-3 py-2.5 text-sm text-white ring-1 ring-white/10"
-              />
-            </div>
-            <div className="flex items-end">
-              <button
-                type="button"
-                onClick={() => setIsHoliday((v) => !v)}
-                className={`w-full rounded-xl py-2.5 text-xs font-bold transition ${
-                  isHoliday
-                    ? 'bg-amber-500/20 text-amber-300 ring-1 ring-amber-500/40'
-                    : 'bg-[#0b1120] text-slate-400 ring-1 ring-white/10'
-                }`}
-              >
-                {isHoliday ? '휴일 근무 (1.5/2.0배)' : '평일 근무'}
-              </button>
-            </div>
-          </div>
+          <DecimalInput
+            label="휴게 시간 (분)"
+            value={breakMinutes}
+            onChange={setBreakMinutes}
+            integerOnly
+            suffix="분"
+          />
+
+          <ToggleSwitch
+            label="휴일 근무 적용"
+            description="주말·공휴일 1.5배 / 8h 초과 2.0배"
+            checked={isHoliday}
+            onChange={setIsHoliday}
+          />
 
           <div>
-            <label className="block text-xs text-slate-400">메모 (선택)</label>
+            <label className="block text-[11px] font-medium text-slate-400">메모 (선택)</label>
             <input
               type="text"
               value={memo}
@@ -366,7 +399,7 @@ function ManualRecordModal({
           type="submit"
           className="mt-4 w-full rounded-xl bg-emerald-500 py-3 text-sm font-bold text-slate-950 hover:bg-emerald-400"
         >
-          기록 저장
+          {initial ? '수정 내용 저장' : '기록 저장'}
         </button>
       </form>
     </div>

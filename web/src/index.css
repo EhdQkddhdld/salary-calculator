@@ -19,13 +19,16 @@ body {
     BlinkMacSystemFont,
     'Apple SD Gothic Neo',
     'Noto Sans KR',
+    'Roboto',
     sans-serif;
   -webkit-tap-highlight-color: transparent;
   overscroll-behavior-y: none;
+  font-feature-settings: 'tnum' 0;
 }
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
+  font-feature-settings: 'tnum' 1;
 }
 
 .safe-top {

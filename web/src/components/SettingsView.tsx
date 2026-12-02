@@ -1,21 +1,20 @@
 import { useRef, useState } from 'react';
 import {
+  ArrowRight,
   Check,
   Copy,
   Download,
   RotateCcw,
   Smartphone,
-  Sparkles,
   Upload,
 } from 'lucide-react';
-import { reverseCalculateHourlyWage } from '../domain/calculator';
-import { parseNumericInput } from '../domain/formatters';
 import { type AppStateSnapshot, type SalarySettings } from '../domain/models';
 import {
   isAndroidBridgeAvailable,
   parseStateJson,
   serializeStateJson,
 } from '../storage/stateStore';
+import { ConfirmModal, DecimalInput, MoneyInput, ToggleSwitch } from './FormControls';
 
 interface SettingsViewProps {
   state: AppStateSnapshot;
@@ -35,28 +34,18 @@ export function SettingsView({
   const s = state.settings;
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const [revPay, setRevPay] = useState('');
-  const [revHours, setRevHours] = useState('');
   const [pasteJson, setPasteJson] = useState('');
   const [showPasteBox, setShowPasteBox] = useState(false);
+  const [showResetConfirm, setShowResetConfirm] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
 
   const bridgeActive = isAndroidBridgeAvailable();
 
   const patch = (partial: Partial<SalarySettings>) => {
-    const merged: SalarySettings = {
+    onUpdateSettings({
       ...s,
       ...partial,
-      isConfigured:
-        partial.isConfigured !== undefined
-          ? partial.isConfigured
-          : s.isConfigured ||
-            (partial.baseSalary ?? s.baseSalary) +
-              (partial.preservationAllowance ?? s.preservationAllowance) >
-              0 ||
-            (partial.hourlyWage ?? s.hourlyWage) > 0,
-    };
-    onUpdateSettings(merged);
+    });
   };
 
   const notify = (msg: string) => {
@@ -128,12 +117,6 @@ export function SettingsView({
     notify('붙여넣은 백업 JSON을 복원했습니다.');
   };
 
-  const reversedHourly = reverseCalculateHourlyWage(
-    parseNumericInput(revPay),
-    parseNumericInput(revHours),
-    s.overtimeMultiplier,
-  );
-
   return (
     <div className="space-y-4">
       {feedback && (
@@ -143,161 +126,139 @@ export function SettingsView({
         </div>
       )}
 
-      {/* 실행 모드 상태 + 마법사 바로가기 */}
-      <section className="rounded-2xl bg-[#111827] p-4 ring-1 ring-white/8">
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2 text-xs font-semibold text-slate-300">
-            <Smartphone className="h-4 w-4 text-sky-400" />
-            <span>
-              {bridgeActive
-                ? 'Android 위젯 브리지 연결됨 (실시간 동기화)'
-                : '웹 PWA 로컬 저장 모드 (기기 전용)'}
-            </span>
+      {/* 급여 산출 탭 안내 (설정과 계산 기능 명확히 분리) */}
+      <button
+        type="button"
+        onClick={onOpenWizard}
+        className="flex w-full items-center justify-between gap-3 rounded-2xl bg-[#111827] px-4 py-3.5 text-left ring-1 ring-white/8 transition hover:bg-slate-800/80"
+      >
+        <div>
+          <div className="text-xs font-bold text-emerald-400">연봉 · 명세서 급여 산출</div>
+          <div className="mt-0.5 text-[11px] text-slate-400">
+            연봉 간편 세팅, 5블록 명세서 검산, 통상시급 역산은 급여산출 탭에서 설정해요.
           </div>
-          <span
-            className={`h-2 w-2 rounded-full ${bridgeActive ? 'bg-emerald-400' : 'bg-sky-400'}`}
-          />
         </div>
+        <ArrowRight className="h-4 w-4 shrink-0 text-slate-400" />
+      </button>
 
-        <button
-          type="button"
-          onClick={onOpenWizard}
-          className="mt-3 flex w-full items-center justify-center gap-1.5 rounded-xl bg-emerald-500/15 py-2.5 text-xs font-bold text-emerald-300 ring-1 ring-emerald-500/35 transition hover:bg-emerald-500/20"
-        >
-          <Sparkles className="h-4 w-4" />
-          <span>계약서 · 명세서 5블록 자동 산출 마법사 열기</span>
-        </button>
-      </section>
-
-      {/* 급여 기준 설정 */}
-      <SectionCard title="급여 기준">
-        <div className="grid grid-cols-2 gap-2.5">
-          <SettingNum
-            label="기준급 (원)"
-            value={s.baseSalary}
-            onChange={(v) => patch({ baseSalary: Math.round(v) })}
-          />
-          <SettingNum
-            label="보전수당 (원)"
-            value={s.preservationAllowance}
-            onChange={(v) => patch({ preservationAllowance: Math.round(v) })}
-          />
-          <SettingNum
-            label="통상시급 1.0배 (원)"
-            value={s.hourlyWage}
-            decimal
-            onChange={(v) => patch({ hourlyWage: v })}
-          />
-          <SettingNum
-            label="월 비과세액 (원)"
-            value={s.nonTaxableMonthly}
-            onChange={(v) => patch({ nonTaxableMonthly: Math.round(v) })}
-          />
-        </div>
-
-        <SettingNum
+      {/* 1. 정산 · 근무 · 조출 스냅 · 야간 규칙 */}
+      <SectionCard title="정산 · 근무 · 야간 규칙">
+        <DecimalInput
           label="정산 기간 시작일 (매월 1~28일)"
           value={s.periodStartDay}
-          onChange={(v) => patch({ periodStartDay: Math.min(28, Math.max(1, Math.round(v) || 16)) })}
+          onChange={(v) => patch({ periodStartDay: Math.min(28, Math.max(1, Math.trunc(v) || 16)) })}
+          integerOnly
+          suffix="일"
+          compact
         />
 
-        {/* 간이 통상시급 역산기 */}
-        <div className="rounded-xl bg-[#0b1120] p-3 ring-1 ring-white/6">
-          <div className="text-[11px] font-semibold text-sky-300">
-            연장수당으로 통상시급(1.0배) 빠른 역산
-          </div>
-          <div className="mt-2 grid grid-cols-2 gap-2">
-            <input
-              type="number"
-              inputMode="numeric"
-              value={revPay}
-              onChange={(e) => setRevPay(e.target.value)}
-              placeholder="연장수당 (원)"
-              className="rounded-lg bg-[#111827] px-2.5 py-2 text-xs tabular-nums text-white ring-1 ring-white/10"
-            />
-            <input
-              type="number"
-              step="any"
-              inputMode="decimal"
-              value={revHours}
-              onChange={(e) => setRevHours(e.target.value)}
-              placeholder="연장시간 (h)"
-              className="rounded-lg bg-[#111827] px-2.5 py-2 text-xs tabular-nums text-white ring-1 ring-white/10"
-            />
-          </div>
-          {reversedHourly > 0 && (
-            <button
-              type="button"
-              onClick={() => {
-                patch({ hourlyWage: reversedHourly });
-                notify(`통상시급 ${reversedHourly.toLocaleString('ko-KR')}원 적용`);
-              }}
-              className="mt-2 w-full rounded-lg bg-sky-500/20 py-1.5 text-xs font-bold text-sky-300 hover:bg-sky-500/30"
-            >
-              역산 시급 {reversedHourly.toLocaleString('ko-KR')}원 적용하기
-            </button>
-          )}
-        </div>
-      </SectionCard>
-
-      {/* 근무 · 조출 스냅 · 야간 설정 */}
-      <SectionCard title="근무 · 조출 스냅 · 야간 규칙">
-        <label className="flex items-center justify-between rounded-xl bg-[#0b1120] px-3 py-2.5 text-xs text-slate-200">
-          <span>조출 자동 스냅 (07:31~08:30 → 08:30 등)</span>
-          <input
-            type="checkbox"
-            checked={s.enableClockInSnap}
-            onChange={(e) => patch({ enableClockInSnap: e.target.checked })}
-            className="h-4 w-4 accent-emerald-500"
-          />
-        </label>
+        <ToggleSwitch
+          label="조출 자동 스냅"
+          description="07:31~08:30 출근 시 08:30 정규 인정, 이전은 30분 단위 올림"
+          checked={s.enableClockInSnap}
+          onChange={(next) => patch({ enableClockInSnap: next })}
+        />
 
         <div className="grid grid-cols-2 gap-2.5">
-          <SettingNum
-            label="정규 시작 시 (0~23)"
+          <DecimalInput
+            label="정규 시작 시"
             value={s.regularStartHour}
             onChange={(v) => patch({ regularStartHour: Math.min(23, Math.max(0, Math.trunc(v))) })}
+            integerOnly
+            suffix="시"
+            compact
           />
-          <SettingNum
-            label="정규 시작 분 (0~59)"
+          <DecimalInput
+            label="정규 시작 분"
             value={s.regularStartMinute}
-            onChange={(v) => patch({ regularStartMinute: Math.min(59, Math.max(0, Math.trunc(v))) })}
+            onChange={(v) =>
+              patch({ regularStartMinute: Math.min(59, Math.max(0, Math.trunc(v))) })
+            }
+            integerOnly
+            suffix="분"
+            compact
           />
-          <SettingNum
-            label="야간 시작 시 (기본 22)"
+          <DecimalInput
+            label="야간 시작 시"
             value={s.nightStartHour}
             onChange={(v) => patch({ nightStartHour: Math.min(23, Math.max(0, Math.trunc(v))) })}
+            integerOnly
+            suffix="시"
+            compact
           />
-          <SettingNum
-            label="야간 종료 시 (기본 6)"
+          <DecimalInput
+            label="야간 종료 시"
             value={s.nightEndHour}
             onChange={(v) => patch({ nightEndHour: Math.min(23, Math.max(0, Math.trunc(v))) })}
+            integerOnly
+            suffix="시"
+            compact
           />
-          <SettingNum
-            label="일 정규 시간 (h)"
+          <DecimalInput
+            label="일 정규 시간"
             value={s.regularHoursPerDay}
-            decimal
             onChange={(v) => patch({ regularHoursPerDay: Math.max(1, v || 8) })}
+            suffix="h"
+            compact
+            maxDecimals={1}
           />
-          <SettingNum
-            label="기본 휴게 시간 (분)"
+          <DecimalInput
+            label="기본 휴게 시간"
             value={s.defaultBreakMinutes}
             onChange={(v) => patch({ defaultBreakMinutes: Math.max(0, Math.trunc(v)) })}
+            integerOnly
+            suffix="분"
+            compact
           />
         </div>
       </SectionCard>
 
-      {/* 세금 · 4대보험 설정 */}
-      <SectionCard title="세금 (2026 간이세액표) · 4대보험">
-        <label className="flex items-center justify-between rounded-xl bg-[#0b1120] px-3 py-2.5 text-xs text-slate-200">
-          <span>2026 국세청 근로소득 간이세액표 사용</span>
-          <input
-            type="checkbox"
-            checked={s.useSimplifiedTaxTable}
-            onChange={(e) => patch({ useSimplifiedTaxTable: e.target.checked })}
-            className="h-4 w-4 accent-emerald-500"
+      {/* 2. 수당 가산 배율 4종 */}
+      <SectionCard title="수당 가산 배율">
+        <div className="grid grid-cols-2 gap-2.5">
+          <DecimalInput
+            label="평일 연장 · 조출"
+            value={s.overtimeMultiplier}
+            onChange={(v) => patch({ overtimeMultiplier: Math.max(1, v || 1.5) })}
+            suffix="배"
+            compact
+            maxDecimals={2}
           />
-        </label>
+          <DecimalInput
+            label="휴일 근무 (8h 이내)"
+            value={s.holidayMultiplier}
+            onChange={(v) => patch({ holidayMultiplier: Math.max(1, v || 1.5) })}
+            suffix="배"
+            compact
+            maxDecimals={2}
+          />
+          <DecimalInput
+            label="휴일 연장 (8h 초과)"
+            value={s.holidayOvertimeMultiplier}
+            onChange={(v) => patch({ holidayOvertimeMultiplier: Math.max(1, v || 2.0) })}
+            suffix="배"
+            compact
+            maxDecimals={2}
+          />
+          <DecimalInput
+            label="야간 가산 (중첩)"
+            value={s.nightAddMultiplier}
+            onChange={(v) => patch({ nightAddMultiplier: Math.max(0, v) })}
+            suffix="배"
+            compact
+            maxDecimals={2}
+          />
+        </div>
+      </SectionCard>
+
+      {/* 3. 세금 · 4대보험 계산 방식 */}
+      <SectionCard title="세금 · 4대보험 방식">
+        <ToggleSwitch
+          label="2026 국세청 간이세액표 사용"
+          description="해제 시 아래 고정 소득세율(%)로 계산"
+          checked={s.useSimplifiedTaxTable}
+          onChange={(next) => patch({ useSimplifiedTaxTable: next })}
+        />
 
         {s.useSimplifiedTaxTable ? (
           <>
@@ -317,88 +278,122 @@ export function SettingsView({
                 </button>
               ))}
             </div>
+
             <div className="grid grid-cols-3 gap-2">
-              <SettingNum
+              <DecimalInput
                 label="부양가족"
                 value={s.dependentsCount}
                 onChange={(v) =>
                   patch({ dependentsCount: Math.min(11, Math.max(1, Math.trunc(v) || 1)) })
                 }
+                integerOnly
+                suffix="명"
+                compact
               />
-              <SettingNum
+              <DecimalInput
                 label="8~20세 자녀"
                 value={s.children8to20Count}
                 onChange={(v) => patch({ children8to20Count: Math.max(0, Math.trunc(v)) })}
+                integerOnly
+                suffix="명"
+                compact
               />
-              <SettingNum
+              <DecimalInput
                 label="보정 계수"
                 value={s.taxCalibrationFactor}
-                decimal
                 onChange={(v) =>
                   patch({ taxCalibrationFactor: Math.min(1.5, Math.max(0.5, v || 1.0)) })
                 }
+                compact
+                maxDecimals={4}
               />
             </div>
+
+            {Math.abs(s.taxCalibrationFactor - 1.0) >= 0.001 && (
+              <div className="flex items-center justify-between rounded-xl bg-[#0b1120] px-3 py-2 text-[11px]">
+                <span className="text-sky-300 tabular-nums">
+                  명세서 세금 보정 배율 적용 중 (×{s.taxCalibrationFactor.toFixed(4)})
+                </span>
+                <button
+                  type="button"
+                  onClick={() => patch({ taxCalibrationFactor: 1.0 })}
+                  className="font-bold text-slate-300 underline"
+                >
+                  1.0 복원
+                </button>
+              </div>
+            )}
           </>
         ) : (
-          <SettingNum
-            label="수동 소득세율 (예: 0.0619)"
-            value={s.incomeTaxRate}
-            decimal
-            onChange={(v) => patch({ incomeTaxRate: Math.min(0.5, Math.max(0, v)) })}
+          <DecimalInput
+            label="수동 소득세율 (예: 6.19)"
+            value={Number((s.incomeTaxRate * 100).toFixed(4))}
+            onChange={(pct) => patch({ incomeTaxRate: Math.min(0.5, Math.max(0, pct / 100)) })}
+            suffix="%"
+            compact
+            maxDecimals={4}
           />
         )}
 
-        <label className="flex items-center justify-between rounded-xl bg-[#0b1120] px-3 py-2.5 text-xs text-slate-200">
-          <span>4대보험 자동 산출 (해제 시 명세서 고정값 사용)</span>
-          <input
-            type="checkbox"
-            checked={s.useAutoInsurance}
-            onChange={(e) => patch({ useAutoInsurance: e.target.checked })}
-            className="h-4 w-4 accent-emerald-500"
-          />
-        </label>
+        <ToggleSwitch
+          label="4대보험 자동 산출"
+          description="해제 시 직전 명세서 고정 공제액 사용"
+          checked={s.useAutoInsurance}
+          onChange={(next) => patch({ useAutoInsurance: next })}
+        />
 
         {!s.useAutoInsurance && (
           <div className="grid grid-cols-3 gap-2">
-            <SettingNum
+            <MoneyInput
               label="건강보험"
               value={s.healthInsuranceBase}
-              onChange={(v) => patch({ healthInsuranceBase: Math.round(v) })}
+              onChange={(v) => patch({ healthInsuranceBase: v })}
+              showReadable={false}
+              compact
             />
-            <SettingNum
+            <MoneyInput
               label="장기요양"
               value={s.healthInsuranceLongTerm}
-              onChange={(v) => patch({ healthInsuranceLongTerm: Math.round(v) })}
+              onChange={(v) => patch({ healthInsuranceLongTerm: v })}
+              showReadable={false}
+              compact
             />
-            <SettingNum
+            <MoneyInput
               label="국민연금"
               value={s.nationalPension}
-              onChange={(v) => patch({ nationalPension: Math.round(v) })}
+              onChange={(v) => patch({ nationalPension: v })}
+              showReadable={false}
+              compact
             />
           </div>
         )}
 
         <div className="grid grid-cols-2 gap-2.5">
-          <SettingNum
-            label="고용보험 요율 (기본 0.009)"
-            value={s.employmentInsuranceRate}
-            decimal
-            onChange={(v) => patch({ employmentInsuranceRate: Math.min(0.1, Math.max(0, v)) })}
+          <DecimalInput
+            label="고용보험 요율"
+            value={Number((s.employmentInsuranceRate * 100).toFixed(3))}
+            onChange={(pct) =>
+              patch({ employmentInsuranceRate: Math.min(0.1, Math.max(0, pct / 100)) })
+            }
+            suffix="%"
+            compact
+            maxDecimals={3}
           />
-          <SettingNum
-            label="회비 · 기타 고정공제 (원)"
+          <MoneyInput
+            label="회비 · 고정공제 (원)"
             value={s.unionFee}
-            onChange={(v) => patch({ unionFee: Math.round(v) })}
+            onChange={(v) => patch({ unionFee: v })}
+            showReadable={false}
+            compact
           />
         </div>
       </SectionCard>
 
-      {/* JSON 백업 / 복원 */}
-      <SectionCard title="데이터 백업 · 복원 (기기 로컬 전용)">
+      {/* 4. 데이터 백업 · 복원 */}
+      <SectionCard title="데이터 백업 · 복원">
         <p className="text-[11px] leading-relaxed text-slate-400">
-          v1.3.0 안드로이드 앱과 동일한 <code className="text-slate-300">schemaVersion: 2</code>{' '}
-          JSON 형식으로 아이폰·PC·안드로이드 간 자유롭게 백업/복원할 수 있습니다.
+          v1.3.0 앱과 호환되는 <code className="text-slate-300">schemaVersion: 2</code> JSON으로
+          아이폰·PC·안드로이드 간 자유롭게 백업하고 복원합니다.
         </p>
 
         <div className="grid grid-cols-2 gap-2">
@@ -469,18 +464,37 @@ export function SettingsView({
 
         <button
           type="button"
-          onClick={() => {
-            if (window.confirm('모든 급여 설정, 근무 기록, 상여 내역을 0원으로 초기화할까요?')) {
-              onResetAll();
-              notify('모든 로컬 데이터를 초기화했습니다.');
-            }
-          }}
+          onClick={() => setShowResetConfirm(true)}
           className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-rose-500/10 py-2.5 text-xs font-bold text-rose-300 ring-1 ring-rose-500/30 hover:bg-rose-500/20"
         >
           <RotateCcw className="h-3.5 w-3.5" />
           <span>전체 데이터 0원 초기화</span>
         </button>
       </SectionCard>
+
+      {/* 앱 환경 정보 푸터 */}
+      <div className="flex items-center justify-between px-1 pb-2 text-[11px] text-slate-500">
+        <div className="flex items-center gap-1.5">
+          <Smartphone className="h-3.5 w-3.5" />
+          <span>{bridgeActive ? 'Android 4×2 위젯 동기화 활성' : '웹 PWA 로컬 전용 모드'}</span>
+        </div>
+        <span>v2.0.2</span>
+      </div>
+
+      {showResetConfirm && (
+        <ConfirmModal
+          title="전체 데이터를 초기화할까요?"
+          message="모든 급여 설정, 근무 기록, 기간 상여 내역이 0원으로 초기화됩니다. 필요하면 먼저 JSON 백업을 저장해 주세요."
+          confirmLabel="전체 초기화"
+          danger
+          onCancel={() => setShowResetConfirm(false)}
+          onConfirm={() => {
+            onResetAll();
+            setShowResetConfirm(false);
+            notify('모든 로컬 데이터를 0원으로 초기화했습니다.');
+          }}
+        />
+      )}
     </div>
   );
 }
@@ -491,32 +505,5 @@ function SectionCard({ title, children }: { title: string; children: React.React
       <h2 className="text-sm font-bold text-slate-100">{title}</h2>
       {children}
     </section>
-  );
-}
-
-function SettingNum({
-  label,
-  value,
-  onChange,
-  decimal = false,
-}: {
-  label: string;
-  value: number;
-  onChange: (val: number) => void;
-  decimal?: boolean;
-}) {
-  return (
-    <div>
-      <label className="block text-[11px] text-slate-400">{label}</label>
-      <input
-        type="number"
-        step={decimal ? 'any' : '1'}
-        inputMode={decimal ? 'decimal' : 'numeric'}
-        value={value === 0 ? '' : String(value)}
-        placeholder="0"
-        onChange={(e) => onChange(parseNumericInput(e.target.value))}
-        className="mt-1 w-full rounded-xl bg-[#0b1120] px-3 py-2 text-xs tabular-nums text-white ring-1 ring-white/10 focus:outline-none focus:ring-sky-400"
-      />
-    </div>
   );
 }

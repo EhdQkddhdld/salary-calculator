@@ -9,6 +9,7 @@ import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.view.ViewGroup
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
@@ -16,9 +17,14 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.FrameLayout
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.webkit.WebViewAssetLoader
 import com.salarycalc.app.bridge.SalaryJsBridge
 import com.salarycalc.app.data.SalaryRepository
@@ -27,6 +33,7 @@ import org.json.JSONObject
 
 /**
  * 완전 오프라인 · 무권한(권한 0개) 하이브리드 WebView 컨테이너 Activity
+ * - Android 15 Edge-to-Edge WindowInsets(상태바/펀치홀/네비바/키보드) 자동 안전 여백 적용
  * - APK 내장 assets/web 정적 번들만 WebViewAssetLoader로 로컬 로드 (외부 네트워크 요청 완전 차단)
  * - 4×2 홈 화면 위젯과 SharedPreferences + JS Bridge 양방향 실시간 동기화
  */
@@ -59,6 +66,13 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
+        // 상태바·하단바 아이콘을 다크 배경(#0B1120)에 맞춰 밝은 색으로 고정
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        WindowInsetsControllerCompat(window, window.decorView).apply {
+            isAppearanceLightStatusBars = false
+            isAppearanceLightNavigationBars = false
+        }
+
         repository = SalaryRepository(this)
 
         val assetLoader = WebViewAssetLoader.Builder()
@@ -67,6 +81,10 @@ class MainActivity : ComponentActivity() {
 
         webView = WebView(this).apply {
             setBackgroundColor(Color.parseColor("#0B1120"))
+            layoutParams = FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
             settings.apply {
                 javaScriptEnabled = true
                 domStorageEnabled = true
@@ -134,7 +152,22 @@ class MainActivity : ComponentActivity() {
             }
         }
 
-        setContentView(webView)
+        // Android 15 Edge-to-Edge 안전 여백 컨테이너 (상태바/펀치홀/제스처바/키보드 겹침 방지)
+        val rootContainer = FrameLayout(this).apply {
+            setBackgroundColor(Color.parseColor("#0B1120"))
+            addView(webView)
+        }
+        ViewCompat.setOnApplyWindowInsetsListener(rootContainer) { v, windowInsets ->
+            val bars = windowInsets.getInsets(
+                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
+            )
+            val ime = windowInsets.getInsets(WindowInsetsCompat.Type.ime())
+            val bottomPadding = maxOf(bars.bottom, ime.bottom)
+            v.setPadding(bars.left, bars.top, bars.right, bottomPadding)
+            WindowInsetsCompat.CONSUMED
+        }
+
+        setContentView(rootContainer)
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
