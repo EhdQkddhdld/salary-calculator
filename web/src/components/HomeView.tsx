@@ -15,12 +15,10 @@ import {
   X,
 } from 'lucide-react';
 import {
-  addDays,
   calculateDailySummary,
   calculateLiveEarnings,
   calculatePeriodSummary,
   calculateShift,
-  calculateWeeklySummary,
   getBillingPeriod,
   isNightHour,
   isWeekend,
@@ -43,8 +41,6 @@ import {
 } from '../domain/models';
 import { generateId } from '../storage/stateStore';
 import { ConfirmModal, MoneyInput, ToggleSwitch } from './FormControls';
-
-type PayTab = 'weekly' | 'monthly';
 
 interface HomeViewProps {
   settings: SalarySettings;
@@ -82,9 +78,7 @@ export function HomeView({
   onDeleteAdjustment,
   onOpenWizard,
 }: HomeViewProps) {
-  const [payTab, setPayTab] = useState<PayTab>('monthly');
   const [periodOffset, setPeriodOffset] = useState(0);
-  const [weekOffset, setWeekOffset] = useState(0);
   const [nowMillis, setNowMillis] = useState(() => Date.now());
   const [idleHoliday, setIdleHoliday] = useState(() => isWeekend(todayLocalDateStr()));
   const [showDetails, setShowDetails] = useState(false);
@@ -151,23 +145,6 @@ export function HomeView({
 
   const dailySummary = useMemo(
     () => calculateDailySummary(todayStr, records, settings, summaryOpts),
-    [todayStr, records, settings, summaryOpts],
-  );
-
-  const selectedWeekRef = useMemo(
-    () => addDays(todayStr, weekOffset * 7),
-    [todayStr, weekOffset],
-  );
-  const weeklySummary = useMemo(
-    () => calculateWeeklySummary(selectedWeekRef, records, settings, summaryOpts),
-    [selectedWeekRef, records, settings, summaryOpts],
-  );
-  const prevWeekSummary = useMemo(
-    () => calculateWeeklySummary(addDays(todayStr, -7), records, settings, summaryOpts),
-    [todayStr, records, settings, summaryOpts],
-  );
-  const currentWeekSummary = useMemo(
-    () => calculateWeeklySummary(todayStr, records, settings, summaryOpts),
     [todayStr, records, settings, summaryOpts],
   );
 
@@ -473,147 +450,8 @@ export function HomeView({
         </div>
       </section>
 
-      {/* 2단 누적 정산 탭: [주 급여] | [월 급여] (일 급여는 상단 메인 카드에 통합) */}
-      <div className="grid grid-cols-2 gap-1 rounded-xl bg-[#111827] p-1 ring-1 ring-white/6">
-        {(
-          [
-            ['weekly', '주 급여'],
-            ['monthly', '월 급여'],
-          ] as [PayTab, string][]
-        ).map(([key, label]) => (
-          <button
-            key={key}
-            id={`tab-pay-${key}`}
-            type="button"
-            onClick={() => setPayTab(key)}
-            className={`rounded-lg py-2 text-xs font-bold transition ${
-              payTab === key
-                ? 'bg-slate-100 text-slate-950 shadow-sm'
-                : 'text-slate-400 hover:text-slate-200'
-            }`}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
-
-      {/* 주 급여 뷰 */}
-      {payTab === 'weekly' && (
-        <section className="rounded-2xl bg-[#111827] p-4 ring-1 ring-white/8">
-          <div className="mb-3 grid grid-cols-2 gap-1.5">
-            <button
-              type="button"
-              onClick={() => setWeekOffset(0)}
-              className={`rounded-xl px-2.5 py-2 text-left transition ${
-                weekOffset === 0
-                  ? 'bg-emerald-500/20 text-emerald-200 ring-1 ring-emerald-400/60'
-                  : 'bg-[#0b1120] text-slate-400 ring-1 ring-white/6 hover:text-slate-200'
-              }`}
-            >
-              <div className="text-[11px] font-bold">이번 주 (실시간 누적)</div>
-              <div className="mt-0.5 tabular-nums text-[10px] opacity-80">
-                {currentWeekSummary.weekStart.slice(5)} ~ {currentWeekSummary.weekEnd.slice(5)}
-              </div>
-            </button>
-            <button
-              type="button"
-              onClick={() => setWeekOffset(-1)}
-              className={`rounded-xl px-2.5 py-2 text-left transition ${
-                weekOffset === -1
-                  ? 'bg-sky-500/20 text-sky-200 ring-1 ring-sky-400/60'
-                  : 'bg-[#0b1120] text-slate-400 ring-1 ring-white/6 hover:text-slate-200'
-              }`}
-            >
-              <div className="text-[11px] font-bold">지난주 (마감)</div>
-              <div className="mt-0.5 tabular-nums text-[10px] opacity-80">
-                {prevWeekSummary.weekStart.slice(5)} ~ {prevWeekSummary.weekEnd.slice(5)}
-              </div>
-            </button>
-          </div>
-
-          <div className="flex items-center justify-between">
-            <button
-              type="button"
-              aria-label="이전 주"
-              onClick={() => setWeekOffset((w) => w - 1)}
-              className="rounded-lg bg-slate-800 p-1.5 text-slate-300 hover:bg-slate-700"
-            >
-              <ChevronLeft className="h-4 w-4" />
-            </button>
-            <button
-              type="button"
-              onClick={() => setWeekOffset(0)}
-              className="flex items-center gap-1.5 text-xs font-semibold text-slate-200"
-            >
-              <Calendar className="h-3.5 w-3.5 text-sky-400" />
-              <span className="tabular-nums">
-                {formatPeriodLabel(weeklySummary.weekStart, weeklySummary.weekEnd)}
-              </span>
-            </button>
-            <button
-              type="button"
-              aria-label="다음 주"
-              onClick={() => setWeekOffset((w) => w + 1)}
-              className="rounded-lg bg-slate-800 p-1.5 text-slate-300 hover:bg-slate-700"
-            >
-              <ChevronRight className="h-4 w-4" />
-            </button>
-          </div>
-
-          <div className="mt-3.5">
-            <div className="flex items-center justify-between gap-2 text-xs text-slate-400">
-              <span className={weekOffset === 0 ? 'font-medium text-emerald-300' : ''}>
-                {weekOffset < 0
-                  ? '지난주 마감 주급 합계'
-                  : weekOffset === 0
-                    ? '이번 주 실시간 쌓인 주급'
-                    : '예정 주급'}
-              </span>
-              <span>근무 {weeklySummary.workDays}일</span>
-            </div>
-            <div className="mt-1 tabular-nums text-3xl font-extrabold text-white">
-              {formatWon(weeklySummary.totalWeeklyPay)}
-            </div>
-            {weekOffset === -1 && weeklySummary.workDays === 0 && (
-              <div className="mt-1 flex items-center justify-between text-[11px] text-slate-400">
-                <span>지난주 근무 기록이 없습니다.</span>
-                <button
-                  type="button"
-                  onClick={() => setWeekOffset(0)}
-                  className="font-semibold text-emerald-400 underline"
-                >
-                  이번 주 보기
-                </button>
-              </div>
-            )}
-          </div>
-
-          <div className="mt-3.5 space-y-2 border-t border-white/8 pt-3 text-xs">
-            <SummaryLine
-              label="주 기본급 (A안 합산)"
-              value={formatWon(weeklySummary.weeklyBasePay)}
-            />
-            <SummaryLine
-              label="주 연장 · 휴일 · 야간 수당"
-              value={formatWon(weeklySummary.weeklyExtraPay)}
-              valueClass="text-emerald-400"
-            />
-            <SummaryLine
-              label="주 총 근무 시간"
-              value={formatHours(weeklySummary.totalWorkedHours)}
-            />
-            <SummaryLine
-              label="연장 · 휴일 · 야간 시간"
-              value={formatHours(weeklySummary.totalOvertimeAndHolidayHours)}
-              muted
-            />
-          </div>
-        </section>
-      )}
-
-      {/* 월 급여 뷰 */}
-      {payTab === 'monthly' && (
-        <div className="space-y-3.5">
+      {/* 정산 기간 (16~15) 누적 합산 & 월급 명세 */}
+      <div className="space-y-3.5">
           <section className="rounded-2xl bg-[#111827] p-4 ring-1 ring-white/8">
             <div className="mb-3 grid grid-cols-2 gap-1.5">
               <button
@@ -927,8 +765,7 @@ export function HomeView({
               </ul>
             )}
           </section>
-        </div>
-      )}
+      </div>
 
       {showAdjModal && (
         <AddAdjustmentModal
