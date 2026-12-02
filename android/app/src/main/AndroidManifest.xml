@@ -1,9 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <uses-permission android:name="android.permission.INTERNET" />
-    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
-
+    <!-- 완전 로컬 동작: 인터넷·위치·연락처 등 민감 권한 0개 -->
     <application
         android:allowBackup="true"
         android:icon="@drawable/ic_app_launcher"

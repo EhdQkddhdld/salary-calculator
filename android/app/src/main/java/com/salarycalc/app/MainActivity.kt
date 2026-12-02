@@ -6,14 +6,11 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.graphics.Color
-import android.net.ConnectivityManager
-import android.net.NetworkCapabilities
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
-import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
@@ -29,16 +26,14 @@ import com.salarycalc.app.widget.SalaryWidgetProvider
 import org.json.JSONObject
 
 /**
- * 경량 하이브리드 WebView 컨테이너 Activity
- * - 온라인: GitHub Pages PWA 최신 버전 로드 (APK 재설치 없이 자동 최신화)
- * - 오프라인/로드 실패: APK assets/web 내장 정적 번들로 자동 fallback
- * - 4×2 홈 위젯과 SharedPreferences + JS Bridge 양방향 실시간 동기화
+ * 완전 오프라인 · 무권한(권한 0개) 하이브리드 WebView 컨테이너 Activity
+ * - APK 내장 assets/web 정적 번들만 WebViewAssetLoader로 로컬 로드 (외부 네트워크 요청 완전 차단)
+ * - 4×2 홈 화면 위젯과 SharedPreferences + JS Bridge 양방향 실시간 동기화
  */
 class MainActivity : ComponentActivity() {
 
     private lateinit var webView: WebView
     private lateinit var repository: SalaryRepository
-    private var loadedFallback = false
     private var pageReady = false
     private var fileChooserCallback: ValueCallback<Array<Uri>>? = null
 
@@ -75,8 +70,8 @@ class MainActivity : ComponentActivity() {
             settings.apply {
                 javaScriptEnabled = true
                 domStorageEnabled = true
-                databaseEnabled = true
-                cacheMode = WebSettings.LOAD_DEFAULT
+                blockNetworkLoads = true
+                cacheMode = WebSettings.LOAD_NO_CACHE
                 allowFileAccess = false
                 allowContentAccess = true
                 useWideViewPort = true
@@ -95,35 +90,23 @@ class MainActivity : ComponentActivity() {
                     view: WebView,
                     request: WebResourceRequest
                 ): WebResourceResponse? {
-                    return assetLoader.shouldInterceptRequest(request.url)
+                    if (request.url.host == LOCAL_ASSET_HOST) {
+                        return assetLoader.shouldInterceptRequest(request.url)
+                    }
+                    return WebResourceResponse("text/plain", "utf-8", null)
+                }
+
+                override fun shouldOverrideUrlLoading(
+                    view: WebView,
+                    request: WebResourceRequest
+                ): Boolean {
+                    return request.url.host != LOCAL_ASSET_HOST
                 }
 
                 override fun onPageFinished(view: WebView?, url: String?) {
                     super.onPageFinished(view, url)
                     pageReady = true
                     pushNativeStateToWebView()
-                }
-
-                override fun onReceivedError(
-                    view: WebView,
-                    request: WebResourceRequest,
-                    error: WebResourceError
-                ) {
-                    super.onReceivedError(view, request, error)
-                    if (request.isForMainFrame && !loadedFallback) {
-                        loadOfflineFallback()
-                    }
-                }
-
-                override fun onReceivedHttpError(
-                    view: WebView,
-                    request: WebResourceRequest,
-                    errorResponse: WebResourceResponse
-                ) {
-                    super.onReceivedHttpError(view, request, errorResponse)
-                    if (request.isForMainFrame && errorResponse.statusCode >= 400 && !loadedFallback) {
-                        loadOfflineFallback()
-                    }
                 }
             }
 
@@ -171,11 +154,7 @@ class MainActivity : ComponentActivity() {
             registerReceiver(widgetStateReceiver, filter)
         }
 
-        if (isNetworkAvailable()) {
-            webView.loadUrl(BuildConfig.WEBAPP_URL)
-        } else {
-            loadOfflineFallback()
-        }
+        webView.loadUrl(LOCAL_BUNDLE_URL)
     }
 
     override fun onResume() {
@@ -196,11 +175,6 @@ class MainActivity : ComponentActivity() {
         super.onDestroy()
     }
 
-    private fun loadOfflineFallback() {
-        loadedFallback = true
-        webView.loadUrl(OFFLINE_FALLBACK_URL)
-    }
-
     private fun pushNativeStateToWebView() {
         val stateJson = repository.exportFullStateJson()
         val quoted = JSONObject.quote(stateJson)
@@ -210,15 +184,9 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun isNetworkAvailable(): Boolean {
-        val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return false
-        val network = cm.activeNetwork ?: return false
-        val caps = cm.getNetworkCapabilities(network) ?: return false
-        return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
-    }
-
     companion object {
-        private const val OFFLINE_FALLBACK_URL =
+        private const val LOCAL_ASSET_HOST = "appassets.androidplatform.net"
+        private const val LOCAL_BUNDLE_URL =
             "https://appassets.androidplatform.net/assets/web/index.html"
     }
 }
