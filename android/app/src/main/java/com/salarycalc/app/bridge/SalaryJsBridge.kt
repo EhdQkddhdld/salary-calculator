@@ -119,6 +119,15 @@ class SalaryJsBridge(
     }
 
     @JavascriptInterface
+    fun checkWorkplaceDistance() {
+        val store = LocationConfigStore(context)
+        WorkplaceGeofenceManager.checkWorkplaceDistance(context) { message ->
+            val status = JSONObject(store.exportStatusJson()).put("workplaceCheckMessage", message)
+            onPushLocationStatus(status.toString())
+        }
+    }
+
+    @JavascriptInterface
     fun sendTestExitNotification(): Boolean {
         val store = LocationConfigStore(context)
         if (!store.hasNotificationPermission()) {

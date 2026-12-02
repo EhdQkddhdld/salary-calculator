@@ -27,6 +27,7 @@ export interface LocationBridgeStatus {
   backgroundGranted: boolean;
   notificationGranted: boolean;
   message?: string;
+  workplaceCheckMessage?: string;
 }
 
 export interface SalaryNativeBridgeApi {
@@ -39,6 +40,7 @@ export interface SalaryNativeBridgeApi {
   saveLocationConfig?(json: string): boolean;
   requestLocationPermissions?(): void;
   captureCurrentLocationAsWorkplace?(): void;
+  checkWorkplaceDistance?(): void;
   sendTestExitNotification?(): boolean;
 }
 
@@ -394,6 +396,8 @@ export function parseLocationBridgeStatus(json: string): LocationBridgeStatus | 
       backgroundGranted: toBool(o.backgroundGranted, false),
       notificationGranted: toBool(o.notificationGranted, false),
       message: typeof o.message === 'string' && o.message ? o.message : undefined,
+      workplaceCheckMessage:
+        typeof o.workplaceCheckMessage === 'string' ? o.workplaceCheckMessage : undefined,
     };
   } catch {
     return null;

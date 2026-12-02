@@ -60,6 +60,8 @@ export function SettingsView({
 
   const bridgeActive = isAndroidBridgeAvailable();
   const locationSupported = isLocationBridgeSupported();
+  const workplaceCheckSupported =
+    typeof window.SalaryNativeBridge?.checkWorkplaceDistance === 'function';
 
   const notify = (msg: string) => {
     setFeedback(msg);
@@ -303,6 +305,35 @@ export function SettingsView({
                   </div>
                 </div>
               </div>
+
+              {locStatus.hasWorkplace && (
+                <details className="rounded-lg bg-[#111827] px-3 py-2 text-xs text-slate-300">
+                  <summary className="cursor-pointer font-semibold">등록된 회사 위치 확인</summary>
+                  <p className="mt-2 tabular-nums">
+                    위도 {locStatus.latitude.toFixed(6)} · 경도 {locStatus.longitude.toFixed(6)}
+                  </p>
+                  {workplaceCheckSupported && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setLocStatus({
+                            ...locStatus,
+                            workplaceCheckMessage: '현재 위치를 확인하는 중이에요…',
+                          });
+                          window.SalaryNativeBridge?.checkWorkplaceDistance?.();
+                        }}
+                        className="mt-3 rounded-lg bg-sky-500/20 px-3 py-2 font-semibold text-sky-300"
+                      >
+                        현재 위치에서 거리 확인
+                      </button>
+                      <p role="status" className="mt-2 text-[11px] text-slate-300">
+                        {locStatus.workplaceCheckMessage}
+                      </p>
+                    </>
+                  )}
+                </details>
+              )}
 
               <button
                 id="btn-capture-workplace"

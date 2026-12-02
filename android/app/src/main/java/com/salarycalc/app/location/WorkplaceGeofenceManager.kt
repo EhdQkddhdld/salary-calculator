@@ -4,7 +4,9 @@ import android.annotation.SuppressLint
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.location.Location
 import android.os.Build
+import com.google.android.gms.location.CurrentLocationRequest
 import com.google.android.gms.location.Geofence
 import com.google.android.gms.location.GeofencingRequest
 import com.google.android.gms.location.LocationServices
@@ -14,6 +16,59 @@ import com.google.android.gms.tasks.CancellationTokenSource
 object WorkplaceGeofenceManager {
 
     private const val GEOFENCE_REQUEST_ID = "salary_calc_workplace_geofence"
+
+    @SuppressLint("MissingPermission")
+    fun checkWorkplaceDistance(context: Context, onResult: (String) -> Unit) {
+        val store = LocationConfigStore(context)
+        if (!store.load().hasWorkplace) {
+            onResult("먼저 회사 위치를 등록해 주세요.")
+            return
+        }
+        if (!store.hasFineLocationPermission()) {
+            onResult("현재 위치를 확인하려면 정밀 위치 권한이 필요해요.")
+            return
+        }
+
+        val request = CurrentLocationRequest.Builder()
+            .setPriority(Priority.PRIORITY_HIGH_ACCURACY)
+            .setMaxUpdateAgeMillis(0L)
+            .setDurationMillis(15_000L)
+            .build()
+        val unavailable = "현재 위치를 가져오지 못했어요. 위치 서비스를 켜고 다시 시도해 주세요."
+        try {
+            LocationServices.getFusedLocationProviderClient(context)
+                .getCurrentLocation(request, CancellationTokenSource().token)
+                .addOnSuccessListener { current ->
+                    val workplace = store.load()
+                    if (current == null || !workplace.hasWorkplace) {
+                        onResult(if (current == null) unavailable else "먼저 회사 위치를 등록해 주세요.")
+                        return@addOnSuccessListener
+                    }
+                    val center = Location("workplace").apply {
+                        latitude = workplace.latitude
+                        longitude = workplace.longitude
+                    }
+                    val distance = current.distanceTo(center)
+                    val accuracy = current.accuracy
+                    val position = when {
+                        !current.hasAccuracy() -> "위치 정확도를 확인할 수 없어요."
+                        kotlin.math.abs(distance - workplace.radiusMeters) <= accuracy ->
+                            "감지 반경 경계에 가까워요."
+                        distance <= workplace.radiusMeters -> "감지 반경 안으로 추정돼요."
+                        else -> "감지 반경 밖으로 추정돼요."
+                    }
+                    val accuracyText = if (current.hasAccuracy()) {
+                        " · 위치 오차 약 ${kotlin.math.ceil(accuracy).toInt()}m"
+                    } else {
+                        ""
+                    }
+                    onResult("등록 위치까지 약 ${kotlin.math.round(distance).toInt()}m$accuracyText · $position")
+                }
+                .addOnFailureListener { onResult(unavailable) }
+        } catch (_: SecurityException) {
+            onResult("현재 위치를 확인하려면 정밀 위치 권한이 필요해요.")
+        }
+    }
 
     private fun geofencePendingIntent(context: Context): PendingIntent {
         val intent = Intent(context, GeofenceBroadcastReceiver::class.java).apply {
