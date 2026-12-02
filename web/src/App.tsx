@@ -5,7 +5,7 @@ import { HomeView } from './components/HomeView';
 import { SettingsView } from './components/SettingsView';
 import { WizardView } from './components/WizardView';
 import {
-  localDateFromMillis,
+  addDays,
   localDateTimeToMillis,
   snapClockInMillis,
   todayLocalDateStr,
@@ -63,12 +63,17 @@ export function App() {
     showToast('출근 기록을 시작했습니다.');
   };
 
-  const handleClockInWithPreset = (hour: number, minute: number, isHoliday: boolean) => {
+  const handleClockInWithPreset = (
+    hour: number,
+    minute: number,
+    isHoliday: boolean,
+    dayOffset = 0,
+  ) => {
     const now = Date.now();
+    const targetDate = addDays(todayLocalDateStr(now), dayOffset);
+    const recognized = localDateTimeToMillis(targetDate, hour, minute);
     commit((prev) => {
       if (prev.activeSession) {
-        const baseDate = localDateFromMillis(prev.activeSession.rawStartEpochMillis);
-        const recognized = localDateTimeToMillis(baseDate, hour, minute);
         return {
           ...prev,
           activeSession: {
@@ -77,8 +82,6 @@ export function App() {
           },
         };
       }
-      const today = todayLocalDateStr(now);
-      const recognized = localDateTimeToMillis(today, hour, minute);
       return {
         ...prev,
         activeSession: {
@@ -88,7 +91,7 @@ export function App() {
         },
       };
     });
-    const label = `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`;
+    const label = `${dayOffset < 0 ? '어제 ' : ''}${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`;
     showToast(
       state.activeSession
         ? `인정 출근 시각을 ${label}로 변경했습니다.`

@@ -478,7 +478,7 @@ export function SettingsView({
           <Smartphone className="h-3.5 w-3.5" />
           <span>{bridgeActive ? 'Android 4×2 위젯 동기화 활성' : '웹 PWA 로컬 전용 모드'}</span>
         </div>
-        <span>v2.0.6</span>
+        <span>v2.0.7</span>
       </div>
 
       {showResetConfirm && (
