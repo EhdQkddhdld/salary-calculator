@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { AlertTriangle, Calculator, CheckCircle2, Sparkles } from 'lucide-react';
 import {
   calibrateFromContractAndPayslip,
@@ -21,41 +21,106 @@ interface WizardViewProps {
   onApplySettings: (settings: SalarySettings, stayOnTab?: boolean) => void;
 }
 
+const WIZARD_DRAFT_KEY = 'salary_calculator_wizard_draft_v1';
+
+interface WizardDraft {
+  annualSalary: number;
+  annualDivisor: number;
+  grossPay: number;
+  totalDeduction: number;
+  baseSalary: number;
+  preservation: number;
+  overtimePay: number;
+  overtimeHours: number;
+  nightHours: number;
+  holidayHours: number;
+  holidayOvertimeHours: number;
+  incomeTax: number;
+  localIncomeTax: number;
+  dependentsCount: number;
+  childrenCount: number;
+  nonTaxable: number;
+  healthBase: number;
+  healthLtc: number;
+  nationalPension: number;
+  employmentInsurance: number;
+  unionFee: number;
+}
+
+function loadWizardDraft(s: SalarySettings): WizardDraft {
+  const fallback: WizardDraft = {
+    annualSalary: s.annualSalary,
+    annualDivisor: s.annualDivisor,
+    grossPay: 0,
+    totalDeduction: 0,
+    baseSalary: s.baseSalary,
+    preservation: s.preservationAllowance,
+    overtimePay: 0,
+    overtimeHours: 0,
+    nightHours: 0,
+    holidayHours: 0,
+    holidayOvertimeHours: 0,
+    incomeTax: 0,
+    localIncomeTax: 0,
+    dependentsCount: s.dependentsCount,
+    childrenCount: s.children8to20Count,
+    nonTaxable: s.nonTaxableMonthly,
+    healthBase: s.healthInsuranceBase,
+    healthLtc: s.healthInsuranceLongTerm,
+    nationalPension: s.nationalPension,
+    employmentInsurance: 0,
+    unionFee: s.unionFee,
+  };
+  if (typeof window === 'undefined' || !window.localStorage) return fallback;
+  try {
+    const raw = window.localStorage.getItem(WIZARD_DRAFT_KEY);
+    if (!raw) return fallback;
+    const parsed = JSON.parse(raw) as Partial<WizardDraft>;
+    return { ...fallback, ...parsed };
+  } catch {
+    return fallback;
+  }
+}
+
 export function WizardView({ currentSettings, onApplySettings }: WizardViewProps) {
   const [mode, setMode] = useState<WizardMode>('payslip');
   const reportRef = useRef<HTMLDivElement>(null);
 
+  const [initialDraft] = useState<WizardDraft>(() => loadWizardDraft(currentSettings));
+
   // ── 공통 / 연봉 상태 ──
-  const [annualSalary, setAnnualSalary] = useState(currentSettings.annualSalary);
-  const [annualDivisor, setAnnualDivisor] = useState(currentSettings.annualDivisor);
+  const [annualSalary, setAnnualSalary] = useState(initialDraft.annualSalary);
+  const [annualDivisor, setAnnualDivisor] = useState(initialDraft.annualDivisor);
   const [useCustomDivisor, setUseCustomDivisor] = useState(
-    ![12, 13, 14, 16].includes(currentSettings.annualDivisor),
+    ![12, 13, 14, 16].includes(initialDraft.annualDivisor),
   );
-  const [customDivisor, setCustomDivisor] = useState(currentSettings.annualDivisor);
+  const [customDivisor, setCustomDivisor] = useState(initialDraft.annualDivisor);
 
-  // ── 1~5블록 명세서 상태 ──
-  const [grossPay, setGrossPay] = useState(0);
-  const [totalDeduction, setTotalDeduction] = useState(0);
-  const [baseSalary, setBaseSalary] = useState(currentSettings.baseSalary);
-  const [preservation, setPreservation] = useState(currentSettings.preservationAllowance);
-  const [overtimePay, setOvertimePay] = useState(0);
+  // ── 1~5블록 명세서 상태 (로컬 자동 임시저장) ──
+  const [grossPay, setGrossPay] = useState(initialDraft.grossPay);
+  const [totalDeduction, setTotalDeduction] = useState(initialDraft.totalDeduction);
+  const [baseSalary, setBaseSalary] = useState(initialDraft.baseSalary);
+  const [preservation, setPreservation] = useState(initialDraft.preservation);
+  const [overtimePay, setOvertimePay] = useState(initialDraft.overtimePay);
 
-  const [overtimeHours, setOvertimeHours] = useState(0);
-  const [nightHours, setNightHours] = useState(0);
-  const [holidayHours, setHolidayHours] = useState(0);
-  const [holidayOvertimeHours, setHolidayOvertimeHours] = useState(0);
+  const [overtimeHours, setOvertimeHours] = useState(initialDraft.overtimeHours);
+  const [nightHours, setNightHours] = useState(initialDraft.nightHours);
+  const [holidayHours, setHolidayHours] = useState(initialDraft.holidayHours);
+  const [holidayOvertimeHours, setHolidayOvertimeHours] = useState(
+    initialDraft.holidayOvertimeHours,
+  );
 
-  const [incomeTax, setIncomeTax] = useState(0);
-  const [localIncomeTax, setLocalIncomeTax] = useState(0);
-  const [dependentsCount, setDependentsCount] = useState(currentSettings.dependentsCount);
-  const [childrenCount, setChildrenCount] = useState(currentSettings.children8to20Count);
-  const [nonTaxable, setNonTaxable] = useState(currentSettings.nonTaxableMonthly);
+  const [incomeTax, setIncomeTax] = useState(initialDraft.incomeTax);
+  const [localIncomeTax, setLocalIncomeTax] = useState(initialDraft.localIncomeTax);
+  const [dependentsCount, setDependentsCount] = useState(initialDraft.dependentsCount);
+  const [childrenCount, setChildrenCount] = useState(initialDraft.childrenCount);
+  const [nonTaxable, setNonTaxable] = useState(initialDraft.nonTaxable);
 
-  const [healthBase, setHealthBase] = useState(currentSettings.healthInsuranceBase);
-  const [healthLtc, setHealthLtc] = useState(currentSettings.healthInsuranceLongTerm);
-  const [nationalPension, setNationalPension] = useState(currentSettings.nationalPension);
-  const [employmentInsurance, setEmploymentInsurance] = useState(0);
-  const [unionFee, setUnionFee] = useState(currentSettings.unionFee);
+  const [healthBase, setHealthBase] = useState(initialDraft.healthBase);
+  const [healthLtc, setHealthLtc] = useState(initialDraft.healthLtc);
+  const [nationalPension, setNationalPension] = useState(initialDraft.nationalPension);
+  const [employmentInsurance, setEmploymentInsurance] = useState(initialDraft.employmentInsurance);
+  const [unionFee, setUnionFee] = useState(initialDraft.unionFee);
 
   const [result, setResult] = useState<PayslipCalibrationResult | null>(null);
 
@@ -81,7 +146,86 @@ export function WizardView({ currentSettings, onApplySettings }: WizardViewProps
     currentSettings.overtimeMultiplier,
   );
 
+  const saveDraft = (draft: WizardDraft) => {
+    try {
+      window.localStorage.setItem(WIZARD_DRAFT_KEY, JSON.stringify(draft));
+    } catch {
+      // ignore storage quota
+    }
+  };
+
+  useEffect(() => {
+    saveDraft({
+      annualSalary,
+      annualDivisor: effectiveDivisor,
+      grossPay,
+      totalDeduction,
+      baseSalary,
+      preservation,
+      overtimePay,
+      overtimeHours,
+      nightHours,
+      holidayHours,
+      holidayOvertimeHours,
+      incomeTax,
+      localIncomeTax,
+      dependentsCount,
+      childrenCount,
+      nonTaxable,
+      healthBase,
+      healthLtc,
+      nationalPension,
+      employmentInsurance,
+      unionFee,
+    });
+  }, [
+    annualSalary,
+    effectiveDivisor,
+    grossPay,
+    totalDeduction,
+    baseSalary,
+    preservation,
+    overtimePay,
+    overtimeHours,
+    nightHours,
+    holidayHours,
+    holidayOvertimeHours,
+    incomeTax,
+    localIncomeTax,
+    dependentsCount,
+    childrenCount,
+    nonTaxable,
+    healthBase,
+    healthLtc,
+    nationalPension,
+    employmentInsurance,
+    unionFee,
+  ]);
+
   const handleCalculatePayslip = () => {
+    saveDraft({
+      annualSalary,
+      annualDivisor: effectiveDivisor,
+      grossPay,
+      totalDeduction,
+      baseSalary,
+      preservation,
+      overtimePay,
+      overtimeHours,
+      nightHours,
+      holidayHours,
+      holidayOvertimeHours,
+      incomeTax,
+      localIncomeTax,
+      dependentsCount,
+      childrenCount,
+      nonTaxable,
+      healthBase,
+      healthLtc,
+      nationalPension,
+      employmentInsurance,
+      unionFee,
+    });
     const input: PayslipCalibrationInput = {
       annualSalary,
       annualDivisor: effectiveDivisor,
