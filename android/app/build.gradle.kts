@@ -11,8 +11,14 @@ android {
         applicationId = "com.salarycalc.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 8
-        versionName = "2.0.2"
+        versionCode = 9
+        versionName = "2.0.3"
+
+        buildConfigField(
+            "String",
+            "WEBAPP_URL",
+            "\"https://ehdqkddhdld.github.io/salary-calculator/\""
+        )
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

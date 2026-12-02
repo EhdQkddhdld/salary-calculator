@@ -13,6 +13,7 @@ import {
   X,
 } from 'lucide-react';
 import {
+  addDays,
   calculateDailySummary,
   calculateLiveEarnings,
   calculatePeriodSummary,
@@ -80,6 +81,7 @@ export function HomeView({
 }: HomeViewProps) {
   const [payTab, setPayTab] = useState<PayTab>('monthly');
   const [periodOffset, setPeriodOffset] = useState(0);
+  const [weekOffset, setWeekOffset] = useState(0);
   const [nowMillis, setNowMillis] = useState(() => Date.now());
   const [idleHoliday, setIdleHoliday] = useState(() => isWeekend(todayLocalDateStr()));
   const [showAdjModal, setShowAdjModal] = useState(false);
@@ -102,6 +104,14 @@ export function HomeView({
   const period = useMemo(
     () => getBillingPeriod(todayStr, settings.periodStartDay, periodOffset),
     [todayStr, settings.periodStartDay, periodOffset],
+  );
+  const prevPeriod = useMemo(
+    () => getBillingPeriod(todayStr, settings.periodStartDay, -1),
+    [todayStr, settings.periodStartDay],
+  );
+  const currentPeriod = useMemo(
+    () => getBillingPeriod(todayStr, settings.periodStartDay, 0),
+    [todayStr, settings.periodStartDay],
   );
 
   const liveSnapshot = useMemo(() => {
@@ -140,7 +150,19 @@ export function HomeView({
     [todayStr, records, settings, summaryOpts],
   );
 
+  const selectedWeekRef = useMemo(
+    () => addDays(todayStr, weekOffset * 7),
+    [todayStr, weekOffset],
+  );
   const weeklySummary = useMemo(
+    () => calculateWeeklySummary(selectedWeekRef, records, settings, summaryOpts),
+    [selectedWeekRef, records, settings, summaryOpts],
+  );
+  const prevWeekSummary = useMemo(
+    () => calculateWeeklySummary(addDays(todayStr, -7), records, settings, summaryOpts),
+    [todayStr, records, settings, summaryOpts],
+  );
+  const currentWeekSummary = useMemo(
     () => calculateWeeklySummary(todayStr, records, settings, summaryOpts),
     [todayStr, records, settings, summaryOpts],
   );
@@ -149,6 +171,48 @@ export function HomeView({
     () => calculatePeriodSummary(records, period, settings, summaryOpts),
     [records, period, settings, summaryOpts],
   );
+
+  // 정산 기간(16~15) 동안 실제 출근해서 지금까지 쌓인 실시간 누적 급여 (0원부터 시작, 근무 중 1초마다 상승)
+  const periodAccrued = useMemo(() => {
+    const dayBaseUnit = Math.round(settings.hourlyWage * settings.regularHoursPerDay);
+    const weekdayDates = new Set<string>();
+    let completedExtra = 0;
+
+    for (const r of records) {
+      const d = todayLocalDateStr(r.recognizedStartEpochMillis);
+      if (d < period.startDate || d > period.endDate) continue;
+      const b = calculateShift(
+        r.recognizedStartEpochMillis,
+        r.endEpochMillis,
+        r.isHoliday,
+        r.breakMinutes,
+        settings,
+      );
+      if (b.regularHours > 0) weekdayDates.add(d);
+      completedExtra += b.totalExtraPay;
+    }
+
+    let baseAccrued = weekdayDates.size * dayBaseUnit;
+    let extraAccrued = completedExtra;
+
+    if (activeSession && liveSnapshot && !liveSnapshot.isPendingStart) {
+      const activeDate = todayLocalDateStr(activeSession.recognizedStartEpochMillis);
+      if (activeDate >= period.startDate && activeDate <= period.endDate) {
+        if (!weekdayDates.has(activeDate)) {
+          baseAccrued += liveSnapshot.baseAccrued;
+        }
+        extraAccrued += liveSnapshot.extraAccrued;
+      }
+    }
+
+    const total = baseAccrued + extraAccrued + periodSummary.bonusAndExtraAllowance;
+    return {
+      baseAccrued,
+      extraAccrued,
+      bonus: periodSummary.bonusAndExtraAllowance,
+      total,
+    };
+  }, [records, period, settings, activeSession, liveSnapshot, periodSummary.bonusAndExtraAllowance]);
 
   const periodAdjustments = useMemo(
     () => adjustments.filter((a) => a.periodKey === period.key),
@@ -459,14 +523,93 @@ export function HomeView({
       {/* 주 급여 뷰 */}
       {payTab === 'weekly' && (
         <section className="rounded-2xl bg-[#111827] p-4 ring-1 ring-white/8">
-          <div className="flex items-center justify-between text-xs text-slate-400">
-            <span>
-              이번 주 ({weeklySummary.weekStart.slice(5)} ~ {weeklySummary.weekEnd.slice(5)})
-            </span>
-            <span>근무 {weeklySummary.workDays}일</span>
+          {/* 이번 주 (실시간 누적) / 지난주 (마감) 빠른 전환 */}
+          <div className="mb-3 grid grid-cols-2 gap-1.5">
+            <button
+              type="button"
+              onClick={() => setWeekOffset(0)}
+              className={`rounded-xl px-2.5 py-2 text-left transition ${
+                weekOffset === 0
+                  ? 'bg-emerald-500/20 text-emerald-200 ring-1 ring-emerald-400/60'
+                  : 'bg-[#0b1120] text-slate-400 ring-1 ring-white/6 hover:text-slate-200'
+              }`}
+            >
+              <div className="text-[11px] font-bold">이번 주 (실시간 누적)</div>
+              <div className="mt-0.5 tabular-nums text-[10px] opacity-80">
+                {currentWeekSummary.weekStart.slice(5)} ~ {currentWeekSummary.weekEnd.slice(5)}
+              </div>
+            </button>
+            <button
+              type="button"
+              onClick={() => setWeekOffset(-1)}
+              className={`rounded-xl px-2.5 py-2 text-left transition ${
+                weekOffset === -1
+                  ? 'bg-sky-500/20 text-sky-200 ring-1 ring-sky-400/60'
+                  : 'bg-[#0b1120] text-slate-400 ring-1 ring-white/6 hover:text-slate-200'
+              }`}
+            >
+              <div className="text-[11px] font-bold">지난주 (마감)</div>
+              <div className="mt-0.5 tabular-nums text-[10px] opacity-80">
+                {prevWeekSummary.weekStart.slice(5)} ~ {prevWeekSummary.weekEnd.slice(5)}
+              </div>
+            </button>
           </div>
-          <div className="mt-2 tabular-nums text-3xl font-extrabold text-white">
-            {formatWon(weeklySummary.totalWeeklyPay)}
+
+          <div className="flex items-center justify-between">
+            <button
+              type="button"
+              aria-label="이전 주"
+              onClick={() => setWeekOffset((w) => w - 1)}
+              className="rounded-lg bg-slate-800 p-1.5 text-slate-300 hover:bg-slate-700"
+            >
+              <ChevronLeft className="h-4 w-4" />
+            </button>
+            <button
+              type="button"
+              onClick={() => setWeekOffset(0)}
+              className="flex items-center gap-1.5 text-xs font-semibold text-slate-200"
+            >
+              <Calendar className="h-3.5 w-3.5 text-sky-400" />
+              <span className="tabular-nums">
+                {formatPeriodLabel(weeklySummary.weekStart, weeklySummary.weekEnd)}
+              </span>
+            </button>
+            <button
+              type="button"
+              aria-label="다음 주"
+              onClick={() => setWeekOffset((w) => w + 1)}
+              className="rounded-lg bg-slate-800 p-1.5 text-slate-300 hover:bg-slate-700"
+            >
+              <ChevronRight className="h-4 w-4" />
+            </button>
+          </div>
+
+          <div className="mt-4">
+            <div className="flex items-center justify-between gap-2 text-xs text-slate-400">
+              <span className={weekOffset === 0 ? 'font-medium text-emerald-300' : ''}>
+                {weekOffset < 0
+                  ? '지난주 마감 주급 합계'
+                  : weekOffset === 0
+                    ? '이번 주 실시간 쌓인 주급'
+                    : '예정 주급'}
+              </span>
+              <span>근무 {weeklySummary.workDays}일</span>
+            </div>
+            <div className="mt-1 tabular-nums text-3xl font-extrabold text-white">
+              {formatWon(weeklySummary.totalWeeklyPay)}
+            </div>
+            {weekOffset === -1 && weeklySummary.workDays === 0 && (
+              <div className="mt-1 flex items-center justify-between text-[11px] text-slate-400">
+                <span>지난주 근무 기록이 없습니다.</span>
+                <button
+                  type="button"
+                  onClick={() => setWeekOffset(0)}
+                  className="font-semibold text-emerald-400 underline"
+                >
+                  이번 주 보기
+                </button>
+              </div>
+            )}
           </div>
 
           <div className="mt-4 space-y-2 border-t border-white/8 pt-3 text-sm">
@@ -496,6 +639,38 @@ export function HomeView({
       {payTab === 'monthly' && (
         <div className="space-y-4">
           <section className="rounded-2xl bg-[#111827] p-4 ring-1 ring-white/8">
+            {/* 이번 달 (16~15 실시간 누적) / 전달 (마감) 빠른 전환 */}
+            <div className="mb-3 grid grid-cols-2 gap-1.5">
+              <button
+                type="button"
+                onClick={() => setPeriodOffset(0)}
+                className={`rounded-xl px-2.5 py-2 text-left transition ${
+                  periodOffset === 0
+                    ? 'bg-emerald-500/20 text-emerald-200 ring-1 ring-emerald-400/60'
+                    : 'bg-[#0b1120] text-slate-400 ring-1 ring-white/6 hover:text-slate-200'
+                }`}
+              >
+                <div className="text-[11px] font-bold">이번 달 (실시간 누적)</div>
+                <div className="mt-0.5 tabular-nums text-[10px] opacity-80">
+                  {currentPeriod.startDate.slice(5)} ~ {currentPeriod.endDate.slice(5)}
+                </div>
+              </button>
+              <button
+                type="button"
+                onClick={() => setPeriodOffset(-1)}
+                className={`rounded-xl px-2.5 py-2 text-left transition ${
+                  periodOffset === -1
+                    ? 'bg-sky-500/20 text-sky-200 ring-1 ring-sky-400/60'
+                    : 'bg-[#0b1120] text-slate-400 ring-1 ring-white/6 hover:text-slate-200'
+                }`}
+              >
+                <div className="text-[11px] font-bold">전달 (마감)</div>
+                <div className="mt-0.5 tabular-nums text-[10px] opacity-80">
+                  {prevPeriod.startDate.slice(5)} ~ {prevPeriod.endDate.slice(5)}
+                </div>
+              </button>
+            </div>
+
             <div className="flex items-center justify-between">
               <button
                 type="button"
@@ -525,34 +700,60 @@ export function HomeView({
               </button>
             </div>
 
+            {/* 16~15 실제 근무 누적 금액 (0원부터 실시간 상승) */}
             <div className="mt-4">
-              <div className="text-xs font-medium text-slate-400">예상 실수령액</div>
+              <div className="flex items-center justify-between gap-2 text-xs">
+                <span className="font-medium text-emerald-300">
+                  {periodOffset === 0
+                    ? '16~15 실시간 쌓인 급여 (세전)'
+                    : '해당 기간 실제 근무 누적 (세전)'}
+                </span>
+                <span className="tabular-nums text-[11px] text-slate-400">
+                  근무 {periodSummary.workDays}일 · {formatHours(periodSummary.totalWorkedHours)}
+                </span>
+              </div>
               <div className="mt-1 tabular-nums text-3xl font-extrabold tracking-tight text-white">
-                {formatWon(periodSummary.netPay)}
+                {formatWon(periodAccrued.total)}
+              </div>
+              <div className="mt-1 flex flex-wrap items-center gap-x-2 text-[11px] text-slate-400 tabular-nums">
+                <span>누적 기본 {formatWon(periodAccrued.baseAccrued)}</span>
+                <span>+ 수당 {formatWon(periodAccrued.extraAccrued)}</span>
+                {periodAccrued.bonus > 0 && (
+                  <span className="text-amber-300">+ 상여 {formatWon(periodAccrued.bonus)}</span>
+                )}
               </div>
             </div>
 
-            <div className="mt-4 grid grid-cols-2 gap-2">
-              <div className="rounded-xl bg-[#0b1120] p-3">
-                <div className="text-[11px] text-slate-400">지급 총액</div>
-                <div className="mt-0.5 tabular-nums text-base font-bold text-emerald-400">
-                  {formatWon(periodSummary.grossPay)}
-                </div>
+            {/* 월급날 예상 실수령 (월 고정급 + 누적 수당 - 세금/4대보험) */}
+            <div className="mt-4 rounded-xl bg-[#0b1120] p-3 ring-1 ring-white/6">
+              <div className="flex items-center justify-between text-xs">
+                <span className="text-slate-400">
+                  {periodOffset < 0 ? '월 명세서 정산 실수령 (세후)' : '월급날 예상 실수령 (세후)'}
+                </span>
+                <span className="tabular-nums text-base font-extrabold text-sky-300">
+                  {formatWon(periodSummary.netPay)}
+                </span>
               </div>
-              <div className="rounded-xl bg-[#0b1120] p-3">
-                <div className="text-[11px] text-slate-400">공제 총액</div>
-                <div className="mt-0.5 tabular-nums text-base font-bold text-rose-400">
-                  {periodSummary.totalDeduction > 0
-                    ? `-${formatWon(periodSummary.totalDeduction)}`
-                    : '0원'}
+              <div className="mt-2 grid grid-cols-2 gap-2 border-t border-white/6 pt-2 text-[11px]">
+                <div className="flex items-center justify-between">
+                  <span className="text-slate-400">지급 총액</span>
+                  <span className="tabular-nums font-bold text-emerald-400">
+                    {formatWon(periodSummary.grossPay)}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between">
+                  <span className="text-slate-400">공제 총액</span>
+                  <span className="tabular-nums font-bold text-rose-400">
+                    {periodSummary.totalDeduction > 0
+                      ? `-${formatWon(periodSummary.totalDeduction)}`
+                      : '0원'}
+                  </span>
                 </div>
               </div>
             </div>
 
-            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400 tabular-nums">
-              <span>
-                근무 {periodSummary.workDays}일 · 총 {formatHours(periodSummary.totalWorkedHours)}
-              </span>
+            <div className="mt-2.5 flex items-center justify-between text-[11px] text-slate-400 tabular-nums">
+              <span>월 고정급 {formatWon(fixedBaseTotal)} 기준</span>
               <span>환산 연장 {formatHours(periodSummary.equivalentOvertimeHours)}</span>
             </div>
           </section>

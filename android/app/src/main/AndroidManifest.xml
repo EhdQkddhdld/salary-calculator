@@ -1,7 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- 완전 로컬 동작: 인터넷·위치·연락처 등 민감 권한 0개 -->
+    <!-- GitHub Pages 최신 PWA 자동 반영용 (오프라인 시 내장 번들 자동 fallback, 급여 데이터 외부 전송 없음) -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+
     <application
         android:allowBackup="true"
         android:icon="@drawable/ic_app_launcher"
