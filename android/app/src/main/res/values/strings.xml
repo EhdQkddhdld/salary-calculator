@@ -1,6 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">월급 계산기</string>
-    <string name="widget_name">월급 계산기 출퇴근 위젯</string>
-    <string name="widget_description">원터치 출근·퇴근 기록과 일/주/월 예상 급여를 홈 화면에서 확인합니다.</string>
+    <string name="widget_name">누적 급여 · 출퇴근 (4×2)</string>
+    <string name="widget_description">16~15 누적 실수령액과 오늘 세후 급여, 원터치 출퇴근 버튼을 한눈에 확인합니다.</string>
+    <string name="widget_mini_ticker_name">미니 실시간 티커 (2×2)</string>
+    <string name="widget_mini_ticker_description">오늘 세후 실수령액, 1초 경과 타이머, 세금 비율 게이지를 깔끔한 2×2 크기로 표시합니다.</string>
+    <string name="widget_mini_action_name">미니 티커 · 출퇴근 (2×2)</string>
+    <string name="widget_mini_action_description">2×2 미니 티커에 원터치 출근·퇴근 버튼을 함께 담은 컴팩트 위젯입니다.</string>
 </resources>
