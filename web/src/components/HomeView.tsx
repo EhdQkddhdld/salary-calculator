@@ -390,6 +390,9 @@ export function HomeView({
             const displayPerSec = tickerAfterTax
               ? liveSnapshot.perSecRate * netFactor
               : liveSnapshot.perSecRate;
+            const liveNetPct =
+              liveGross > 0 ? Math.min(100, Math.max(0, Math.round((liveNet / liveGross) * 100))) : 100;
+            const liveTaxPct = liveGross > 0 ? 100 - liveNetPct : 0;
 
             return (
               <div className="mt-3.5 rounded-2xl bg-[#0b1120] p-4 ring-1 ring-white/10">
@@ -447,12 +450,33 @@ export function HomeView({
                   </span>
                 </div>
 
-                <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-slate-800">
-                  <div
-                    className="h-full rounded-full bg-emerald-500 transition-all duration-500"
-                    style={{ width: `${Math.round(liveSnapshot.progressFraction * 100)}%` }}
-                  />
-                </div>
+                {tickerAfterTax ? (
+                  <div id="ticker-tax-gauge" className="mt-2">
+                    <div className="flex h-2 w-full overflow-hidden rounded-full bg-slate-800">
+                      <div
+                        className="h-full bg-emerald-500 transition-all duration-500"
+                        style={{ width: `${liveGross > 0 ? liveNetPct : 0}%` }}
+                      />
+                      <div
+                        className="h-full bg-rose-500/85 transition-all duration-500"
+                        style={{ width: `${liveGross > 0 ? liveTaxPct : 0}%` }}
+                      />
+                    </div>
+                    {liveGross > 0 && (
+                      <div className="mt-1 flex items-center justify-between tabular-nums text-[10px]">
+                        <span className="text-emerald-400">실수령 {liveNetPct}%</span>
+                        <span className="text-rose-400">세금·공제 {liveTaxPct}%</span>
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-slate-800">
+                    <div
+                      className="h-full rounded-full bg-emerald-500 transition-all duration-500"
+                      style={{ width: `${Math.round(liveSnapshot.progressFraction * 100)}%` }}
+                    />
+                  </div>
+                )}
               </div>
             );
           }

@@ -1,12 +1,15 @@
 import { useMemo, useState } from 'react';
 import { Calendar, ChevronLeft, ChevronRight, Pencil, Plus, Trash2, X } from 'lucide-react';
 import {
+  addDays,
+  calculatePeriodSummary,
   calculateShift,
-  calculateWeeklySummary,
   getBillingPeriod,
   isInPeriod,
   isWeekend,
+  localDateFromMillis,
   localDateTimeToMillis,
+  parseLocalDate,
   recordDate,
   todayLocalDateStr,
 } from '../domain/calculator';
@@ -17,13 +20,19 @@ import {
   formatTime,
   formatWon,
 } from '../domain/formatters';
-import { type ActiveSession, type SalarySettings, type WorkRecord } from '../domain/models';
+import {
+  type ActiveSession,
+  type PeriodAdjustment,
+  type SalarySettings,
+  type WorkRecord,
+} from '../domain/models';
 import { generateId } from '../storage/stateStore';
 import { ConfirmModal, DecimalInput, ToggleSwitch } from './FormControls';
 
 interface HistoryViewProps {
   settings: SalarySettings;
   records: WorkRecord[];
+  adjustments: PeriodAdjustment[];
   activeSession: ActiveSession | null;
   onAddRecord: (record: WorkRecord) => void;
   onUpdateRecord: (record: WorkRecord) => void;
@@ -33,6 +42,7 @@ interface HistoryViewProps {
 export function HistoryView({
   settings,
   records,
+  adjustments,
   activeSession,
   onAddRecord,
   onUpdateRecord,
@@ -56,32 +66,75 @@ export function HistoryView({
     [todayStr, settings.periodStartDay],
   );
 
-  // 이번 주(월~일) 근무시간 / 주 52시간 한도 계산 (근무 중인 세션 포함)
-  const weeklySummary = useMemo(
-    () =>
-      calculateWeeklySummary(todayStr, records, settings, {
-        activeStartMillis: activeSession?.recognizedStartEpochMillis ?? null,
-        activeIsHoliday: activeSession?.isHoliday ?? false,
-        nowMillis: Date.now(),
-      }),
-    [todayStr, records, settings, activeSession],
-  );
+  // 선택된 정산 기간의 실효 공제율 계산 (홈 화면 세후 실수령 기준과 통일)
+  const netFactor = useMemo(() => {
+    const summary = calculatePeriodSummary(records, period, settings, {
+      activeStartMillis: activeSession?.recognizedStartEpochMillis ?? null,
+      activeIsHoliday: activeSession?.isHoliday ?? false,
+      nowMillis: Date.now(),
+      adjustments,
+    });
+    const regularDed = Math.max(0, summary.totalDeduction - summary.extraDeduction);
+    const rate =
+      summary.grossPay > 0 ? Math.min(0.6, Math.max(0, regularDed / summary.grossPay)) : 0;
+    return 1 - rate;
+  }, [records, period, settings, activeSession, adjustments]);
 
-  const weeklyHours = weeklySummary.totalWorkedHours;
-  const weeklyLimit = 52;
-  const weeklyPct = Math.min(100, Math.round((weeklyHours / weeklyLimit) * 100));
-  const weeklyRemaining = Math.max(0, weeklyLimit - weeklyHours);
-  const weeklyOver = Math.max(0, weeklyHours - weeklyLimit);
+  // 이번 주(월~일) 기본 40시간 제외한 잔업·특근 시간 / 주 12시간 한도 계산
+  const weeklyOvertime = useMemo(() => {
+    const refDate = parseLocalDate(todayStr);
+    const dow = refDate.getDay();
+    const offsetFromMonday = dow === 0 ? 6 : dow - 1;
+    const weekStart = addDays(todayStr, -offsetFromMonday);
+    const weekEnd = addDays(weekStart, 6);
+
+    let overtimeHours = 0;
+    for (const r of records) {
+      const d = recordDate(r);
+      if (d < weekStart || d > weekEnd) continue;
+      const b = calculateShift(
+        r.recognizedStartEpochMillis,
+        r.endEpochMillis,
+        r.isHoliday,
+        r.breakMinutes,
+        settings,
+      );
+      overtimeHours += Math.max(0, b.totalWorkedHours - b.regularHours);
+    }
+
+    const nowMillis = Date.now();
+    if (activeSession && nowMillis > activeSession.recognizedStartEpochMillis) {
+      const activeDate = localDateFromMillis(activeSession.recognizedStartEpochMillis);
+      if (activeDate >= weekStart && activeDate <= weekEnd) {
+        const b = calculateShift(
+          activeSession.recognizedStartEpochMillis,
+          nowMillis,
+          activeSession.isHoliday,
+          settings.defaultBreakMinutes,
+          settings,
+        );
+        overtimeHours += Math.max(0, b.totalWorkedHours - b.regularHours);
+      }
+    }
+
+    return { weekStart, weekEnd, overtimeHours };
+  }, [todayStr, records, activeSession, settings]);
+
+  const weeklyOtHours = weeklyOvertime.overtimeHours;
+  const weeklyOtLimit = 12;
+  const weeklyOtPct = Math.min(100, Math.round((weeklyOtHours / weeklyOtLimit) * 100));
+  const weeklyOtRemaining = Math.max(0, weeklyOtLimit - weeklyOtHours);
+  const weeklyOtOver = Math.max(0, weeklyOtHours - weeklyOtLimit);
   const weeklyBarColor =
-    weeklyHours >= 50
+    weeklyOtHours >= 10.5
       ? 'bg-rose-500'
-      : weeklyHours >= 44
+      : weeklyOtHours >= 8
         ? 'bg-amber-400'
         : 'bg-emerald-500';
   const weeklyTextColor =
-    weeklyHours >= 50
+    weeklyOtHours >= 10.5
       ? 'text-rose-400'
-      : weeklyHours >= 44
+      : weeklyOtHours >= 8
         ? 'text-amber-300'
         : 'text-emerald-400';
 
@@ -95,7 +148,8 @@ export function HistoryView({
 
   const totals = useMemo(() => {
     let totalHours = 0;
-    let totalExtraPay = 0;
+    let totalGrossPay = 0;
+    let totalNetPay = 0;
     for (const r of periodRecords) {
       const b = calculateShift(
         r.recognizedStartEpochMillis,
@@ -104,11 +158,15 @@ export function HistoryView({
         r.breakMinutes,
         settings,
       );
+      const regPay = b.regularHours > 0 ? Math.round(b.regularHours * settings.hourlyWage) : 0;
+      const shiftGross = regPay + b.totalExtraPay;
+      const shiftNet = Math.floor(shiftGross * netFactor);
       totalHours += b.totalWorkedHours;
-      totalExtraPay += b.totalExtraPay;
+      totalGrossPay += shiftGross;
+      totalNetPay += shiftNet;
     }
-    return { totalHours, totalExtraPay };
-  }, [periodRecords, settings]);
+    return { totalHours, totalGrossPay, totalNetPay };
+  }, [periodRecords, settings, netFactor]);
 
   return (
     <div className="space-y-4">
@@ -187,44 +245,38 @@ export function HistoryView({
             </div>
           </div>
           <div className="rounded-xl bg-[#0b1120] p-2.5">
-            <div className="text-[10px] text-slate-400">기간 수당</div>
+            <div className="text-[10px] text-slate-400">기간 총급여 (세후)</div>
             <div className="mt-0.5 tabular-nums text-sm font-bold text-emerald-400">
-              {formatWon(totals.totalExtraPay)}
+              {formatWon(totals.totalNetPay)}
             </div>
           </div>
         </div>
 
-        {/* 주 52시간 한도 트래커 (월~일) */}
+        {/* 주 잔업·특근 한도 트래커 (기본 40시간 제외 · 12시간 기준) */}
         <div
-          id="weekly-52h-card"
+          id="weekly-overtime-card"
           className="mt-2.5 rounded-xl bg-[#0b1120] p-3 ring-1 ring-white/6"
         >
           <div className="flex items-center justify-between gap-2 text-xs">
             <span className="font-semibold text-slate-300">
-              이번 주 근무 ({weeklySummary.weekStart.slice(5)}~{weeklySummary.weekEnd.slice(5)})
+              이번 주 잔업 ({weeklyOvertime.weekStart.slice(5)}~{weeklyOvertime.weekEnd.slice(5)})
             </span>
             <span className={`tabular-nums font-extrabold ${weeklyTextColor}`}>
-              {formatHours(weeklyHours)} / {weeklyLimit}h
+              {formatHours(weeklyOtHours)} / {weeklyOtLimit}h
             </span>
           </div>
-          <div className="relative mt-2 h-2 w-full overflow-hidden rounded-full bg-slate-800">
+          <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-slate-800">
             <div
               className={`h-full rounded-full transition-all duration-300 ${weeklyBarColor}`}
-              style={{ width: `${weeklyPct}%` }}
-            />
-            {/* 법정 기본 40시간 기준선 */}
-            <div
-              title="법정 기본 40시간"
-              className="absolute bottom-0 top-0 w-0.5 bg-white/35"
-              style={{ left: `${(40 / 52) * 100}%` }}
+              style={{ width: `${weeklyOtPct}%` }}
             />
           </div>
           <div className="mt-1.5 flex items-center justify-between tabular-nums text-[10px] text-slate-400">
-            <span>기본 40h · 연장 한도 12h</span>
-            <span className={weeklyOver > 0 ? 'font-bold text-rose-400' : 'text-slate-300'}>
-              {weeklyOver > 0
-                ? `52시간 ${formatHours(weeklyOver)} 초과`
-                : `남은 한도 ${formatHours(weeklyRemaining)}`}
+            <span>기본 40h 제외 · 잔업 한도 12h</span>
+            <span className={weeklyOtOver > 0 ? 'font-bold text-rose-400' : 'text-slate-300'}>
+              {weeklyOtOver > 0
+                ? `잔업 한도 ${formatHours(weeklyOtOver)} 초과`
+                : `남은 잔업 ${formatHours(weeklyOtRemaining)}`}
             </span>
           </div>
         </div>
@@ -257,6 +309,9 @@ export function HistoryView({
               settings,
             );
             const dateStr = recordDate(rec);
+            const regPay = b.regularHours > 0 ? Math.round(b.regularHours * settings.hourlyWage) : 0;
+            const shiftGross = regPay + b.totalExtraPay;
+            const shiftNet = Math.floor(shiftGross * netFactor);
             return (
               <li
                 key={rec.id}
@@ -280,9 +335,14 @@ export function HistoryView({
                     </div>
                   </div>
                   <div className="flex items-center gap-1">
-                    <span className="mr-1 tabular-nums text-sm font-bold text-emerald-400">
-                      +{formatWon(b.totalExtraPay)}
-                    </span>
+                    <div className="mr-1 text-right tabular-nums">
+                      <div className="text-sm font-bold text-emerald-400">
+                        {formatWon(shiftNet)}
+                      </div>
+                      <div className="text-[10px] text-slate-500">
+                        세전 {formatWon(shiftGross)}
+                      </div>
+                    </div>
                     <button
                       type="button"
                       aria-label="기록 수정"
@@ -346,6 +406,7 @@ export function HistoryView({
         <RecordFormModal
           initial={modalMode.editing}
           settings={settings}
+          netFactor={netFactor}
           onClose={() => setModalMode(null)}
           onSave={(rec) => {
             if (modalMode.editing) {
@@ -378,11 +439,13 @@ export function HistoryView({
 function RecordFormModal({
   initial,
   settings,
+  netFactor,
   onClose,
   onSave,
 }: {
   initial: WorkRecord | null;
   settings: SalarySettings;
+  netFactor: number;
   onClose: () => void;
   onSave: (record: WorkRecord) => void;
 }) {
@@ -409,8 +472,18 @@ function RecordFormModal({
     const startMs = localDateTimeToMillis(dateStr, sh || 0, sm || 0);
     let endMs = localDateTimeToMillis(dateStr, eh || 0, em || 0);
     if (endMs <= startMs) endMs += 24 * 60 * 60 * 1000;
-    return calculateShift(startMs, endMs, isHoliday, Math.max(0, Math.trunc(breakMinutes)), settings);
-  }, [dateStr, startTime, endTime, isHoliday, breakMinutes, settings]);
+    const b = calculateShift(
+      startMs,
+      endMs,
+      isHoliday,
+      Math.max(0, Math.trunc(breakMinutes)),
+      settings,
+    );
+    const regPay = b.regularHours > 0 ? Math.round(b.regularHours * settings.hourlyWage) : 0;
+    const gross = regPay + b.totalExtraPay;
+    const net = Math.floor(gross * netFactor);
+    return { b, gross, net };
+  }, [dateStr, startTime, endTime, isHoliday, breakMinutes, settings, netFactor]);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -510,16 +583,24 @@ function RecordFormModal({
             />
           </div>
 
-          {/* 실시간 계산 미리보기 */}
+          {/* 실시간 계산 미리보기 (세후 총급여) */}
           <div className="flex items-center justify-between rounded-xl bg-[#0b1120] px-3.5 py-2.5 text-xs ring-1 ring-white/8 tabular-nums">
             <span className="text-slate-400">
-              예상 실근무 <strong className="text-slate-100">{formatHours(previewShift.totalWorkedHours)}</strong>
-              {previewShift.nightHolidayHours > 0
-                ? ` · 야간 ${formatHours(previewShift.nightHolidayHours)}`
+              실근무{' '}
+              <strong className="text-slate-100">
+                {formatHours(previewShift.b.totalWorkedHours)}
+              </strong>
+              {previewShift.b.nightHolidayHours > 0
+                ? ` · 야간 ${formatHours(previewShift.b.nightHolidayHours)}`
                 : ''}
             </span>
-            <span className="font-bold text-emerald-400">
-              수당 +{formatWon(previewShift.totalExtraPay)}
+            <span className="text-right">
+              <strong className="font-bold text-emerald-400">
+                세후 {formatWon(previewShift.net)}
+              </strong>
+              <span className="ml-1.5 text-[10px] text-slate-500">
+                (세전 {formatWon(previewShift.gross)})
+              </span>
             </span>
           </div>
         </div>

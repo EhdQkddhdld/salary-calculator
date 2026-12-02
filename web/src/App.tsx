@@ -285,6 +285,7 @@ export function App() {
             <HistoryView
               settings={state.settings}
               records={state.records}
+              adjustments={state.adjustments}
               activeSession={state.activeSession}
               onAddRecord={handleAddRecord}
               onUpdateRecord={handleUpdateRecord}
