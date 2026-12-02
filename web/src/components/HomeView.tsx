@@ -24,6 +24,7 @@ import {
   getBillingPeriod,
   isNightHour,
   isWeekend,
+  parseLocalDate,
   todayLocalDateStr,
 } from '../domain/calculator';
 import {
@@ -674,20 +675,39 @@ export function HomeView({
               </button>
             </div>
 
-            {/* 16~15 실제 근무 누적 금액 (0원부터 실시간 상승) */}
+            {/* 정산 기간(16~15) 일 누적 합산 (0원부터 실시간 상승 → 다음 16일 전달 자동 이월) */}
             <div className="mt-3.5">
               <div className="flex items-center justify-between gap-2 text-xs">
                 <span className="font-medium text-emerald-300">
                   {periodOffset === 0
-                    ? '16~15 실시간 쌓인 급여 (세전)'
-                    : '해당 기간 실제 근무 누적 (세전)'}
+                    ? `${settings.periodStartDay}~${period.endDate.slice(8)} 일 누적 합산 (세전)`
+                    : '해당 기간 일 누적 합산 (세전)'}
                 </span>
                 <span className="tabular-nums text-[11px] text-slate-400">
                   근무 {periodSummary.workDays}일 · {formatHours(periodSummary.totalWorkedHours)}
                 </span>
               </div>
-              <div className="mt-1 tabular-nums text-3xl font-extrabold tracking-tight text-white">
-                {formatWon(periodAccrued.total)}
+              <div className="mt-1 flex items-baseline justify-between gap-2">
+                <div className="tabular-nums text-3xl font-extrabold tracking-tight text-white">
+                  {formatWon(periodAccrued.total)}
+                </div>
+                {periodOffset === 0 && (
+                  <span className="shrink-0 rounded-md bg-slate-800/90 px-2 py-0.5 text-[10px] font-semibold tabular-nums text-slate-300">
+                    {(() => {
+                      const diffDays = Math.max(
+                        0,
+                        Math.round(
+                          (parseLocalDate(period.endDate).getTime() -
+                            parseLocalDate(todayStr).getTime()) /
+                            86_400_000,
+                        ),
+                      );
+                      return diffDays === 0
+                        ? `오늘 마감 · 내일 이월`
+                        : `마감 D-${diffDays} · ${settings.periodStartDay}일 이월`;
+                    })()}
+                  </span>
+                )}
               </div>
               <div className="mt-1 flex flex-wrap items-center gap-x-2 text-[11px] text-slate-400 tabular-nums">
                 <span>누적 기본 {formatWon(periodAccrued.baseAccrued)}</span>
