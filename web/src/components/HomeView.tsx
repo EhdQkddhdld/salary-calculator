@@ -19,6 +19,7 @@ import {
   calculateLiveEarnings,
   calculatePeriodSummary,
   calculateShift,
+  floorToTen,
   getBillingPeriod,
   isNightHour,
   isWeekend,
@@ -153,7 +154,7 @@ export function HomeView({
     [records, period, settings, summaryOpts],
   );
 
-  // 정산 기간(16~15) 동안 실제 출근해서 지금까지 쌓인 실시간 누적 급여 (티커와 1원 단위 일치)
+  // 정산 기간(16~15) 실제 누적 급여 + 누적액 비례 세금/4대보험 공제 (월급날 고정 예상액 제거)
   const periodAccrued = useMemo(() => {
     const dayBaseUnit = Math.round(settings.hourlyWage * settings.regularHoursPerDay);
     const weekdayDates = new Set<string>();
@@ -182,20 +183,57 @@ export function HomeView({
       if (activeDate >= period.startDate && activeDate <= period.endDate) {
         if (!weekdayDates.has(activeDate)) {
           baseAccrued += liveSnapshot.baseAccrued;
-          liveCarry = liveSnapshot.totalLiveWon - (liveSnapshot.baseAccrued + liveSnapshot.extraAccrued);
+          liveCarry =
+            liveSnapshot.totalLiveWon - (liveSnapshot.baseAccrued + liveSnapshot.extraAccrued);
         }
         extraAccrued += liveSnapshot.extraAccrued;
       }
     }
 
-    const total = baseAccrued + extraAccrued + liveCarry + periodSummary.bonusAndExtraAllowance;
+    const gross = baseAccrued + extraAccrued + liveCarry + periodSummary.bonusAndExtraAllowance;
+    const refGross = Math.max(periodSummary.grossPay, gross);
+    const ratio = refGross > 0 && gross > 0 ? Math.min(1, gross / refGross) : 0;
+
+    const incomeTax = floorToTen(periodSummary.incomeTax * ratio);
+    const localIncomeTax = floorToTen(incomeTax * 0.1);
+    const healthBase = floorToTen(periodSummary.healthInsuranceBase * ratio);
+    const healthLtc = floorToTen(periodSummary.healthInsuranceLongTerm * ratio);
+    const nationalPension = floorToTen(periodSummary.nationalPension * ratio);
+    const employmentInsurance = floorToTen(gross * settings.employmentInsuranceRate);
+    const unionFee = floorToTen(periodSummary.unionFee * ratio);
+    const extraDeduction = periodSummary.extraDeduction;
+
+    const totalDeduction =
+      gross > 0
+        ? incomeTax +
+          localIncomeTax +
+          healthBase +
+          healthLtc +
+          nationalPension +
+          employmentInsurance +
+          unionFee +
+          extraDeduction
+        : extraDeduction;
+
+    const netPay = Math.max(0, gross - totalDeduction);
+
     return {
       baseAccrued,
       extraAccrued,
       bonus: periodSummary.bonusAndExtraAllowance,
-      total,
+      gross,
+      incomeTax,
+      localIncomeTax,
+      healthBase,
+      healthLtc,
+      nationalPension,
+      employmentInsurance,
+      unionFee,
+      extraDeduction,
+      totalDeduction,
+      netPay,
     };
-  }, [records, period, settings, activeSession, liveSnapshot, periodSummary.bonusAndExtraAllowance]);
+  }, [records, period, settings, activeSession, liveSnapshot, periodSummary]);
 
   const periodAdjustments = useMemo(
     () => adjustments.filter((a) => a.periodKey === period.key),
@@ -207,10 +245,10 @@ export function HomeView({
   const activeRecLabel = activeSession ? formatTime(activeSession.recognizedStartEpochMillis) : null;
 
   const netRatioPct =
-    periodSummary.grossPay > 0
-      ? Math.min(100, Math.max(0, Math.round((periodSummary.netPay / periodSummary.grossPay) * 100)))
+    periodAccrued.gross > 0
+      ? Math.min(100, Math.max(0, Math.round((periodAccrued.netPay / periodAccrued.gross) * 100)))
       : 0;
-  const dedRatioPct = periodSummary.grossPay > 0 ? 100 - netRatioPct : 0;
+  const dedRatioPct = periodAccrued.gross > 0 ? 100 - netRatioPct : 0;
 
   const handleQuickBonus = (ratio: number, label: string) => {
     if (fixedBaseTotal <= 0) {
@@ -552,21 +590,21 @@ export function HomeView({
               </button>
             </div>
 
-            {/* 정산 기간(16~15) 일 누적 합산 (0원부터 실시간 상승 → 다음 16일 전달 자동 이월) */}
+            {/* 정산 기간(16~15) 일 누적 합산 + 누적액 비례 세금/공제 실수령 */}
             <div className="mt-3.5">
               <div className="flex items-center justify-between gap-2 text-xs">
                 <span className="font-medium text-emerald-300">
                   {periodOffset === 0
-                    ? `${settings.periodStartDay}~${period.endDate.slice(8)} 일 누적 합산 (세전)`
-                    : '해당 기간 일 누적 합산 (세전)'}
+                    ? `${settings.periodStartDay}~${period.endDate.slice(8)} 누적 실수령 (세후)`
+                    : '해당 기간 누적 실수령 (세후)'}
                 </span>
                 <span className="tabular-nums text-[11px] text-slate-400">
                   근무 {periodSummary.workDays}일 · {formatHours(periodSummary.totalWorkedHours)}
                 </span>
               </div>
               <div className="mt-1 flex items-baseline justify-between gap-2">
-                <div className="tabular-nums text-3xl font-extrabold tracking-tight text-white">
-                  {formatWon(periodAccrued.total)}
+                <div className="tabular-nums text-4xl font-black tracking-tight text-white">
+                  {formatWon(periodAccrued.netPay)}
                 </div>
                 {periodOffset === 0 && (
                   <span className="shrink-0 rounded-md bg-slate-800/90 px-2 py-0.5 text-[10px] font-semibold tabular-nums text-slate-300">
@@ -586,28 +624,12 @@ export function HomeView({
                   </span>
                 )}
               </div>
-              <div className="mt-1 flex flex-wrap items-center gap-x-2 text-[11px] text-slate-400 tabular-nums">
-                <span>누적 기본 {formatWon(periodAccrued.baseAccrued)}</span>
-                <span>+ 수당 {formatWon(periodAccrued.extraAccrued)}</span>
-                {periodAccrued.bonus > 0 && (
-                  <span className="text-amber-300">+ 상여 {formatWon(periodAccrued.bonus)}</span>
-                )}
-              </div>
             </div>
 
-            {/* 월급날 예상 실수령 + 실수령/공제 비율 바 */}
+            {/* 누적 세전 지급 vs 누적 비례 공제 요약 & 비율 바 */}
             <div className="mt-3.5 rounded-xl bg-[#0b1120] p-3 ring-1 ring-white/6">
-              <div className="flex items-center justify-between text-xs">
-                <span className="text-slate-400">
-                  {periodOffset < 0 ? '월 명세서 정산 실수령 (세후)' : '월급날 예상 실수령 (세후)'}
-                </span>
-                <span className="tabular-nums text-base font-extrabold text-sky-300">
-                  {formatWon(periodSummary.netPay)}
-                </span>
-              </div>
-
-              {periodSummary.grossPay > 0 && (
-                <div className="mt-2">
+              {periodAccrued.gross > 0 && (
+                <div className="mb-2.5">
                   <div className="flex h-1.5 w-full overflow-hidden rounded-full bg-slate-800">
                     <div
                       className="h-full bg-emerald-500 transition-all duration-300"
@@ -620,37 +642,37 @@ export function HomeView({
                   </div>
                   <div className="mt-1 flex items-center justify-between text-[10px] text-slate-400 tabular-nums">
                     <span>실수령 {netRatioPct}%</span>
-                    <span>공제 {dedRatioPct}%</span>
+                    <span>비례 공제 {dedRatioPct}%</span>
                   </div>
                 </div>
               )}
 
-              <div className="mt-2 grid grid-cols-2 gap-2 border-t border-white/6 pt-2 text-[11px]">
-                <div className="flex items-center justify-between">
-                  <span className="text-slate-400">지급 총액</span>
-                  <span className="tabular-nums font-bold text-emerald-400">
-                    {formatWon(periodSummary.grossPay)}
-                  </span>
+              <div className="grid grid-cols-2 gap-2 text-xs">
+                <div>
+                  <div className="text-[10px] text-slate-400">누적 급여 (세전)</div>
+                  <div className="mt-0.5 tabular-nums text-sm font-bold text-emerald-400">
+                    {formatWon(periodAccrued.gross)}
+                  </div>
                 </div>
-                <div className="flex items-center justify-between">
-                  <span className="text-slate-400">공제 총액</span>
-                  <span className="tabular-nums font-bold text-rose-400">
-                    {periodSummary.totalDeduction > 0
-                      ? `-${formatWon(periodSummary.totalDeduction)}`
+                <div className="text-right">
+                  <div className="text-[10px] text-slate-400">비례 세금 · 공제</div>
+                  <div className="mt-0.5 tabular-nums text-sm font-bold text-rose-400">
+                    {periodAccrued.totalDeduction > 0
+                      ? `-${formatWon(periodAccrued.totalDeduction)}`
                       : '0원'}
-                  </span>
+                  </div>
                 </div>
               </div>
             </div>
 
-            {/* 지급·공제 세부 명세서 아코디언 토글 */}
+            {/* 누적 지급·비례 공제 세부 명세 아코디언 토글 */}
             <button
               id="btn-toggle-payslip-details"
               type="button"
               onClick={() => setShowDetails((v) => !v)}
               className="mt-3 flex w-full items-center justify-between rounded-xl bg-slate-800/60 px-3 py-2 text-xs font-semibold text-slate-300 transition hover:bg-slate-800"
             >
-              <span>지급 · 공제 세부 명세서 {showDetails ? '접기' : '펼치기'}</span>
+              <span>누적 지급 · 비례 공제 상세 {showDetails ? '접기' : '펼치기'}</span>
               {showDetails ? (
                 <ChevronUp className="h-4 w-4 text-slate-400" />
               ) : (
@@ -660,29 +682,21 @@ export function HomeView({
 
             {showDetails && (
               <div className="mt-3 border-t border-white/8 pt-3">
-                <h3 className="text-xs font-bold text-slate-200">지급 내역</h3>
+                <h3 className="text-xs font-bold text-slate-200">누적 지급 내역 (세전)</h3>
                 <div className="mt-2 space-y-1.5 text-xs">
-                  <SummaryLine label="기준급" value={formatWon(periodSummary.baseSalary)} />
-                  {periodSummary.preservationAllowance > 0 && (
-                    <SummaryLine
-                      label="보전수당"
-                      value={formatWon(periodSummary.preservationAllowance)}
-                    />
-                  )}
                   <SummaryLine
-                    label={`연장수당 (${formatHours(periodSummary.earlyOvertimeHours + periodSummary.weekdayOvertimeHours)})`}
-                    value={formatWon(periodSummary.overtimePay)}
-                    valueClass="text-emerald-400"
+                    label="누적 기본급 (일 누적)"
+                    value={formatWon(periodAccrued.baseAccrued)}
                   />
                   <SummaryLine
-                    label={`휴일·야간수당 (휴일 ${formatHours(periodSummary.holidayHours + periodSummary.holidayOvertimeHours)} / 야간 ${formatHours(periodSummary.nightHolidayHours)})`}
-                    value={formatWon(periodSummary.holidayAndNightPay)}
+                    label={`누적 연장·휴일·야간 수당 (환산 ${formatHours(periodSummary.equivalentOvertimeHours)})`}
+                    value={formatWon(periodAccrued.extraAccrued)}
                     valueClass="text-emerald-400"
                   />
-                  {periodSummary.bonusAndExtraAllowance > 0 && (
+                  {periodAccrued.bonus > 0 && (
                     <SummaryLine
                       label="기간 상여 · 기타 수당"
-                      value={formatWon(periodSummary.bonusAndExtraAllowance)}
+                      value={formatWon(periodAccrued.bonus)}
                       valueClass="text-amber-300"
                     />
                   )}
@@ -691,39 +705,45 @@ export function HomeView({
                 <div className="my-3 border-t border-white/8" />
 
                 <div className="flex items-center justify-between">
-                  <h3 className="text-xs font-bold text-slate-200">공제 내역</h3>
+                  <h3 className="text-xs font-bold text-slate-200">누적 비례 공제 내역</h3>
                   <span className="text-[10px] text-slate-400">
                     {settings.useSimplifiedTaxTable
-                      ? `2026 간이세액표 ${settings.taxWithholdingPercent}%`
-                      : `고정세율 ${(settings.incomeTaxRate * 100).toFixed(2)}%`}
+                      ? `2026 간이세액표 ${settings.taxWithholdingPercent}% 비례`
+                      : `고정세율 ${(settings.incomeTaxRate * 100).toFixed(2)}% 비례`}
                   </span>
                 </div>
                 <div className="mt-2 space-y-1.5 text-xs">
-                  <SummaryLine label="근로소득세" value={formatWon(periodSummary.incomeTax)} />
+                  <SummaryLine label="근로소득세 (비례)" value={formatWon(periodAccrued.incomeTax)} />
                   <SummaryLine
                     label="지방소득세 (10%)"
-                    value={formatWon(periodSummary.localIncomeTax)}
+                    value={formatWon(periodAccrued.localIncomeTax)}
                   />
                   <SummaryLine
-                    label="건강보험료"
-                    value={formatWon(periodSummary.healthInsuranceBase)}
+                    label="건강보험료 (비례)"
+                    value={formatWon(periodAccrued.healthBase)}
                   />
                   <SummaryLine
-                    label="장기요양보험료"
-                    value={formatWon(periodSummary.healthInsuranceLongTerm)}
+                    label="장기요양보험료 (비례)"
+                    value={formatWon(periodAccrued.healthLtc)}
                   />
-                  <SummaryLine label="국민연금" value={formatWon(periodSummary.nationalPension)} />
+                  <SummaryLine
+                    label="국민연금 (비례)"
+                    value={formatWon(periodAccrued.nationalPension)}
+                  />
                   <SummaryLine
                     label={`고용보험 (${(settings.employmentInsuranceRate * 100).toFixed(2)}%)`}
-                    value={formatWon(periodSummary.employmentInsurance)}
+                    value={formatWon(periodAccrued.employmentInsurance)}
                   />
-                  {periodSummary.unionFee > 0 && (
-                    <SummaryLine label="회비 · 고정공제" value={formatWon(periodSummary.unionFee)} />
+                  {periodAccrued.unionFee > 0 && (
+                    <SummaryLine
+                      label="회비 · 고정공제 (비례)"
+                      value={formatWon(periodAccrued.unionFee)}
+                    />
                   )}
-                  {periodSummary.extraDeduction > 0 && (
+                  {periodAccrued.extraDeduction > 0 && (
                     <SummaryLine
                       label="기간 기타 공제"
-                      value={formatWon(periodSummary.extraDeduction)}
+                      value={formatWon(periodAccrued.extraDeduction)}
                       valueClass="text-rose-400"
                     />
                   )}
