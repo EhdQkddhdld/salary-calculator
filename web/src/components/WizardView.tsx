@@ -1,6 +1,11 @@
-import { useEffect, useRef, useState } from 'react';
-import { AlertTriangle, Calculator, CheckCircle2, Sparkles } from 'lucide-react';
-import { calibrateFromContractAndPayslip } from '../domain/calculator';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { AlertTriangle, Calculator, CheckCircle2 } from 'lucide-react';
+import {
+  calculatePeriodSummary,
+  calibrateFromContractAndPayslip,
+  getBillingPeriod,
+  todayLocalDateStr,
+} from '../domain/calculator';
 import { formatKoreanWonReadable, formatWon } from '../domain/formatters';
 import {
   type PayslipCalibrationInput,
@@ -116,12 +121,22 @@ export function WizardView({ currentSettings, onApplySettings }: WizardViewProps
   const [unionFee, setUnionFee] = useState(initialDraft.unionFee);
 
   const [result, setResult] = useState<PayslipCalibrationResult | null>(null);
+  const [showAfterTax, setShowAfterTax] = useState(false);
 
   const effectiveDivisor = useCustomDivisor
     ? Math.min(24, Math.max(1, Math.trunc(customDivisor) || 12))
     : annualDivisor;
 
   const currentFixedTotal = getFixedBaseTotal(currentSettings);
+  const currentAfterTax = useMemo(() => {
+    const period = getBillingPeriod(todayLocalDateStr(), currentSettings.periodStartDay, 0);
+    const summary = calculatePeriodSummary([], period, currentSettings);
+    const ratio = summary.grossPay > 0 ? summary.netPay / summary.grossPay : 1;
+    return {
+      monthlyNet: summary.netPay,
+      hourlyNet: Math.round(currentSettings.hourlyWage * ratio * 100) / 100,
+    };
+  }, [currentSettings]);
 
   const saveDraft = (draft: WizardDraft) => {
     try {
@@ -232,30 +247,60 @@ export function WizardView({ currentSettings, onApplySettings }: WizardViewProps
     }, 60);
   };
 
+  const displayMonthly = showAfterTax ? currentAfterTax.monthlyNet : currentFixedTotal;
+  const displayHourly = showAfterTax ? currentAfterTax.hourlyNet : currentSettings.hourlyWage;
+
   return (
     <div className="space-y-4">
       {/* 현재 적용 중인 급여 요약 */}
       <section className="rounded-2xl bg-[#111827] p-4 ring-1 ring-white/8">
-        <div className="flex items-center justify-between gap-2">
+        <div className="flex items-start justify-between gap-2">
           <div>
             <div className="text-xs font-medium text-slate-400">
               연봉 + 월급명세서 급여 산출
             </div>
             <div className="mt-1 flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
               <span className="tabular-nums text-base font-extrabold text-white">
-                월 고정 {formatWon(currentFixedTotal)}
+                {showAfterTax ? '월 실수령(잔업0)' : '월 고정'} {formatWon(displayMonthly)}
               </span>
               <span className="tabular-nums text-xs font-semibold text-emerald-400">
                 시급{' '}
-                {currentSettings.hourlyWage.toLocaleString('ko-KR', {
-                  minimumFractionDigits: currentSettings.hourlyWage % 1 === 0 ? 0 : 2,
+                {displayHourly.toLocaleString('ko-KR', {
+                  minimumFractionDigits: displayHourly % 1 === 0 ? 0 : 2,
                   maximumFractionDigits: 2,
                 })}
                 원
               </span>
             </div>
           </div>
-          <Sparkles className="h-5 w-5 shrink-0 text-emerald-400" />
+
+          {/* 세전 / 세후 토글 */}
+          <div className="inline-flex shrink-0 rounded-lg bg-[#0b1120] p-0.5 ring-1 ring-white/10">
+            <button
+              id="btn-wizard-pretax"
+              type="button"
+              onClick={() => setShowAfterTax(false)}
+              className={`rounded-md px-2 py-1 text-[11px] font-bold transition ${
+                !showAfterTax
+                  ? 'bg-emerald-500/20 text-emerald-300 ring-1 ring-emerald-400/50'
+                  : 'text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              세전
+            </button>
+            <button
+              id="btn-wizard-aftertax"
+              type="button"
+              onClick={() => setShowAfterTax(true)}
+              className={`rounded-md px-2 py-1 text-[11px] font-bold transition ${
+                showAfterTax
+                  ? 'bg-sky-500/20 text-sky-300 ring-1 ring-sky-400/50'
+                  : 'text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              세후
+            </button>
+          </div>
         </div>
         <p className="mt-2 text-[11px] leading-relaxed text-slate-400">
           계약 연봉만 입력해도 자동 산출되며, 직전 월급명세서를 함께 적으면 실제 통상시급과 세금을
