@@ -9,6 +9,7 @@ import {
   calculateShift,
   calculateWeeklySummary,
   calibrateFromContractAndPayslip,
+  computeClockOutOptions,
   deriveFromAnnualSalary,
   floorToTen,
   getBillingPeriod,
@@ -413,4 +414,35 @@ describe('SalaryCalculator v1.3.0 Core Engine Parity', () => {
     expect(parsed!.records).toHaveLength(1);
     expect(parsed!.adjustments).toHaveLength(1);
   });
+
+  it('computes clock-out primary and expanded options for configured unit and range', () => {
+    const fmt = (ms: number) => {
+      const d = new Date(ms);
+      return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+    };
+
+    // 20:19, 15분 단위, 30분 범위 -> 기본 [20:00, 20:15], 확장 [19:00, 19:15, 19:30, 19:45]
+    const opt30 = computeClockOutOptions(localDateTimeToMillis('2026-12-02', 20, 19), 15, 30, 4);
+    expect(opt30.primarySlots.map(fmt)).toEqual(['20:00', '20:15']);
+    expect(opt30.expandedSlots.map(fmt)).toEqual(['19:00', '19:15', '19:30', '19:45']);
+
+    // 20:19, 15분 단위, 60분 범위 -> 기본 4개 [19:30, 19:45, 20:00, 20:15]
+    const opt60 = computeClockOutOptions(localDateTimeToMillis('2026-12-02', 20, 19), 15, 60, 2);
+    expect(opt60.primarySlots.map(fmt)).toEqual(['19:30', '19:45', '20:00', '20:15']);
+    expect(opt60.expandedSlots.map(fmt)).toEqual(['19:00', '19:15']);
+
+    // 자정 직후 00:08, 15분 단위, 30분 범위 -> [전날 23:45, 00:00]
+    const midnight = computeClockOutOptions(localDateTimeToMillis('2026-12-02', 0, 8), 15, 30, 2);
+    expect(midnight.primarySlots.map(fmt)).toEqual(['23:45', '00:00']);
+    expect(new Date(midnight.primarySlots[0]).getDate()).toBe(1);
+    expect(new Date(midnight.primarySlots[1]).getDate()).toBe(2);
+
+    // 커스텀 출근 체크 단위 (15분)
+    const customSettings: SalarySettings = { ...sampleSettings, clockInUnitMinutes: 15 };
+    const snapped15 = new Date(
+      snapClockInMillis(localDateTimeToMillis('2026-12-02', 7, 5), false, customSettings),
+    );
+    expect([snapped15.getHours(), snapped15.getMinutes()]).toEqual([7, 15]);
+  });
 });
+

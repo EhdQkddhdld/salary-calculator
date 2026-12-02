@@ -1,0 +1,111 @@
+package com.salarycalc.app.location
+
+import android.annotation.SuppressLint
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.os.Build
+import com.google.android.gms.location.Geofence
+import com.google.android.gms.location.GeofencingRequest
+import com.google.android.gms.location.LocationServices
+import com.google.android.gms.location.Priority
+import com.google.android.gms.tasks.CancellationTokenSource
+
+object WorkplaceGeofenceManager {
+
+    private const val GEOFENCE_REQUEST_ID = "salary_calc_workplace_geofence"
+
+    private fun geofencePendingIntent(context: Context): PendingIntent {
+        val intent = Intent(context, GeofenceBroadcastReceiver::class.java).apply {
+            action = GeofenceBroadcastReceiver.ACTION_GEOFENCE_EVENT
+        }
+        val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
+        } else {
+            PendingIntent.FLAG_UPDATE_CURRENT
+        }
+        return PendingIntent.getBroadcast(context, 2200, intent, flags)
+    }
+
+    @SuppressLint("MissingPermission")
+    fun syncGeofence(context: Context, onDone: ((Boolean, String) -> Unit)? = null) {
+        val store = LocationConfigStore(context)
+        val config = store.load()
+        val client = LocationServices.getGeofencingClient(context)
+
+        if (!config.enabled || !config.hasWorkplace) {
+            client.removeGeofences(geofencePendingIntent(context))
+                .addOnCompleteListener { onDone?.invoke(true, "위치 연동이 비활성화되었습니다.") }
+            return
+        }
+
+        if (!store.hasFineLocationPermission() || !store.hasBackgroundLocationPermission()) {
+            onDone?.invoke(false, "위치(항상 허용) 권한이 필요합니다.")
+            return
+        }
+
+        val geofence = Geofence.Builder()
+            .setRequestId(GEOFENCE_REQUEST_ID)
+            .setCircularRegion(
+                config.latitude,
+                config.longitude,
+                config.radiusMeters.toFloat()
+            )
+            .setExpirationDuration(Geofence.NEVER_EXPIRE)
+            .setTransitionTypes(
+                Geofence.GEOFENCE_TRANSITION_ENTER or Geofence.GEOFENCE_TRANSITION_EXIT
+            )
+            .build()
+
+        val request = GeofencingRequest.Builder()
+            .setInitialTrigger(GeofencingRequest.INITIAL_TRIGGER_ENTER)
+            .addGeofence(geofence)
+            .build()
+
+        client.removeGeofences(geofencePendingIntent(context)).addOnCompleteListener {
+            client.addGeofences(request, geofencePendingIntent(context))
+                .addOnSuccessListener {
+                    onDone?.invoke(true, "회사 위치 감지(반경 ${config.radiusMeters}m)가 활성화되었습니다.")
+                }
+                .addOnFailureListener { e ->
+                    onDone?.invoke(false, "위치 감지 등록 실패: ${e.localizedMessage ?: "권한/GPS 확인"}")
+                }
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    fun captureCurrentLocation(
+        context: Context,
+        onResult: (Boolean, Double, Double, String) -> Unit
+    ) {
+        val store = LocationConfigStore(context)
+        if (!store.hasFineLocationPermission()) {
+            onResult(false, 0.0, 0.0, "먼저 위치 권한을 허용해 주세요.")
+            return
+        }
+
+        val fused = LocationServices.getFusedLocationProviderClient(context)
+        val cts = CancellationTokenSource()
+        fused.getCurrentLocation(Priority.PRIORITY_HIGH_ACCURACY, cts.token)
+            .addOnSuccessListener { loc ->
+                if (loc != null) {
+                    onResult(true, loc.latitude, loc.longitude, "현재 위치가 회사로 등록되었습니다.")
+                } else {
+                    fused.lastLocation
+                        .addOnSuccessListener { last ->
+                            if (last != null) {
+                                onResult(true, last.latitude, last.longitude, "최근 위치가 회사로 등록되었습니다.")
+                            } else {
+                                onResult(false, 0.0, 0.0, "GPS 위치를 가져오지 못했습니다. 위치 서비스를 켜고 다시 시도해 주세요.")
+                            }
+                        }
+                        .addOnFailureListener {
+                            onResult(false, 0.0, 0.0, "위치를 가져오지 못했습니다.")
+                        }
+                }
+            }
+            .addOnFailureListener {
+                onResult(false, 0.0, 0.0, "GPS 조회에 실패했습니다. 위치 설정을 확인해 주세요.")
+            }
+    }
+}

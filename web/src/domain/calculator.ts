@@ -482,9 +482,15 @@ export function snapClockInMillis(
   rawStartMillis: number,
   isHoliday: boolean,
   settings: SalarySettings,
+  overrideUnitMinutes?: number,
 ): number {
   if (!settings.enableClockInSnap) return rawStartMillis;
 
+  const unit = clamp(
+    Math.trunc(overrideUnitMinutes ?? settings.clockInUnitMinutes ?? 30),
+    5,
+    60,
+  );
   const dt = new Date(rawStartMillis);
   const dateStr = formatLocalDate(dt);
   const totalMin = dt.getHours() * 60 + dt.getMinutes();
@@ -495,11 +501,55 @@ export function snapClockInMillis(
     return localDateTimeToMillis(dateStr, settings.regularStartHour, settings.regularStartMinute);
   }
 
-  const ceilMin = Math.floor((totalMin + 29) / 30) * 30;
+  const ceilMin = Math.floor((totalMin + unit - 1) / unit) * unit;
   if (ceilMin >= 24 * 60) {
     return localDateTimeToMillis(addDays(dateStr, 1), 0, 0);
   }
   return localDateTimeToMillis(dateStr, Math.floor(ceilMin / 60), ceilMin % 60);
+}
+
+/**
+ * 퇴근 시각 기준, 사용자 설정 단위(기본 15분)와 질문 범위(기본 30분)만큼
+ * 기본 후보(primarySlots)와 확장 시 보여줄 이전 후보(expandedSlots)를 오름차순 반환
+ * 예: 20:19, unit=15, range=30 -> primarySlots=[20:00, 20:15], expandedSlots=[19:00, 19:15, 19:30, 19:45]
+ */
+export function computeClockOutOptions(
+  referenceMillis: number,
+  unitMinutes = 15,
+  rangeMinutes = 30,
+  extraSlotCount = 4,
+): { primarySlots: number[]; expandedSlots: number[]; nearSlotMillis: number } {
+  const unit = clamp(Math.trunc(unitMinutes) || 15, 5, 60);
+  const range = clamp(Math.trunc(rangeMinutes) || 30, unit, 180);
+  const primaryCount = clamp(Math.floor(range / unit), 2, 8);
+  const extraCount = clamp(Math.trunc(extraSlotCount), 0, 12);
+
+  const dt = new Date(referenceMillis);
+  const totalMin = dt.getHours() * 60 + dt.getMinutes();
+  const flooredMin = Math.floor(totalMin / unit) * unit;
+  const nearDate = new Date(
+    dt.getFullYear(),
+    dt.getMonth(),
+    dt.getDate(),
+    Math.floor(flooredMin / 60),
+    flooredMin % 60,
+    0,
+    0,
+  );
+  const nearSlotMillis = nearDate.getTime();
+  const stepMs = unit * 60_000;
+
+  const primarySlots: number[] = [];
+  for (let i = primaryCount - 1; i >= 0; i--) {
+    primarySlots.push(nearSlotMillis - i * stepMs);
+  }
+
+  const expandedSlots: number[] = [];
+  for (let i = primaryCount + extraCount - 1; i >= primaryCount; i--) {
+    expandedSlots.push(nearSlotMillis - i * stepMs);
+  }
+
+  return { primarySlots, expandedSlots, nearSlotMillis };
 }
 
 export function getBillingPeriod(

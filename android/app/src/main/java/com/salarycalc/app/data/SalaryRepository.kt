@@ -265,6 +265,10 @@ class SalaryRepository(context: Context) {
             defaultBreakMinutes = obj.optInt("defaultBreakMinutes", d.defaultBreakMinutes),
             workingDaysPerMonthForDailyView = obj.optInt("workingDaysPerMonthForDailyView", d.workingDaysPerMonthForDailyView),
             enableClockInSnap = obj.optBoolean("enableClockInSnap", d.enableClockInSnap),
+            clockInUnitMinutes = obj.optInt("clockInUnitMinutes", d.clockInUnitMinutes).coerceIn(5, 60),
+            clockOutUnitMinutes = obj.optInt("clockOutUnitMinutes", d.clockOutUnitMinutes).coerceIn(5, 60),
+            clockOutRangeMinutes = obj.optInt("clockOutRangeMinutes", d.clockOutRangeMinutes).coerceIn(15, 180),
+            promptOnManualClockOut = obj.optBoolean("promptOnManualClockOut", d.promptOnManualClockOut),
             overtimeMultiplier = obj.optDouble("overtimeMultiplier", d.overtimeMultiplier),
             holidayMultiplier = obj.optDouble("holidayMultiplier", d.holidayMultiplier),
             holidayOvertimeMultiplier = obj.optDouble("holidayOvertimeMultiplier", d.holidayOvertimeMultiplier),
@@ -303,6 +307,10 @@ class SalaryRepository(context: Context) {
         put("defaultBreakMinutes", settings.defaultBreakMinutes)
         put("workingDaysPerMonthForDailyView", settings.workingDaysPerMonthForDailyView)
         put("enableClockInSnap", settings.enableClockInSnap)
+        put("clockInUnitMinutes", settings.clockInUnitMinutes)
+        put("clockOutUnitMinutes", settings.clockOutUnitMinutes)
+        put("clockOutRangeMinutes", settings.clockOutRangeMinutes)
+        put("promptOnManualClockOut", settings.promptOnManualClockOut)
         put("overtimeMultiplier", settings.overtimeMultiplier)
         put("holidayMultiplier", settings.holidayMultiplier)
         put("holidayOvertimeMultiplier", settings.holidayOvertimeMultiplier)

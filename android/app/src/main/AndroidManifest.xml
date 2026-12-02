@@ -5,6 +5,13 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
+    <!-- 위치 연동 출퇴근(Geofencing) 및 15분 단위 퇴근 알림용 (선택 기능, 기기 로컬 전용) -->
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+
     <application
         android:allowBackup="true"
         android:icon="@drawable/ic_app_launcher"
@@ -37,6 +44,25 @@
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/salary_widget_info" />
+        </receiver>
+
+        <receiver
+            android:name=".location.GeofenceBroadcastReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.salarycalc.app.ACTION_GEOFENCE_EVENT" />
+                <action android:name="com.salarycalc.app.ACTION_LOC_CLOCK_IN" />
+                <action android:name="com.salarycalc.app.ACTION_LOC_CANCEL_CLOCK_IN" />
+                <action android:name="com.salarycalc.app.ACTION_LOC_CLOCK_OUT_AT" />
+            </intent-filter>
+        </receiver>
+
+        <receiver
+            android:name=".location.BootGeofenceReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
         </receiver>
 
         <provider

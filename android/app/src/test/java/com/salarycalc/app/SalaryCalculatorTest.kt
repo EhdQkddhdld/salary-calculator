@@ -284,4 +284,47 @@ class SalaryCalculatorTest {
         assertEquals(expectedBase, daily.dailyBasePay)
         assertEquals(expectedBase, weekly.weeklyBasePay)
     }
+
+    @Test
+    fun testExitQuarterHourOptions() {
+        val day = LocalDate.of(2026, 12, 2)
+
+        // 20:19 이탈 -> 20:00 / 20:15
+        val (a1, a2) = SalaryCalculator.computeExitQuarterOptions(millis(day, 20, 19))
+        assertEquals(LocalTime.of(20, 0), Instant.ofEpochMilli(a1).atZone(zone).toLocalTime())
+        assertEquals(LocalTime.of(20, 15), Instant.ofEpochMilli(a2).atZone(zone).toLocalTime())
+
+        // 20:03 이탈 -> 19:45 / 20:00
+        val (b1, b2) = SalaryCalculator.computeExitQuarterOptions(millis(day, 20, 3))
+        assertEquals(LocalTime.of(19, 45), Instant.ofEpochMilli(b1).atZone(zone).toLocalTime())
+        assertEquals(LocalTime.of(20, 0), Instant.ofEpochMilli(b2).atZone(zone).toLocalTime())
+
+        // 00:08 이탈 (야간 퇴근) -> 전날 23:45 / 오늘 00:00
+        val (c1, c2) = SalaryCalculator.computeExitQuarterOptions(millis(day, 0, 8))
+        val c1Zdt = Instant.ofEpochMilli(c1).atZone(zone)
+        val c2Zdt = Instant.ofEpochMilli(c2).atZone(zone)
+        assertEquals(day.minusDays(1), c1Zdt.toLocalDate())
+        assertEquals(LocalTime.of(23, 45), c1Zdt.toLocalTime())
+        assertEquals(day, c2Zdt.toLocalDate())
+        assertEquals(LocalTime.of(0, 0), c2Zdt.toLocalTime())
+
+        // 30분 단위 설정 시 20:19 이탈 -> 19:30 / 20:00
+        val (d1, d2) = SalaryCalculator.computeExitQuarterOptions(millis(day, 20, 19), 30)
+        assertEquals(LocalTime.of(19, 30), Instant.ofEpochMilli(d1).atZone(zone).toLocalTime())
+        assertEquals(LocalTime.of(20, 0), Instant.ofEpochMilli(d2).atZone(zone).toLocalTime())
+    }
+
+    @Test
+    fun testSnapClockInWithCustomUnits() {
+        val day = LocalDate.of(2026, 12, 2)
+        // 30분 단위: 07:05 -> 07:30
+        val s30 = SalaryCalculator.snapClockInWithUnit(millis(day, 7, 5), false, sampleSettings, 30)
+        assertEquals(LocalTime.of(7, 30), Instant.ofEpochMilli(s30).atZone(zone).toLocalTime())
+
+        // 15분 단위: 07:05 -> 07:15, 07:16 -> 07:30
+        val s15a = SalaryCalculator.snapClockInWithUnit(millis(day, 7, 5), false, sampleSettings, 15)
+        val s15b = SalaryCalculator.snapClockInWithUnit(millis(day, 7, 16), false, sampleSettings, 15)
+        assertEquals(LocalTime.of(7, 15), Instant.ofEpochMilli(s15a).atZone(zone).toLocalTime())
+        assertEquals(LocalTime.of(7, 30), Instant.ofEpochMilli(s15b).atZone(zone).toLocalTime())
+    }
 }

@@ -99,11 +99,12 @@ export function App() {
     );
   };
 
-  const handleClockOut = () => {
-    const now = Date.now();
+  const handleClockOut = (customEndMillis?: number) => {
+    const rawNow = Date.now();
+    const targetEnd = customEndMillis ?? rawNow;
     commit((prev) => {
       if (!prev.activeSession) return prev;
-      const endMillis = Math.max(now, prev.activeSession.recognizedStartEpochMillis + 60_000);
+      const endMillis = Math.max(targetEnd, prev.activeSession.recognizedStartEpochMillis + 60_000);
       const newRecord: WorkRecord = {
         id: generateId(),
         rawStartEpochMillis: prev.activeSession.rawStartEpochMillis,
@@ -121,7 +122,9 @@ export function App() {
         activeSession: null,
       };
     });
-    showToast('퇴근 완료! 근무 기록이 저장되었습니다.');
+    const d = new Date(targetEnd);
+    const hhmm = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+    showToast(`${hhmm} 퇴근 완료! 근무 기록이 저장되었습니다.`);
   };
 
   const handleCancelActiveSession = () => {

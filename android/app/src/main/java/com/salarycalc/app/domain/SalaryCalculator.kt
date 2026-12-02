@@ -389,10 +389,11 @@ object SalaryCalculator {
         val regularStartMin = settings.regularStartHour * 60 + settings.regularStartMinute
         val earlyDeadlineMin = settings.earlyDeadlineHour * 60 + settings.earlyDeadlineMinute
 
+        val unit = settings.clockInUnitMinutes.coerceIn(5, 60)
         val snappedTime: LocalTime = if (!isHoliday && totalMin in (earlyDeadlineMin + 1)..regularStartMin) {
             LocalTime.of(settings.regularStartHour, settings.regularStartMinute)
         } else {
-            val ceilMin = ((totalMin + 29) / 30) * 30
+            val ceilMin = ((totalMin + unit - 1) / unit) * unit
             if (ceilMin >= 24 * 60) {
                 return LocalDateTime.of(date.plusDays(1), LocalTime.MIDNIGHT)
                     .atZone(zoneId).toInstant().toEpochMilli()
@@ -401,6 +402,56 @@ object SalaryCalculator {
         }
 
         return LocalDateTime.of(date, snappedTime).atZone(zoneId).toInstant().toEpochMilli()
+    }
+
+    /**
+     * 위치 기반 자동 출근 시 사용자 지정 분 단위(10/15/30/60분)로 올림 스냅
+     * 예: unitMinutes=30일 때 07:01~07:30 -> 07:30, 07:31~08:30(평일 정규 구간) -> 08:30
+     */
+    fun snapClockInWithUnit(
+        rawStartMillis: Long,
+        isHoliday: Boolean,
+        settings: SalarySettings,
+        unitMinutes: Int = 30
+    ): Long {
+        if (!settings.enableClockInSnap) return rawStartMillis
+        val unit = unitMinutes.coerceIn(5, 60)
+        val zdt = Instant.ofEpochMilli(rawStartMillis).atZone(zoneId)
+        val date = zdt.toLocalDate()
+        val totalMin = zdt.hour * 60 + zdt.minute
+        val regularStartMin = settings.regularStartHour * 60 + settings.regularStartMinute
+        val earlyDeadlineMin = settings.earlyDeadlineHour * 60 + settings.earlyDeadlineMinute
+
+        val snappedTime: LocalTime = if (!isHoliday && totalMin in (earlyDeadlineMin + 1)..regularStartMin) {
+            LocalTime.of(settings.regularStartHour, settings.regularStartMinute)
+        } else {
+            val ceilMin = ((totalMin + unit - 1) / unit) * unit
+            if (ceilMin >= 24 * 60) {
+                return LocalDateTime.of(date.plusDays(1), LocalTime.MIDNIGHT)
+                    .atZone(zoneId).toInstant().toEpochMilli()
+            }
+            LocalTime.of(ceilMin / 60, ceilMin % 60)
+        }
+        return LocalDateTime.of(date, snappedTime).atZone(zoneId).toInstant().toEpochMilli()
+    }
+
+    /**
+     * 위치 이탈 시각 기준, 사용자 지정 단위(기본 15분)의 직전 퇴근 후보 2개 (이전 슬롯, 가까운 슬롯) 반환
+     * 예: unit=15, 20:19 이탈 -> (20:00, 20:15)
+     * 예: unit=30, 20:19 이탈 -> (19:30, 20:00)
+     */
+    fun computeExitQuarterOptions(exitMillis: Long, unitMinutes: Int = 15): Pair<Long, Long> {
+        val unit = unitMinutes.coerceIn(5, 60)
+        val zdt = Instant.ofEpochMilli(exitMillis).atZone(zoneId)
+        val totalMin = zdt.hour * 60 + zdt.minute
+        val flooredTotalMin = (totalMin / unit) * unit
+        val nearSlot = zdt
+            .withHour(flooredTotalMin / 60)
+            .withMinute(flooredTotalMin % 60)
+            .withSecond(0)
+            .withNano(0)
+        val prevSlot = nearSlot.minusMinutes(unit.toLong())
+        return prevSlot.toInstant().toEpochMilli() to nearSlot.toInstant().toEpochMilli()
     }
 
     fun getBillingPeriod(

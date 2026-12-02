@@ -1,5 +1,6 @@
 package com.salarycalc.app
 
+import android.Manifest
 import android.annotation.SuppressLint
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -31,6 +32,8 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.webkit.WebViewAssetLoader
 import com.salarycalc.app.bridge.SalaryJsBridge
 import com.salarycalc.app.data.SalaryRepository
+import com.salarycalc.app.location.LocationConfigStore
+import com.salarycalc.app.location.WorkplaceGeofenceManager
 import com.salarycalc.app.widget.SalaryWidgetProvider
 import org.json.JSONObject
 
@@ -39,12 +42,13 @@ import org.json.JSONObject
  * - 온라인: GitHub Pages PWA 최신 버전 로드 (UI/기능 수정 시 APK 재설치 불필요)
  * - 오프라인/로드 실패: APK 내장 assets/web 정적 번들로 자동 fallback
  * - Android 15 Edge-to-Edge WindowInsets(상태바/펀치홀/네비바/키보드) 자동 안전 여백 적용
- * - 4×2 홈 화면 위젯과 SharedPreferences + JS Bridge 양방향 실시간 동기화
+ * - 4×2 홈 화면 위젯 + 위치 기반 출퇴근(Geofencing) 양방향 실시간 동기화
  */
 class MainActivity : ComponentActivity() {
 
     private lateinit var webView: WebView
     private lateinit var repository: SalaryRepository
+    private lateinit var locationStore: LocationConfigStore
     private var loadedFallback = false
     private var pageReady = false
     private var fileChooserCallback: ValueCallback<Array<Uri>>? = null
@@ -57,6 +61,29 @@ class MainActivity : ComponentActivity() {
         if (callback == null) return@registerForActivityResult
         val uris = WebChromeClient.FileChooserParams.parseResult(result.resultCode, result.data)
         callback.onReceiveValue(uris)
+    }
+
+    private val foregroundPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) {
+        if (locationStore.hasFineLocationPermission() &&
+            !locationStore.hasBackgroundLocationPermission() &&
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
+        ) {
+            backgroundPermissionLauncher.launch(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
+        } else {
+            WorkplaceGeofenceManager.syncGeofence(this) { _, msg ->
+                pushLocationStatusToWebView(locationStore.exportStatusJson(msg))
+            }
+        }
+    }
+
+    private val backgroundPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) {
+        WorkplaceGeofenceManager.syncGeofence(this) { _, msg ->
+            pushLocationStatusToWebView(locationStore.exportStatusJson(msg))
+        }
     }
 
     private val widgetStateReceiver = object : BroadcastReceiver() {
@@ -78,6 +105,7 @@ class MainActivity : ComponentActivity() {
         }
 
         repository = SalaryRepository(this)
+        locationStore = LocationConfigStore(this)
 
         val assetLoader = WebViewAssetLoader.Builder()
             .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(this))
@@ -100,9 +128,22 @@ class MainActivity : ComponentActivity() {
             }
 
             addJavascriptInterface(
-                SalaryJsBridge(this@MainActivity, repository) { shareIntent ->
-                    runOnUiThread { startActivity(shareIntent) }
-                },
+                SalaryJsBridge(
+                    context = this@MainActivity,
+                    repository = repository,
+                    onShareIntent = { shareIntent ->
+                        runOnUiThread { startActivity(shareIntent) }
+                    },
+                    onRequestLocationPermissions = {
+                        runOnUiThread { requestLocationPermissionFlow() }
+                    },
+                    onCaptureWorkplaceLocation = {
+                        runOnUiThread { captureWorkplaceLocationFlow() }
+                    },
+                    onPushLocationStatus = { statusJson ->
+                        pushLocationStatusToWebView(statusJson)
+                    }
+                ),
                 SalaryJsBridge.JS_BRIDGE_NAME
             )
 
@@ -121,6 +162,7 @@ class MainActivity : ComponentActivity() {
                     super.onPageFinished(view, url)
                     pageReady = true
                     pushNativeStateToWebView()
+                    pushLocationStatusToWebView(locationStore.exportStatusJson())
                 }
 
                 override fun onReceivedError(
@@ -216,6 +258,7 @@ class MainActivity : ComponentActivity() {
         SalaryWidgetProvider.refreshAllWidgets(this)
         if (pageReady) {
             pushNativeStateToWebView()
+            pushLocationStatusToWebView(locationStore.exportStatusJson())
         }
     }
 
@@ -229,6 +272,53 @@ class MainActivity : ComponentActivity() {
         super.onDestroy()
     }
 
+    private fun requestLocationPermissionFlow() {
+        val needed = mutableListOf<String>()
+        if (!locationStore.hasFineLocationPermission()) {
+            needed.add(Manifest.permission.ACCESS_FINE_LOCATION)
+            needed.add(Manifest.permission.ACCESS_COARSE_LOCATION)
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            !locationStore.hasNotificationPermission()
+        ) {
+            needed.add(Manifest.permission.POST_NOTIFICATIONS)
+        }
+
+        if (needed.isNotEmpty()) {
+            foregroundPermissionLauncher.launch(needed.toTypedArray())
+        } else if (!locationStore.hasBackgroundLocationPermission() &&
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
+        ) {
+            backgroundPermissionLauncher.launch(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
+        } else {
+            WorkplaceGeofenceManager.syncGeofence(this) { _, msg ->
+                pushLocationStatusToWebView(locationStore.exportStatusJson(msg))
+            }
+        }
+    }
+
+    private fun captureWorkplaceLocationFlow() {
+        if (!locationStore.hasFineLocationPermission()) {
+            requestLocationPermissionFlow()
+            return
+        }
+        WorkplaceGeofenceManager.captureCurrentLocation(this) { ok, lat, lng, msg ->
+            if (ok) {
+                val updated = locationStore.load().copy(latitude = lat, longitude = lng)
+                locationStore.save(updated)
+                if (updated.enabled) {
+                    WorkplaceGeofenceManager.syncGeofence(this) { _, geoMsg ->
+                        pushLocationStatusToWebView(locationStore.exportStatusJson("$msg ($geoMsg)"))
+                    }
+                } else {
+                    pushLocationStatusToWebView(locationStore.exportStatusJson(msg))
+                }
+            } else {
+                pushLocationStatusToWebView(locationStore.exportStatusJson(msg))
+            }
+        }
+    }
+
     private fun loadOfflineFallback() {
         loadedFallback = true
         webView.loadUrl(LOCAL_BUNDLE_URL)
@@ -238,6 +328,14 @@ class MainActivity : ComponentActivity() {
         val stateJson = repository.exportFullStateJson()
         val quoted = JSONObject.quote(stateJson)
         val script = "window.__onNativeStateUpdated && window.__onNativeStateUpdated($quoted);"
+        webView.post {
+            webView.evaluateJavascript(script, null)
+        }
+    }
+
+    private fun pushLocationStatusToWebView(statusJson: String) {
+        val quoted = JSONObject.quote(statusJson)
+        val script = "window.__onLocationStatusUpdated && window.__onLocationStatusUpdated($quoted);"
         webView.post {
             webView.evaluateJavascript(script, null)
         }

@@ -6,18 +6,26 @@ import android.webkit.JavascriptInterface
 import androidx.core.content.FileProvider
 import com.salarycalc.app.BuildConfig
 import com.salarycalc.app.data.SalaryRepository
+import com.salarycalc.app.domain.SalaryCalculator
+import com.salarycalc.app.location.LocationConfig
+import com.salarycalc.app.location.LocationConfigStore
+import com.salarycalc.app.location.LocationNotificationHelper
+import com.salarycalc.app.location.WorkplaceGeofenceManager
 import com.salarycalc.app.widget.SalaryWidgetProvider
 import org.json.JSONObject
 import java.io.File
 
 /**
- * WebView PWA ↔ Android SharedPreferences · 4×2 홈 위젯 양방향 브리지
+ * WebView PWA ↔ Android SharedPreferences · 4×2 홈 위젯 · 위치 Geofencing 양방향 브리지
  * JS 측에서 window.SalaryNativeBridge 로 호출
  */
 class SalaryJsBridge(
     private val context: Context,
     private val repository: SalaryRepository,
-    private val onShareIntent: (Intent) -> Unit
+    private val onShareIntent: (Intent) -> Unit,
+    private val onRequestLocationPermissions: () -> Unit,
+    private val onCaptureWorkplaceLocation: () -> Unit,
+    private val onPushLocationStatus: (String) -> Unit
 ) {
 
     @JavascriptInterface
@@ -42,7 +50,8 @@ class SalaryJsBridge(
     @JavascriptInterface
     fun shareBackupJson(json: String, filename: String): Boolean {
         return try {
-            val safeName = filename.replace(Regex("[^a-zA-Z0-9._-]"), "_").ifBlank { "salary_backup.json" }
+            val safeName =
+                filename.replace(Regex("[^a-zA-Z0-9._-]"), "_").ifBlank { "salary_backup.json" }
             val dir = File(context.cacheDir, "backups").apply { mkdirs() }
             val outFile = File(dir, safeName)
             outFile.writeText(json, Charsets.UTF_8)
@@ -66,11 +75,76 @@ class SalaryJsBridge(
     }
 
     @JavascriptInterface
+    fun getLocationConfig(): String {
+        return LocationConfigStore(context).exportStatusJson()
+    }
+
+    @JavascriptInterface
+    fun saveLocationConfig(json: String): Boolean {
+        return try {
+            val obj = JSONObject(json)
+            val store = LocationConfigStore(context)
+            val prev = store.load()
+            val next = LocationConfig(
+                enabled = obj.optBoolean("enabled", prev.enabled),
+                mode = obj.optString("mode", prev.mode),
+                latitude = obj.optDouble("latitude", prev.latitude),
+                longitude = obj.optDouble("longitude", prev.longitude),
+                radiusMeters = obj.optInt("radiusMeters", prev.radiusMeters).coerceIn(50, 1000),
+                clockInUnitMinutes = obj.optInt("clockInUnitMinutes", prev.clockInUnitMinutes).coerceIn(5, 60),
+                clockOutUnitMinutes = obj.optInt("clockOutUnitMinutes", prev.clockOutUnitMinutes).coerceIn(5, 60),
+                notifyOnAutoClockIn = obj.optBoolean("notifyOnAutoClockIn", prev.notifyOnAutoClockIn),
+                notifyOnExit = obj.optBoolean("notifyOnExit", prev.notifyOnExit),
+                skipLunchExit = obj.optBoolean("skipLunchExit", prev.skipLunchExit),
+                lastEventEpochMillis = prev.lastEventEpochMillis
+            )
+            store.save(next)
+            WorkplaceGeofenceManager.syncGeofence(context) { _, msg ->
+                onPushLocationStatus(store.exportStatusJson(msg))
+            }
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    @JavascriptInterface
+    fun requestLocationPermissions() {
+        onRequestLocationPermissions()
+    }
+
+    @JavascriptInterface
+    fun captureCurrentLocationAsWorkplace() {
+        onCaptureWorkplaceLocation()
+    }
+
+    @JavascriptInterface
+    fun sendTestExitNotification(): Boolean {
+        val store = LocationConfigStore(context)
+        if (!store.hasNotificationPermission()) {
+            onPushLocationStatus(store.exportStatusJson("먼저 알림 권한을 허용해 주세요."))
+            return false
+        }
+        val cfg = store.load()
+        val now = System.currentTimeMillis()
+        val (earlierSlot, nearSlot) = SalaryCalculator.computeExitQuarterOptions(now, cfg.clockOutUnitMinutes)
+        LocationNotificationHelper.showExitQuarterPromptNotification(
+            context = context,
+            exitMillis = now,
+            earlierSlotMillis = earlierSlot,
+            nearSlotMillis = nearSlot,
+            isTest = true
+        )
+        return true
+    }
+
+    @JavascriptInterface
     fun getAppInfo(): String {
         return JSONObject().apply {
             put("platform", "android-bridge")
             put("versionName", BuildConfig.VERSION_NAME)
             put("widgetSupported", true)
+            put("locationSupported", true)
         }.toString()
     }
 

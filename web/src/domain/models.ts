@@ -19,6 +19,10 @@ export interface SalarySettings {
   defaultBreakMinutes: number;
   workingDaysPerMonthForDailyView: number;
   enableClockInSnap: boolean;
+  clockInUnitMinutes: number;
+  clockOutUnitMinutes: number;
+  clockOutRangeMinutes: number;
+  promptOnManualClockOut: boolean;
   overtimeMultiplier: number;
   holidayMultiplier: number;
   holidayOvertimeMultiplier: number;
@@ -57,6 +61,10 @@ export function createDefaultSalarySettings(): SalarySettings {
     defaultBreakMinutes: 60,
     workingDaysPerMonthForDailyView: 21,
     enableClockInSnap: true,
+    clockInUnitMinutes: 30,
+    clockOutUnitMinutes: 15,
+    clockOutRangeMinutes: 30,
+    promptOnManualClockOut: true,
     overtimeMultiplier: 1.5,
     holidayMultiplier: 1.5,
     holidayOvertimeMultiplier: 2.0,

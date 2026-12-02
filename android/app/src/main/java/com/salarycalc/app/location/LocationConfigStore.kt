@@ -1,0 +1,138 @@
+package com.salarycalc.app.location
+
+import android.Manifest
+import android.content.Context
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.core.content.ContextCompat
+import org.json.JSONObject
+
+data class LocationConfig(
+    val enabled: Boolean = false,
+    /**
+     * AUTO_IN_PROMPT_OUT: 도착 시 지정 단위 자동 출근 + 이탈 시 지정 단위 2개 시각 선택 알림
+     * PROMPT_BOTH: 도착/이탈 모두 알림 버튼으로 확인
+     */
+    val mode: String = MODE_AUTO_IN_PROMPT_OUT,
+    val latitude: Double = 0.0,
+    val longitude: Double = 0.0,
+    val radiusMeters: Int = 200,
+    val clockInUnitMinutes: Int = 30,
+    val clockOutUnitMinutes: Int = 15,
+    val notifyOnAutoClockIn: Boolean = true,
+    val notifyOnExit: Boolean = true,
+    val skipLunchExit: Boolean = true,
+    val lastEventEpochMillis: Long = 0L
+) {
+    val hasWorkplace: Boolean
+        get() = latitude != 0.0 || longitude != 0.0
+
+    companion object {
+        const val MODE_AUTO_IN_PROMPT_OUT = "AUTO_IN_PROMPT_OUT"
+        const val MODE_PROMPT_BOTH = "PROMPT_BOTH"
+    }
+}
+
+class LocationConfigStore(private val context: Context) {
+
+    private val prefs =
+        context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+
+    fun load(): LocationConfig {
+        val raw = prefs.getString(KEY_CONFIG, null) ?: return LocationConfig()
+        return try {
+            val obj = JSONObject(raw)
+            LocationConfig(
+                enabled = obj.optBoolean("enabled", false),
+                mode = obj.optString("mode", LocationConfig.MODE_AUTO_IN_PROMPT_OUT),
+                latitude = obj.optDouble("latitude", 0.0),
+                longitude = obj.optDouble("longitude", 0.0),
+                radiusMeters = obj.optInt("radiusMeters", 200).coerceIn(50, 1000),
+                clockInUnitMinutes = obj.optInt("clockInUnitMinutes", 30).coerceIn(5, 60),
+                clockOutUnitMinutes = obj.optInt("clockOutUnitMinutes", 15).coerceIn(5, 60),
+                notifyOnAutoClockIn = obj.optBoolean("notifyOnAutoClockIn", true),
+                notifyOnExit = obj.optBoolean("notifyOnExit", true),
+                skipLunchExit = obj.optBoolean("skipLunchExit", true),
+                lastEventEpochMillis = obj.optLong("lastEventEpochMillis", 0L)
+            )
+        } catch (_: Exception) {
+            LocationConfig()
+        }
+    }
+
+    fun save(config: LocationConfig) {
+        val obj = JSONObject().apply {
+            put("enabled", config.enabled)
+            put("mode", config.mode)
+            put("latitude", config.latitude)
+            put("longitude", config.longitude)
+            put("radiusMeters", config.radiusMeters.coerceIn(50, 1000))
+            put("clockInUnitMinutes", config.clockInUnitMinutes.coerceIn(5, 60))
+            put("clockOutUnitMinutes", config.clockOutUnitMinutes.coerceIn(5, 60))
+            put("notifyOnAutoClockIn", config.notifyOnAutoClockIn)
+            put("notifyOnExit", config.notifyOnExit)
+            put("skipLunchExit", config.skipLunchExit)
+            put("lastEventEpochMillis", config.lastEventEpochMillis)
+        }
+        prefs.edit().putString(KEY_CONFIG, obj.toString()).commit()
+    }
+
+    fun markEventTimestamp(nowMillis: Long = System.currentTimeMillis()) {
+        save(load().copy(lastEventEpochMillis = nowMillis))
+    }
+
+    fun hasFineLocationPermission(): Boolean {
+        return ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.ACCESS_FINE_LOCATION
+        ) == PackageManager.PERMISSION_GRANTED
+    }
+
+    fun hasBackgroundLocationPermission(): Boolean {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.ACCESS_BACKGROUND_LOCATION
+            ) == PackageManager.PERMISSION_GRANTED
+        } else {
+            hasFineLocationPermission()
+        }
+    }
+
+    fun hasNotificationPermission(): Boolean {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.POST_NOTIFICATIONS
+            ) == PackageManager.PERMISSION_GRANTED
+        } else {
+            true
+        }
+    }
+
+    fun exportStatusJson(message: String? = null): String {
+        val cfg = load()
+        return JSONObject().apply {
+            put("enabled", cfg.enabled)
+            put("mode", cfg.mode)
+            put("latitude", cfg.latitude)
+            put("longitude", cfg.longitude)
+            put("hasWorkplace", cfg.hasWorkplace)
+            put("radiusMeters", cfg.radiusMeters)
+            put("clockInUnitMinutes", cfg.clockInUnitMinutes)
+            put("clockOutUnitMinutes", cfg.clockOutUnitMinutes)
+            put("notifyOnAutoClockIn", cfg.notifyOnAutoClockIn)
+            put("notifyOnExit", cfg.notifyOnExit)
+            put("skipLunchExit", cfg.skipLunchExit)
+            put("fineGranted", hasFineLocationPermission())
+            put("backgroundGranted", hasBackgroundLocationPermission())
+            put("notificationGranted", hasNotificationPermission())
+            if (message != null) put("message", message)
+        }.toString()
+    }
+
+    companion object {
+        private const val PREFS_NAME = "salary_location_prefs"
+        private const val KEY_CONFIG = "location_config_json"
+    }
+}

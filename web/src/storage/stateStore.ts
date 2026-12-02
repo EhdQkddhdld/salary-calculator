@@ -9,18 +9,44 @@ import {
 
 const STORAGE_KEY = 'salary_calculator_hybrid_state_v2';
 
+export type LocationMode = 'AUTO_IN_PROMPT_OUT' | 'PROMPT_BOTH';
+
+export interface LocationBridgeStatus {
+  enabled: boolean;
+  mode: LocationMode;
+  latitude: number;
+  longitude: number;
+  hasWorkplace: boolean;
+  radiusMeters: number;
+  clockInUnitMinutes: number;
+  clockOutUnitMinutes: number;
+  notifyOnAutoClockIn: boolean;
+  notifyOnExit: boolean;
+  skipLunchExit: boolean;
+  fineGranted: boolean;
+  backgroundGranted: boolean;
+  notificationGranted: boolean;
+  message?: string;
+}
+
 export interface SalaryNativeBridgeApi {
   getState(): string;
   syncState(json: string): boolean;
   triggerWidgetRefresh(): void;
   shareBackupJson?(json: string, filename: string): boolean;
   getAppInfo?(): string;
+  getLocationConfig?(): string;
+  saveLocationConfig?(json: string): boolean;
+  requestLocationPermissions?(): void;
+  captureCurrentLocationAsWorkplace?(): void;
+  sendTestExitNotification?(): boolean;
 }
 
 declare global {
   interface Window {
     SalaryNativeBridge?: SalaryNativeBridgeApi;
     __onNativeStateUpdated?: (json: string) => void;
+    __onLocationStatusUpdated?: (json: string) => void;
   }
 }
 
@@ -98,6 +124,14 @@ export function parseSettingsObject(obj: Record<string, unknown> | null | undefi
       31,
     ),
     enableClockInSnap: toBool(obj.enableClockInSnap, d.enableClockInSnap),
+    clockInUnitMinutes: clamp(Math.trunc(toNum(obj.clockInUnitMinutes, d.clockInUnitMinutes)), 5, 60),
+    clockOutUnitMinutes: clamp(Math.trunc(toNum(obj.clockOutUnitMinutes, d.clockOutUnitMinutes)), 5, 60),
+    clockOutRangeMinutes: clamp(
+      Math.trunc(toNum(obj.clockOutRangeMinutes, d.clockOutRangeMinutes)),
+      15,
+      180,
+    ),
+    promptOnManualClockOut: toBool(obj.promptOnManualClockOut, d.promptOnManualClockOut),
     overtimeMultiplier: Math.max(1, toNum(obj.overtimeMultiplier, d.overtimeMultiplier)),
     holidayMultiplier: Math.max(1, toNum(obj.holidayMultiplier, d.holidayMultiplier)),
     holidayOvertimeMultiplier: Math.max(
@@ -328,3 +362,93 @@ export function subscribeNativeStateUpdates(
     }
   };
 }
+
+export function isLocationBridgeSupported(): boolean {
+  return (
+    isAndroidBridgeAvailable() &&
+    typeof window.SalaryNativeBridge?.getLocationConfig === 'function'
+  );
+}
+
+export function parseLocationBridgeStatus(json: string): LocationBridgeStatus | null {
+  try {
+    const o = JSON.parse(json) as Record<string, unknown>;
+    if (!o || typeof o !== 'object') return null;
+    const mode = o.mode === 'PROMPT_BOTH' ? 'PROMPT_BOTH' : 'AUTO_IN_PROMPT_OUT';
+    const lat = toNum(o.latitude, 0);
+    const lng = toNum(o.longitude, 0);
+    return {
+      enabled: toBool(o.enabled, false),
+      mode,
+      latitude: lat,
+      longitude: lng,
+      hasWorkplace: toBool(o.hasWorkplace, lat !== 0 || lng !== 0),
+      radiusMeters: clamp(Math.trunc(toNum(o.radiusMeters, 200)), 50, 1000),
+      clockInUnitMinutes: clamp(Math.trunc(toNum(o.clockInUnitMinutes, 30)), 5, 60),
+      clockOutUnitMinutes: clamp(Math.trunc(toNum(o.clockOutUnitMinutes, 15)), 5, 60),
+      notifyOnAutoClockIn: toBool(o.notifyOnAutoClockIn, true),
+      notifyOnExit: toBool(o.notifyOnExit, true),
+      skipLunchExit: toBool(o.skipLunchExit, true),
+      fineGranted: toBool(o.fineGranted, false),
+      backgroundGranted: toBool(o.backgroundGranted, false),
+      notificationGranted: toBool(o.notificationGranted, false),
+      message: typeof o.message === 'string' && o.message ? o.message : undefined,
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function loadLocationStatus(): LocationBridgeStatus | null {
+  if (!isLocationBridgeSupported()) return null;
+  try {
+    const raw = window.SalaryNativeBridge!.getLocationConfig!();
+    return parseLocationBridgeStatus(raw);
+  } catch {
+    return null;
+  }
+}
+
+export function saveLocationConfigToBridge(
+  partial: Partial<
+    Pick<
+      LocationBridgeStatus,
+      | 'enabled'
+      | 'mode'
+      | 'latitude'
+      | 'longitude'
+      | 'radiusMeters'
+      | 'clockInUnitMinutes'
+      | 'clockOutUnitMinutes'
+      | 'notifyOnAutoClockIn'
+      | 'notifyOnExit'
+      | 'skipLunchExit'
+    >
+  >,
+): boolean {
+  if (!isLocationBridgeSupported() || !window.SalaryNativeBridge?.saveLocationConfig) return false;
+  try {
+    return window.SalaryNativeBridge.saveLocationConfig(JSON.stringify(partial));
+  } catch {
+    return false;
+  }
+}
+
+export function subscribeLocationStatusUpdates(
+  onUpdate: (status: LocationBridgeStatus) => void,
+): () => void {
+  if (typeof window === 'undefined') return () => undefined;
+
+  const handler = (json: string) => {
+    const parsed = parseLocationBridgeStatus(json);
+    if (parsed) onUpdate(parsed);
+  };
+
+  window.__onLocationStatusUpdated = handler;
+  return () => {
+    if (window.__onLocationStatusUpdated === handler) {
+      delete window.__onLocationStatusUpdated;
+    }
+  };
+}
+

@@ -5,6 +5,7 @@ import {
   ChevronLeft,
   ChevronRight,
   ChevronUp,
+  Clock,
   Moon,
   Play,
   Plus,
@@ -19,10 +20,12 @@ import {
   calculateLiveEarnings,
   calculatePeriodSummary,
   calculateShift,
+  computeClockOutOptions,
   floorToTen,
   getBillingPeriod,
   isNightHour,
   isWeekend,
+  localDateTimeToMillis,
   parseLocalDate,
   todayLocalDateStr,
 } from '../domain/calculator';
@@ -49,7 +52,7 @@ interface HomeViewProps {
   activeSession: ActiveSession | null;
   onClockIn: (isHoliday: boolean) => void;
   onClockInWithPreset: (hour: number, minute: number, isHoliday: boolean, dayOffset?: number) => void;
-  onClockOut: () => void;
+  onClockOut: (endEpochMillis?: number) => void;
   onCancelActiveSession: () => void;
   onToggleActiveHoliday: (isHoliday: boolean) => void;
   onAddAdjustment: (adj: PeriodAdjustment) => void;
@@ -85,6 +88,7 @@ export function HomeView({
   const [showAdjModal, setShowAdjModal] = useState(false);
   const [showCancelModal, setShowCancelModal] = useState(false);
   const [showCustomStartModal, setShowCustomStartModal] = useState(false);
+  const [clockOutPromptMillis, setClockOutPromptMillis] = useState<number | null>(null);
 
   // 근무 중 1초마다, 퇴근 상태에서는 15초마다 시계 갱신
   useEffect(() => {
@@ -493,7 +497,17 @@ export function HomeView({
           <button
             id="btn-clock-toggle"
             type="button"
-            onClick={() => (activeSession ? onClockOut() : onClockIn(idleHoliday))}
+            onClick={() => {
+              if (activeSession) {
+                if (settings.promptOnManualClockOut) {
+                  setClockOutPromptMillis(Date.now());
+                } else {
+                  onClockOut();
+                }
+              } else {
+                onClockIn(idleHoliday);
+              }
+            }}
             className={`flex flex-1 items-center justify-center gap-2 rounded-xl py-3 text-sm font-bold transition active:scale-[0.99] ${
               activeSession
                 ? 'bg-rose-500 text-white hover:bg-rose-400'
@@ -503,12 +517,14 @@ export function HomeView({
             {activeSession ? (
               <>
                 <Square className="h-4 w-4 fill-current" />
-                <span>퇴근하기 (기록 저장)</span>
+                <span>
+                  {settings.promptOnManualClockOut ? '퇴근하기 (시각 선택)' : '퇴근하기 (기록 저장)'}
+                </span>
               </>
             ) : (
               <>
                 <Play className="h-4 w-4 fill-current" />
-                <span>출근하기{settings.enableClockInSnap ? ' (자동 스냅)' : ''}</span>
+                <span>출근하기{settings.enableClockInSnap ? ` (${settings.clockInUnitMinutes}분 스냅)` : ''}</span>
               </>
             )}
           </button>
@@ -872,6 +888,19 @@ export function HomeView({
           }}
         />
       )}
+
+      {clockOutPromptMillis !== null && activeSession && (
+        <ManualClockOutModal
+          referenceMillis={clockOutPromptMillis}
+          activeSession={activeSession}
+          settings={settings}
+          onClose={() => setClockOutPromptMillis(null)}
+          onConfirm={(endMillis) => {
+            onClockOut(endMillis);
+            setClockOutPromptMillis(null);
+          }}
+        />
+      )}
     </div>
   );
 }
@@ -1120,3 +1149,209 @@ function AddAdjustmentModal({
     </div>
   );
 }
+
+function ManualClockOutModal({
+  referenceMillis,
+  activeSession,
+  settings,
+  onClose,
+  onConfirm,
+}: {
+  referenceMillis: number;
+  activeSession: ActiveSession;
+  settings: SalarySettings;
+  onClose: () => void;
+  onConfirm: (endMillis: number) => void;
+}) {
+  const [expanded, setExpanded] = useState(false);
+  const [extraCount, setExtraCount] = useState(4);
+  const [customTime, setCustomTime] = useState(() => formatTime(referenceMillis));
+
+  const unit = settings.clockOutUnitMinutes || 15;
+  const range = settings.clockOutRangeMinutes || 30;
+  const refDateStr = todayLocalDateStr(referenceMillis);
+
+  const { primarySlots, expandedSlots } = useMemo(
+    () => computeClockOutOptions(referenceMillis, unit, range, extraCount),
+    [referenceMillis, unit, range, extraCount],
+  );
+
+  const renderSlotButton = (slotMillis: number, isPrimary: boolean) => {
+    const isBeforeStart = slotMillis <= activeSession.recognizedStartEpochMillis;
+    const slotDateStr = todayLocalDateStr(slotMillis);
+    const dayPrefix = slotDateStr !== refDateStr ? '전날 ' : '';
+    const shift = !isBeforeStart
+      ? calculateShift(
+          activeSession.recognizedStartEpochMillis,
+          slotMillis,
+          activeSession.isHoliday,
+          settings.defaultBreakMinutes,
+          settings,
+        )
+      : null;
+
+    return (
+      <button
+        key={slotMillis}
+        type="button"
+        disabled={isBeforeStart}
+        onClick={() => onConfirm(slotMillis)}
+        className={`rounded-xl p-3 text-left transition active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-35 ${
+          isPrimary
+            ? 'bg-rose-500/15 text-white ring-1 ring-rose-400/50 hover:bg-rose-500/25'
+            : 'bg-[#0b1120] text-slate-200 ring-1 ring-white/10 hover:bg-slate-800'
+        }`}
+      >
+        <div className="flex items-baseline justify-between gap-1">
+          <span className="tabular-nums text-lg font-extrabold tracking-tight">
+            {dayPrefix}
+            {formatTime(slotMillis)}
+          </span>
+          <span className="text-[10px] font-semibold text-rose-300">퇴근</span>
+        </div>
+        {shift ? (
+          <div className="mt-1 tabular-nums text-[11px] text-slate-300">
+            <span>실근무 {formatHours(shift.totalWorkedHours)}</span>
+            {shift.totalExtraPay > 0 && (
+              <span className="ml-1.5 font-bold text-emerald-400">
+                +{formatWon(shift.totalExtraPay)}
+              </span>
+            )}
+          </div>
+        ) : (
+          <div className="mt-1 text-[10px] text-slate-500">출근 시각 이전</div>
+        )}
+      </button>
+    );
+  };
+
+  const handleCustomSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const [h, m] = customTime.split(':').map(Number);
+    if (!Number.isFinite(h) || !Number.isFinite(m)) return;
+
+    let candidate = localDateTimeToMillis(refDateStr, h, m);
+    // 자정 직후(예: 00:15)에 전날 23:45 입력 시 전날로 보정
+    if (candidate > referenceMillis + 12 * 3600_000) {
+      candidate -= 24 * 3600_000;
+    } else if (candidate <= activeSession.recognizedStartEpochMillis) {
+      const nextDay = candidate + 24 * 3600_000;
+      if (nextDay <= referenceMillis + 12 * 3600_000) {
+        candidate = nextDay;
+      }
+    }
+    onConfirm(Math.max(candidate, activeSession.recognizedStartEpochMillis + 60_000));
+  };
+
+  return (
+    <div
+      id="modal-manual-clockout"
+      className="fixed inset-0 z-50 flex items-end justify-center bg-black/75 p-4 sm:items-center"
+    >
+      <div className="max-h-[88dvh] w-full max-w-md overflow-y-auto rounded-2xl bg-[#111827] p-5 ring-1 ring-white/10">
+        <div className="flex items-start justify-between gap-2">
+          <div>
+            <div className="flex items-center gap-1.5 text-base font-bold text-white">
+              <Clock className="h-4 w-4 text-rose-400" />
+              <span>몇 시 퇴근으로 기록할까요?</span>
+            </div>
+            <p className="mt-0.5 tabular-nums text-[11px] text-slate-400">
+              현재 {formatTime(referenceMillis)} · 설정 범위 {range}분 ({unit}분 단위)
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="닫기"
+            className="rounded-lg p-1 text-slate-400 hover:bg-slate-800 hover:text-white"
+          >
+            <X className="h-5 w-5" />
+          </button>
+        </div>
+
+        {/* 1단계: 사용자 설정 범위만큼의 기본 퇴근 선택지 */}
+        <div className="mt-4 grid grid-cols-2 gap-2">
+          {primarySlots.map((slot) => renderSlotButton(slot, true))}
+        </div>
+
+        {/* 2단계: 질문 탭 확장 토글 */}
+        <button
+          id="btn-expand-clockout-options"
+          type="button"
+          onClick={() => setExpanded((v) => !v)}
+          className="mt-3 flex w-full items-center justify-between rounded-xl bg-slate-800/80 px-3.5 py-2.5 text-xs font-semibold text-slate-200 transition hover:bg-slate-800"
+        >
+          <span>
+            {expanded
+              ? '추가 시간 · 직접 입력 접기'
+              : '다른 시각 선택 (범위 확장 · 현재 시각 · 직접 입력)'}
+          </span>
+          {expanded ? (
+            <ChevronUp className="h-4 w-4 text-slate-400" />
+          ) : (
+            <ChevronDown className="h-4 w-4 text-slate-400" />
+          )}
+        </button>
+
+        {expanded && (
+          <div className="mt-3 space-y-3 border-t border-white/8 pt-3">
+            {/* 이전 시간 확장 슬롯 */}
+            <div>
+              <div className="mb-1.5 flex items-center justify-between text-[11px]">
+                <span className="font-medium text-slate-400">이전 {unit}분 단위 확장</span>
+                {extraCount < 12 && (
+                  <button
+                    type="button"
+                    onClick={() => setExtraCount((c) => Math.min(12, c + 4))}
+                    className="font-semibold text-sky-300 hover:underline"
+                  >
+                    + 더 이전 보기
+                  </button>
+                )}
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                {expandedSlots.map((slot) => renderSlotButton(slot, false))}
+              </div>
+            </div>
+
+            {/* 현재 시각 그대로 퇴근 */}
+            <button
+              id="btn-clockout-exact-now"
+              type="button"
+              onClick={() => onConfirm(referenceMillis)}
+              className="flex w-full items-center justify-between rounded-xl bg-[#0b1120] px-3.5 py-2.5 text-xs font-semibold text-slate-200 ring-1 ring-white/10 hover:bg-slate-800"
+            >
+              <span>현재 시각 그대로 저장</span>
+              <span className="tabular-nums font-bold text-sky-300">
+                {formatTime(referenceMillis)}
+              </span>
+            </button>
+
+            {/* 직접 시각 입력 */}
+            <form onSubmit={handleCustomSubmit} className="space-y-2">
+              <label className="block text-[11px] font-medium text-slate-400">
+                직접 퇴근 시각 지정
+              </label>
+              <div className="flex gap-2">
+                <input
+                  type="time"
+                  value={customTime}
+                  onChange={(e) => setCustomTime(e.target.value)}
+                  required
+                  className="flex-1 rounded-xl bg-[#0b1120] px-3 py-2.5 text-sm font-bold tabular-nums text-white ring-1 ring-white/10 focus:outline-none focus:ring-sky-400"
+                />
+                <button
+                  type="submit"
+                  className="rounded-xl bg-rose-500 px-4 py-2.5 text-xs font-bold text-white transition hover:bg-rose-400"
+                >
+                  저장
+                </button>
+              </div>
+            </form>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
