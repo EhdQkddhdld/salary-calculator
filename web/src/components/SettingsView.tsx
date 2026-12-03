@@ -961,7 +961,7 @@ export function SettingsView({
             <Smartphone className="h-3.5 w-3.5" />
             <span>{bridgeActive ? 'Android 위젯 · 위치 연동 지원' : '웹 PWA 로컬 전용 모드'}</span>
           </div>
-          <span>v2.2.9</span>
+          <span>v2.2.10</span>
         </div>
         <div className="text-[10px] text-slate-600">
           © 2026 EhdQkddhdld · 비영리 개인 사용 전용 (상업적 이용 금지)

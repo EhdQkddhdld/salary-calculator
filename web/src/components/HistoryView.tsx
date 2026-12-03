@@ -233,7 +233,7 @@ export function HistoryView({
           </button>
         </div>
 
-        <div className="mt-3 grid grid-cols-4 gap-1.5 text-center">
+        <div className="mt-3 grid grid-cols-[minmax(0,.75fr)_minmax(0,1fr)_minmax(0,.9fr)_minmax(0,1.55fr)] gap-1.5 text-center">
           <div className="rounded-xl bg-[#0b1120] p-2">
             <div className="text-[10px] text-slate-400">기록 수</div>
             <div className="mt-0.5 tabular-nums text-sm font-bold text-white">
@@ -254,7 +254,7 @@ export function HistoryView({
           </div>
           <div className="rounded-xl bg-[#0b1120] p-2">
             <div className="text-[10px] text-slate-400">기간 총급여 (세후)</div>
-            <div className="mt-0.5 break-words tabular-nums text-sm font-bold text-emerald-400">
+            <div className="mt-0.5 whitespace-nowrap text-[clamp(11px,3.6vw,14px)] font-bold tabular-nums text-emerald-400">
               {formatWon(totals.totalNetPay)}
             </div>
           </div>
