@@ -10,12 +10,22 @@ on:
       - '.github/workflows/build-android.yml'
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+
+      - name: Read app version from Gradle
+        id: ver
+        run: |
+          VERSION_NAME=$(grep -oP 'versionName\s*=\s*"\K[^"]+' android/app/build.gradle.kts | head -1)
+          echo "version_name=${VERSION_NAME}" >> "$GITHUB_OUTPUT"
+          echo "Detected versionName: ${VERSION_NAME}"
 
       - name: Set up Node.js 22 (for offline fallback web bundle)
         uses: actions/setup-node@v4
@@ -46,16 +56,48 @@ jobs:
         with:
           gradle-version: '8.9'
 
-      - name: Run Android Unit Tests (incl. shared parity vectors)
-        working-directory: android
-        run: ./gradlew testDebugUnitTest
+      - name: Decode Release Keystore from Secrets
+        env:
+          RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$RELEASE_KEYSTORE_BASE64" ]; then
+            echo "::error::RELEASE_KEYSTORE_BASE64 secret is missing"
+            exit 1
+          fi
+          printf '%s' "$RELEASE_KEYSTORE_BASE64" | base64 --decode > "${{ runner.temp }}/salarycalc-release.jks"
 
-      - name: Build Debug Bridge APK
+      - name: Run Android Unit Tests & Build Signed Release APK
         working-directory: android
-        run: ./gradlew assembleDebug
+        env:
+          RELEASE_KEYSTORE_PATH: ${{ runner.temp }}/salarycalc-release.jks
+          RELEASE_KEYSTORE_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
+          RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+        run: |
+          ./gradlew testDebugUnitTest assembleRelease --no-daemon
+          cp app/build/outputs/apk/release/app-release.apk \
+             "${{ runner.temp }}/SalaryCalculator_v${{ steps.ver.outputs.version_name }}_release.apk"
 
-      - name: Upload Bridge APK artifact
+      - name: Clean up Release Keystore
+        if: always()
+        run: rm -f "${{ runner.temp }}/salarycalc-release.jks"
+
+      - name: Upload Signed Release APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: SalaryCalculator-Hybrid-v2.0.0-debug-apk
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          name: SalaryCalculator_v${{ steps.ver.outputs.version_name }}_release
+          path: ${{ runner.temp }}/SalaryCalculator_v${{ steps.ver.outputs.version_name }}_release.apk
+
+      - name: Publish Signed APK to GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="v${{ steps.ver.outputs.version_name }}"
+          APK="${{ runner.temp }}/SalaryCalculator_v${{ steps.ver.outputs.version_name }}_release.apk"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$APK" --clobber
+          else
+            gh release create "$TAG" "$APK" \
+              --title "급여계산기 ${TAG}" \
+              --notes "자동 서명 빌드 (${GITHUB_SHA::7}) — 기존 설치 앱 위에 덮어쓰기 업데이트 가능"
+          fi
