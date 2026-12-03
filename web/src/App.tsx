@@ -31,12 +31,16 @@ import {
 
 type NavTab = 'home' | 'history' | 'wizard' | 'settings';
 
+const PATCH_NOTE_ID = '2.2.14';
+const PATCH_SEEN_KEY = 'salarycalc.patchNotesSeen';
+
 export function App() {
   const [state, setState] = useState<AppStateSnapshot>(() => loadInitialState());
   const [tab, setTab] = useState<NavTab>('home');
   const [showAfterTax, setShowAfterTax] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [clockOutRequest, setClockOutRequest] = useState<ClockOutPromptRequest | null>(null);
+  const [showPatchNotes, setShowPatchNotes] = useState(false);
   const clearClockOutRequest = useCallback(() => setClockOutRequest(null), []);
 
   const settings = state.settings;
@@ -87,6 +91,25 @@ export function App() {
       }
     };
   }, []);
+
+  useEffect(() => {
+    try {
+      if (window.localStorage.getItem(PATCH_SEEN_KEY) !== PATCH_NOTE_ID) {
+        setShowPatchNotes(true);
+      }
+    } catch {
+      setShowPatchNotes(true);
+    }
+  }, []);
+
+  const dismissPatchNotes = () => {
+    try {
+      window.localStorage.setItem(PATCH_SEEN_KEY, PATCH_NOTE_ID);
+    } catch {
+      // 저장이 안 되면 다음 실행에 다시 보여 준다.
+    }
+    setShowPatchNotes(false);
+  };
 
   const handleClockIn = (isHoliday: boolean) => {
     const now = Date.now();
@@ -294,6 +317,31 @@ export function App() {
         {toast && (
           <div className="fixed left-1/2 top-16 z-50 -translate-x-1/2 whitespace-nowrap rounded-full bg-slate-100 px-4 py-2 text-xs font-bold text-slate-950 shadow-xl">
             {toast}
+          </div>
+        )}
+
+        {showPatchNotes && (
+          <div className="fixed inset-0 z-[80] flex items-end justify-center bg-black/70 p-4 sm:items-center">
+            <div className="w-full max-w-sm rounded-2xl bg-[#172033] p-5 ring-1 ring-white/10">
+              <p className="text-[11px] font-semibold text-emerald-300">v2.2.14</p>
+              <h2 className="mt-1 text-lg font-extrabold text-white">패치 내역</h2>
+              <ul className="mt-3 space-y-2 text-sm leading-relaxed text-slate-200">
+                <li>자동 출근 알림 내용은 출근완료~. 제목은 그대로예요.</li>
+                <li>수동 출근 알림은 출근 했나요?</li>
+                <li>자동 퇴근 알림 내용은 퇴근완료~. 잘못되면 알림에서 취소할 수 있어요.</li>
+                <li>퇴근을 물어볼 때랑 수동 퇴근은 퇴근 했나요?</li>
+              </ul>
+              <p className="mt-3 text-[11px] leading-relaxed text-slate-400">
+                알림 문구는 이번 앱을 설치한 뒤부터 바뀌어요. 회사 벗어날 때 물어보기를 끄면 자동으로 퇴근이 기록돼요.
+              </p>
+              <button
+                type="button"
+                onClick={dismissPatchNotes}
+                className="mt-4 w-full rounded-xl bg-emerald-500 py-3 text-sm font-bold text-slate-950"
+              >
+                확인
+              </button>
+            </div>
           </div>
         )}
 

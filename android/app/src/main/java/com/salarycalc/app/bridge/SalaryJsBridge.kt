@@ -137,12 +137,21 @@ class SalaryJsBridge(
         val cfg = store.load()
         val now = System.currentTimeMillis()
         val (earlierSlot, nearSlot) = SalaryCalculator.computeExitQuarterOptions(now, cfg.clockOutUnitMinutes)
-        LocationNotificationHelper.showExitQuarterPromptNotification(
-            context = context,
-            exitMillis = now,
-            earlierSlotMillis = earlierSlot,
-            nearSlotMillis = nearSlot
-        )
+        if (cfg.notifyOnExit) {
+            LocationNotificationHelper.showExitQuarterPromptNotification(
+                context = context,
+                exitMillis = now,
+                earlierSlotMillis = earlierSlot,
+                nearSlotMillis = nearSlot
+            )
+        } else {
+            LocationNotificationHelper.showAutoClockOutNotification(
+                context = context,
+                rawStartMillis = 0L,
+                endMillis = nearSlot,
+                isTest = true
+            )
+        }
         return true
     }
 

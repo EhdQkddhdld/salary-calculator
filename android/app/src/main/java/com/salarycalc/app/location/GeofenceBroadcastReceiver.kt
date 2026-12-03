@@ -58,6 +58,15 @@ class GeofenceBroadcastReceiver : BroadcastReceiver() {
                 }
                 LocationNotificationHelper.cancel(context, LocationNotificationHelper.NOTIF_ID_CLOCK_OUT)
             }
+            ACTION_LOC_CANCEL_CLOCK_OUT -> {
+                val repo = SalaryRepository(context)
+                val sessionStart = intent.getLongExtra(EXTRA_SESSION_START_MILLIS, -1L)
+                val endMillis = intent.getLongExtra(EXTRA_TIME_MILLIS, -1L)
+                if (repo.undoClockOut(sessionStart, endMillis)) {
+                    notifyAppAndWidget(context)
+                }
+                LocationNotificationHelper.cancel(context, LocationNotificationHelper.NOTIF_ID_CLOCK_OUT)
+            }
         }
     }
 
@@ -116,14 +125,33 @@ class GeofenceBroadcastReceiver : BroadcastReceiver() {
             Geofence.GEOFENCE_TRANSITION_EXIT -> {
                 store.recordGeofenceTransition(entered = false, nowMillis = nowMillis)
                 if (active == null) return
-                if (!config.notifyOnExit) return
                 if (config.skipLunchExit && isLunchWindow(nowMillis)) return
 
-                store.markEventTimestamp(nowMillis)
                 val (earlierSlot, nearSlot) = SalaryCalculator.computeExitQuarterOptions(
                     nowMillis,
                     config.clockOutUnitMinutes
                 )
+                store.markEventTimestamp(nowMillis)
+
+                if (!config.notifyOnExit) {
+                    val chosen = when {
+                        nearSlot > active.recognizedStartEpochMillis && nearSlot <= nowMillis -> nearSlot
+                        nowMillis > active.recognizedStartEpochMillis -> nowMillis
+                        else -> return
+                    }
+                    val record = repo.clockOut(
+                        endMillis = chosen,
+                        expectedStartMillis = active.rawStartEpochMillis
+                    ) ?: return
+                    notifyAppAndWidget(context)
+                    LocationNotificationHelper.showAutoClockOutNotification(
+                        context,
+                        rawStartMillis = record.rawStartEpochMillis,
+                        endMillis = record.endEpochMillis
+                    )
+                    return
+                }
+
                 LocationNotificationHelper.showExitQuarterPromptNotification(
                     context = context,
                     exitMillis = nowMillis,
@@ -154,6 +182,7 @@ class GeofenceBroadcastReceiver : BroadcastReceiver() {
         const val ACTION_LOC_CLOCK_IN = "com.salarycalc.app.ACTION_LOC_CLOCK_IN"
         const val ACTION_LOC_CANCEL_CLOCK_IN = "com.salarycalc.app.ACTION_LOC_CANCEL_CLOCK_IN"
         const val ACTION_LOC_CLOCK_OUT_AT = "com.salarycalc.app.ACTION_LOC_CLOCK_OUT_AT"
+        const val ACTION_LOC_CANCEL_CLOCK_OUT = "com.salarycalc.app.ACTION_LOC_CANCEL_CLOCK_OUT"
         const val ACTION_LOC_TEST_CLOCK_OUT = "com.salarycalc.app.ACTION_LOC_TEST_CLOCK_OUT"
         const val EXTRA_TIME_MILLIS = "extra_time_millis"
         const val EXTRA_SESSION_START_MILLIS = "extra_session_start_millis"

@@ -1399,7 +1399,7 @@ function ManualClockOutModal({
           <div>
             <div className="flex items-center gap-1.5 text-base font-bold text-white">
               <Clock className="h-4 w-4 text-rose-400" />
-              <span>몇 시 퇴근으로 기록할까요?</span>
+              <span>퇴근 했나요?</span>
             </div>
             <p className="mt-0.5 tabular-nums text-[11px] text-slate-400">
               현재 {formatTime(referenceMillis)} · 설정 범위 {range}분 ({unit}분 단위)

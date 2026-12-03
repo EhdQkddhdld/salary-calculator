@@ -74,13 +74,11 @@ object LocationNotificationHelper {
             PendingIntent.FLAG_CANCEL_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val cfg = LocationConfigStore(context).load()
-        val rawStr = formatTime(rawMillis)
         val recStr = formatTime(recognizedMillis)
         val notif = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_app_launcher)
             .setContentTitle("자동 출근 완료 · 인정 $recStr")
-            .setContentText("회사 도착($rawStr)이 감지되어 ${cfg.clockInUnitMinutes}분 단위 스냅으로 출근 기록을 시작했습니다.")
+            .setContentText("출근완료~")
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setAutoCancel(true)
             .setContentIntent(openAppPendingIntent(context))
@@ -112,8 +110,8 @@ object LocationNotificationHelper {
         val recStr = formatTime(snappedMillis)
         val notif = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_app_launcher)
-            .setContentTitle("회사 도착 감지 · 출근할까요?")
-            .setContentText("버튼을 누르면 인정 출근 $recStr 기준으로 기록을 시작합니다.")
+            .setContentTitle("출근 했나요?")
+            .setContentText("인정 $recStr")
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setAutoCancel(true)
             .setContentIntent(openAppPendingIntent(context))
@@ -140,7 +138,6 @@ object LocationNotificationHelper {
 
         val earlierStr = formatTime(earlierSlotMillis)
         val nearStr = formatTime(nearSlotMillis)
-        val exitStr = formatTime(exitMillis)
         val clockOutAction = if (isTest) {
             GeofenceBroadcastReceiver.ACTION_LOC_TEST_CLOCK_OUT
         } else {
@@ -188,15 +185,10 @@ object LocationNotificationHelper {
         }
 
         val prefix = if (isTest) "[테스트] " else ""
-        val summary = if (isTest) {
-            "퇴근 알림 미리보기입니다. 버튼을 눌러도 근무 기록은 그대로 유지돼요."
-        } else {
-            "퇴근 기록을 $earlierStr 또는 $nearStr 중 선택하거나 앱에서 확장 선택하세요."
-        }
         val notif = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_app_launcher)
-            .setContentTitle("${prefix}회사 이탈 ($exitStr) · 퇴근 시각 선택")
-            .setContentText(summary)
+            .setContentTitle("${prefix}퇴근 했나요?")
+            .setContentText("$earlierStr or $nearStr?")
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setAutoCancel(true)
             .setContentIntent(expandPending)
@@ -213,6 +205,48 @@ object LocationNotificationHelper {
 
         val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         nm.notify(if (isTest) NOTIF_ID_TEST_CLOCK_OUT else NOTIF_ID_CLOCK_OUT, notif)
+    }
+
+
+    /**
+     * 자동 퇴근 완료 알림. 실수 시 [퇴근 취소]로 근무 중 상태를 되돌린다.
+     */
+    fun showAutoClockOutNotification(
+        context: Context,
+        rawStartMillis: Long,
+        endMillis: Long,
+        isTest: Boolean = false
+    ) {
+        if (!LocationConfigStore(context).hasNotificationPermission()) return
+        ensureChannel(context)
+        val endStr = formatTime(endMillis)
+        val prefix = if (isTest) "[테스트] " else ""
+
+        val builder = NotificationCompat.Builder(context, CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_app_launcher)
+            .setContentTitle("${prefix}자동 퇴근 완료 · $endStr")
+            .setContentText("퇴근완료~")
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setAutoCancel(true)
+            .setContentIntent(openAppPendingIntent(context))
+
+        if (!isTest) {
+            val cancelIntent = Intent(context, GeofenceBroadcastReceiver::class.java).apply {
+                action = GeofenceBroadcastReceiver.ACTION_LOC_CANCEL_CLOCK_OUT
+                putExtra(GeofenceBroadcastReceiver.EXTRA_SESSION_START_MILLIS, rawStartMillis)
+                putExtra(GeofenceBroadcastReceiver.EXTRA_TIME_MILLIS, endMillis)
+            }
+            val cancelPending = PendingIntent.getBroadcast(
+                context,
+                2130,
+                cancelIntent,
+                PendingIntent.FLAG_CANCEL_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            builder.addAction(0, "퇴근 취소", cancelPending)
+        }
+
+        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        nm.notify(if (isTest) NOTIF_ID_TEST_CLOCK_OUT else NOTIF_ID_CLOCK_OUT, builder.build())
     }
 
     fun cancel(context: Context, notifId: Int) {

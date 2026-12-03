@@ -142,6 +142,23 @@ class SalaryRepository internal constructor(private val prefs: SharedPreferences
         }
     }
 
+    fun undoClockOut(rawStartMillis: Long, endMillis: Long): Boolean = synchronized(stateLock) {
+        if (loadActiveSession() != null) return false
+        val records = loadRecords()
+        val match = records.lastOrNull {
+            it.rawStartEpochMillis == rawStartMillis && it.endEpochMillis == endMillis
+        } ?: return false
+        val kept = records.filterNot { it.id == match.id }
+        val updatedAt = maxOf(System.currentTimeMillis(), loadUpdatedAtMillis())
+        prefs.edit()
+            .putString(KEY_RECORDS, serializeRecordsJson(kept).toString())
+            .putLong(KEY_ACTIVE_RAW_START, match.rawStartEpochMillis)
+            .putLong(KEY_ACTIVE_REC_START, match.recognizedStartEpochMillis)
+            .putBoolean(KEY_ACTIVE_HOLIDAY, match.isHoliday)
+            .putLong(KEY_UPDATED_AT, updatedAt)
+            .commit()
+    }
+
     fun clockOut(
         endMillis: Long = System.currentTimeMillis(),
         expectedStartMillis: Long? = null
