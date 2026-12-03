@@ -253,10 +253,11 @@ class MainActivity : ComponentActivity() {
             registerReceiver(widgetStateReceiver, filter)
         }
 
-        if (isNetworkAvailable()) {
-            webView.loadUrl(BuildConfig.WEBAPP_URL)
-        } else {
+        // 고정판(FIXED_BUNDLE)은 GitHub Pages를 타지 않고 APK에 넣은 화면만 연다.
+        if (BuildConfig.FORCE_BUNDLED_WEB || !isNetworkAvailable()) {
             loadOfflineFallback()
+        } else {
+            webView.loadUrl(BuildConfig.WEBAPP_URL)
         }
     }
 

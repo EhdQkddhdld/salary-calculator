@@ -11,13 +11,18 @@ android {
         applicationId = "com.salarycalc.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 25
-        versionName = "2.2.14"
+        versionCode = 26
+        versionName = "2.2.15"
 
         buildConfigField(
             "String",
             "WEBAPP_URL",
             "\"https://ehdqkddhdld.github.io/salary-calculator/\""
+        )
+        buildConfigField(
+            "boolean",
+            "FORCE_BUNDLED_WEB",
+            if (System.getenv("FIXED_BUNDLE") == "true") "true" else "false"
         )
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"

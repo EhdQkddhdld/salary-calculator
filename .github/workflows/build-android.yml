@@ -77,6 +77,9 @@ jobs:
           ./gradlew testDebugUnitTest assembleRelease --no-daemon
           cp app/build/outputs/apk/release/app-release.apk \
              "${{ runner.temp }}/SalaryCalculator_v${{ steps.ver.outputs.version_name }}_release.apk"
+          FIXED_BUNDLE=true ./gradlew assembleRelease --no-daemon
+          cp app/build/outputs/apk/release/app-release.apk \
+             "${{ runner.temp }}/SalaryCalculator_v${{ steps.ver.outputs.version_name }}_fixed.apk"
 
       - name: Clean up Release Keystore
         if: always()
@@ -85,19 +88,25 @@ jobs:
       - name: Upload Signed Release APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: SalaryCalculator_v${{ steps.ver.outputs.version_name }}_release
-          path: ${{ runner.temp }}/SalaryCalculator_v${{ steps.ver.outputs.version_name }}_release.apk
+          name: SalaryCalculator_v${{ steps.ver.outputs.version_name }}
+          path: |
+            ${{ runner.temp }}/SalaryCalculator_v${{ steps.ver.outputs.version_name }}_release.apk
+            ${{ runner.temp }}/SalaryCalculator_v${{ steps.ver.outputs.version_name }}_fixed.apk
 
       - name: Publish Signed APK to GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           TAG="v${{ steps.ver.outputs.version_name }}"
-          APK="${{ runner.temp }}/SalaryCalculator_v${{ steps.ver.outputs.version_name }}_release.apk"
+          LIVE="${{ runner.temp }}/SalaryCalculator_v${{ steps.ver.outputs.version_name }}_release.apk"
+          FIXED="${{ runner.temp }}/SalaryCalculator_v${{ steps.ver.outputs.version_name }}_fixed.apk"
+          NOTES="자동 서명 빌드 (${GITHUB_SHA::7})
+- release: 온라인이면 GitHub Pages
+- fixed: APK에 넣은 화면만 사용. Pages 배포와 무관"
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" "$APK" --clobber
+            gh release upload "$TAG" "$LIVE" "$FIXED" --clobber
           else
-            gh release create "$TAG" "$APK" \
+            gh release create "$TAG" "$LIVE" "$FIXED" \
               --title "급여계산기 ${TAG}" \
-              --notes "자동 서명 빌드 (${GITHUB_SHA::7}) — 기존 설치 앱 위에 덮어쓰기 업데이트 가능"
+              --notes "$NOTES"
           fi

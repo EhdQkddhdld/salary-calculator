@@ -323,7 +323,7 @@ export function App() {
         {showPatchNotes && (
           <div className="fixed inset-0 z-[80] flex items-end justify-center bg-black/70 p-4 sm:items-center">
             <div className="w-full max-w-sm rounded-2xl bg-[#172033] p-5 ring-1 ring-white/10">
-              <p className="text-[11px] font-semibold text-emerald-300">v2.2.14</p>
+              <p className="text-[11px] font-semibold text-emerald-300">v2.2.15</p>
               <h2 className="mt-1 text-lg font-extrabold text-white">패치 내역</h2>
               <ul className="mt-3 space-y-2 text-sm leading-relaxed text-slate-200">
                 <li>자동 출근 알림 내용은 출근완료~. 제목은 그대로예요.</li>
