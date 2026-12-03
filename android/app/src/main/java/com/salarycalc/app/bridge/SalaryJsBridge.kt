@@ -141,8 +141,7 @@ class SalaryJsBridge(
             context = context,
             exitMillis = now,
             earlierSlotMillis = earlierSlot,
-            nearSlotMillis = nearSlot,
-            isTest = true
+            nearSlotMillis = nearSlot
         )
         return true
     }

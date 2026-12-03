@@ -41,7 +41,8 @@ class GeofenceBroadcastReceiver : BroadcastReceiver() {
             }
             ACTION_LOC_CANCEL_CLOCK_IN -> {
                 val repo = SalaryRepository(context)
-                repo.saveActiveSession(null)
+                val sessionStart = intent.getLongExtra(EXTRA_SESSION_START_MILLIS, -1L)
+                if (!repo.cancelClockIn(sessionStart)) return
                 notifyAppAndWidget(context)
                 LocationNotificationHelper.cancel(context, LocationNotificationHelper.NOTIF_ID_CLOCK_IN)
             }
@@ -49,9 +50,10 @@ class GeofenceBroadcastReceiver : BroadcastReceiver() {
                 LocationNotificationHelper.cancel(context, LocationNotificationHelper.NOTIF_ID_TEST_CLOCK_OUT)
             ACTION_LOC_CLOCK_OUT_AT -> {
                 val repo = SalaryRepository(context)
-                if (repo.loadActiveSession() != null) {
-                    val chosenMillis = intent.getLongExtra(EXTRA_TIME_MILLIS, System.currentTimeMillis())
-                    repo.clockOut(nowMillis = chosenMillis)
+                val sessionStart = intent.getLongExtra(EXTRA_SESSION_START_MILLIS, -1L)
+                if (repo.loadActiveSession()?.rawStartEpochMillis != sessionStart) return
+                val chosenMillis = intent.getLongExtra(EXTRA_TIME_MILLIS, -1L)
+                if (repo.clockOut(endMillis = chosenMillis, expectedStartMillis = sessionStart) != null) {
                     notifyAppAndWidget(context)
                 }
                 LocationNotificationHelper.cancel(context, LocationNotificationHelper.NOTIF_ID_CLOCK_OUT)
@@ -127,7 +129,7 @@ class GeofenceBroadcastReceiver : BroadcastReceiver() {
                     exitMillis = nowMillis,
                     earlierSlotMillis = earlierSlot,
                     nearSlotMillis = nearSlot,
-                    isTest = false
+                    session = active
                 )
             }
         }
@@ -154,6 +156,7 @@ class GeofenceBroadcastReceiver : BroadcastReceiver() {
         const val ACTION_LOC_CLOCK_OUT_AT = "com.salarycalc.app.ACTION_LOC_CLOCK_OUT_AT"
         const val ACTION_LOC_TEST_CLOCK_OUT = "com.salarycalc.app.ACTION_LOC_TEST_CLOCK_OUT"
         const val EXTRA_TIME_MILLIS = "extra_time_millis"
+        const val EXTRA_SESSION_START_MILLIS = "extra_session_start_millis"
         private const val COOLDOWN_MILLIS = 15 * 60_000L
     }
 }

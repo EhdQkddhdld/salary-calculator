@@ -9,6 +9,7 @@ import android.os.Build
 import androidx.core.app.NotificationCompat
 import com.salarycalc.app.MainActivity
 import com.salarycalc.app.R
+import com.salarycalc.app.data.ActiveSession
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -64,12 +65,13 @@ object LocationNotificationHelper {
 
         val cancelIntent = Intent(context, GeofenceBroadcastReceiver::class.java).apply {
             action = GeofenceBroadcastReceiver.ACTION_LOC_CANCEL_CLOCK_IN
+            putExtra(GeofenceBroadcastReceiver.EXTRA_SESSION_START_MILLIS, rawMillis)
         }
         val cancelPending = PendingIntent.getBroadcast(
             context,
             2110,
             cancelIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            PendingIntent.FLAG_CANCEL_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
         val cfg = LocationConfigStore(context).load()
@@ -130,10 +132,11 @@ object LocationNotificationHelper {
         exitMillis: Long,
         earlierSlotMillis: Long,
         nearSlotMillis: Long,
-        isTest: Boolean = false
+        session: ActiveSession? = null
     ) {
         if (!LocationConfigStore(context).hasNotificationPermission()) return
         ensureChannel(context)
+        val isTest = session == null
 
         val earlierStr = formatTime(earlierSlotMillis)
         val nearStr = formatTime(nearSlotMillis)
@@ -147,28 +150,31 @@ object LocationNotificationHelper {
         val opt1Intent = Intent(context, GeofenceBroadcastReceiver::class.java).apply {
             action = clockOutAction
             putExtra(GeofenceBroadcastReceiver.EXTRA_TIME_MILLIS, earlierSlotMillis)
+            session?.let { putExtra(GeofenceBroadcastReceiver.EXTRA_SESSION_START_MILLIS, it.rawStartEpochMillis) }
         }
         val opt1Pending = PendingIntent.getBroadcast(
             context,
             2121,
             opt1Intent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            PendingIntent.FLAG_CANCEL_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
         val opt2Intent = Intent(context, GeofenceBroadcastReceiver::class.java).apply {
             action = clockOutAction
             putExtra(GeofenceBroadcastReceiver.EXTRA_TIME_MILLIS, nearSlotMillis)
+            session?.let { putExtra(GeofenceBroadcastReceiver.EXTRA_SESSION_START_MILLIS, it.rawStartEpochMillis) }
         }
         val opt2Pending = PendingIntent.getBroadcast(
             context,
             2122,
             opt2Intent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            PendingIntent.FLAG_CANCEL_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
         val expandIntent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
-            putExtra(MainActivity.EXTRA_OPEN_CLOCKOUT_PROMPT, true)
+            session?.let { putExtra(GeofenceBroadcastReceiver.EXTRA_SESSION_START_MILLIS, it.rawStartEpochMillis) }
+            putExtra(GeofenceBroadcastReceiver.EXTRA_TIME_MILLIS, exitMillis)
         }
         val expandPending = if (isTest) {
             openAppPendingIntent(context)
@@ -177,7 +183,7 @@ object LocationNotificationHelper {
                 context,
                 2123,
                 expandIntent,
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                PendingIntent.FLAG_CANCEL_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
         }
 
@@ -194,8 +200,14 @@ object LocationNotificationHelper {
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setAutoCancel(true)
             .setContentIntent(expandPending)
-            .addAction(0, "$earlierStr 퇴근", opt1Pending)
-            .addAction(0, "$nearStr 퇴근", opt2Pending)
+            .apply {
+                if (session == null || earlierSlotMillis > session.recognizedStartEpochMillis) {
+                    addAction(0, "$earlierStr 퇴근", opt1Pending)
+                }
+                if (session == null || nearSlotMillis > session.recognizedStartEpochMillis) {
+                    addAction(0, "$nearStr 퇴근", opt2Pending)
+                }
+            }
             .addAction(0, if (isTest) "앱 열기" else "직접 선택", expandPending)
             .build()
 

@@ -1,14 +1,16 @@
 package com.salarycalc.app.data
 
 import android.content.Context
+import android.content.SharedPreferences
 import com.salarycalc.app.domain.SalaryCalculator
 import org.json.JSONArray
 import org.json.JSONObject
 import java.time.LocalDate
 
-class SalaryRepository(context: Context) {
-
-    private val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+class SalaryRepository internal constructor(private val prefs: SharedPreferences) {
+    constructor(context: Context) : this(
+        context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    )
 
     fun loadUpdatedAtMillis(): Long = prefs.getLong(KEY_UPDATED_AT, 0L)
 
@@ -88,7 +90,8 @@ class SalaryRepository(context: Context) {
         return ActiveSession(rawStart, recStart, isHoliday)
     }
 
-    fun saveActiveSession(session: ActiveSession?, updatedAt: Long = System.currentTimeMillis()) {
+    private fun saveActiveSession(session: ActiveSession?): Boolean {
+        val updatedAt = maxOf(System.currentTimeMillis(), loadUpdatedAtMillis())
         val editor = prefs.edit().putLong(KEY_UPDATED_AT, updatedAt)
         if (session == null) {
             editor
@@ -101,19 +104,24 @@ class SalaryRepository(context: Context) {
                 .putLong(KEY_ACTIVE_REC_START, session.recognizedStartEpochMillis)
                 .putBoolean(KEY_ACTIVE_HOLIDAY, session.isHoliday)
         }
-        editor.commit()
+        return editor.commit()
+    }
+
+    fun cancelClockIn(expectedStartMillis: Long): Boolean = synchronized(stateLock) {
+        if (loadActiveSession()?.rawStartEpochMillis != expectedStartMillis) return false
+        saveActiveSession(null)
     }
 
     fun clockIn(
         isHoliday: Boolean = SalaryCalculator.isWeekend(LocalDate.now()),
         nowMillis: Long = System.currentTimeMillis(),
         overrideRecognizedMillis: Long? = null
-    ): ActiveSession {
+    ): ActiveSession = synchronized(stateLock) {
         val settings = loadSettings()
         val recognized = overrideRecognizedMillis ?: SalaryCalculator.snapClockInMillis(nowMillis, isHoliday, settings)
         val session = ActiveSession(nowMillis, recognized, isHoliday)
-        saveActiveSession(session, nowMillis)
-        return session
+        saveActiveSession(session)
+        session
     }
 
     fun updateActiveRecognizedStart(recognizedMillis: Long) {
@@ -134,10 +142,15 @@ class SalaryRepository(context: Context) {
         }
     }
 
-    fun clockOut(nowMillis: Long = System.currentTimeMillis()): WorkRecord? {
+    fun clockOut(
+        endMillis: Long = System.currentTimeMillis(),
+        expectedStartMillis: Long? = null
+    ): WorkRecord? = synchronized(stateLock) {
         val active = loadActiveSession() ?: return null
+        if (expectedStartMillis != null && active.rawStartEpochMillis != expectedStartMillis) return null
+        val savedAt = System.currentTimeMillis()
+        if (endMillis <= active.recognizedStartEpochMillis || endMillis > savedAt) return null
         val settings = loadSettings()
-        val endMillis = maxOf(nowMillis, active.recognizedStartEpochMillis + 60_000L)
         val record = WorkRecord(
             rawStartEpochMillis = active.rawStartEpochMillis,
             recognizedStartEpochMillis = active.recognizedStartEpochMillis,
@@ -145,15 +158,20 @@ class SalaryRepository(context: Context) {
             isHoliday = active.isHoliday,
             breakMinutes = settings.defaultBreakMinutes
         )
-        addRecord(record)
-        saveActiveSession(null, nowMillis)
-        return record
+        val saved = prefs.edit()
+            .putString(KEY_RECORDS, serializeRecordsJson(loadRecords() + record).toString())
+            .remove(KEY_ACTIVE_RAW_START)
+            .remove(KEY_ACTIVE_REC_START)
+            .remove(KEY_ACTIVE_HOLIDAY)
+            .putLong(KEY_UPDATED_AT, maxOf(savedAt, loadUpdatedAtMillis()))
+            .commit()
+        if (saved) record else null
     }
 
     /**
      * WebView PWA ↔ Android 위젯 양방향 동기화용 전체 상태 JSON 직렬화 (schemaVersion: 2 호환)
      */
-    fun exportFullStateJson(): String {
+    fun exportFullStateJson(): String = synchronized(stateLock) {
         val active = loadActiveSession()
         val root = JSONObject().apply {
             put("schemaVersion", 2)
@@ -172,14 +190,14 @@ class SalaryRepository(context: Context) {
                 put("activeSession", JSONObject.NULL)
             }
         }
-        return root.toString()
+        root.toString()
     }
 
     /**
      * WebView PWA → Android SharedPreferences 전체 상태 반영
      */
-    fun importFullStateJson(jsonText: String): Boolean {
-        return try {
+    fun importFullStateJson(jsonText: String): Boolean = synchronized(stateLock) {
+        try {
             val root = JSONObject(jsonText)
             val settingsObj = root.optJSONObject("settings") ?: return false
             val importedSettings = parseSettingsJson(settingsObj)
@@ -217,7 +235,6 @@ class SalaryRepository(context: Context) {
                     .remove(KEY_ACTIVE_HOLIDAY)
             }
             editor.commit()
-            true
         } catch (_: Exception) {
             false
         }
@@ -400,6 +417,7 @@ class SalaryRepository(context: Context) {
     }
 
     companion object {
+        private val stateLock = Any()
         private const val PREFS_NAME = "salary_calculator_prefs"
         private const val KEY_SETTINGS = "settings_json"
         private const val KEY_RECORDS = "records_json"

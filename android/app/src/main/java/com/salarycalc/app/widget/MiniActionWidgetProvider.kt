@@ -26,7 +26,7 @@ class MiniActionWidgetProvider : AppWidgetProvider() {
 
     override fun onDisabled(context: Context) {
         super.onDisabled(context)
-        WidgetDataHelper.syncTickerAlarm(context, false)
+        SalaryWidgetProvider.refreshAllWidgets(context)
     }
 
     companion object {

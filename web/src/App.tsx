@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { CalendarClock, Home, Settings, Wand2 } from 'lucide-react';
 import { HistoryView } from './components/HistoryView';
-import { HomeView } from './components/HomeView';
+import { HomeView, type ClockOutPromptRequest } from './components/HomeView';
 import { SettingsView } from './components/SettingsView';
 import { WizardView } from './components/WizardView';
 import {
@@ -36,7 +36,8 @@ export function App() {
   const [tab, setTab] = useState<NavTab>('home');
   const [showAfterTax, setShowAfterTax] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
-  const [openClockOutSignal, setOpenClockOutSignal] = useState(0);
+  const [clockOutRequest, setClockOutRequest] = useState<ClockOutPromptRequest | null>(null);
+  const clearClockOutRequest = useCallback(() => setClockOutRequest(null), []);
 
   const settings = state.settings;
   const displayedPay = useMemo(() => {
@@ -62,7 +63,10 @@ export function App() {
   }, []);
 
   const commit = useCallback((updater: (prev: AppStateSnapshot) => AppStateSnapshot) => {
-    setState((prev) => persistState(updater(prev)));
+    setState((prev) => {
+      const next = updater(prev);
+      return next === prev ? prev : persistState(next);
+    });
   }, []);
 
   useEffect(() => {
@@ -72,9 +76,9 @@ export function App() {
   }, []);
 
   useEffect(() => {
-    const handler = () => {
+    const handler = (sessionStartMillis?: number, referenceMillis?: number) => {
       setTab('home');
-      setOpenClockOutSignal((n) => n + 1);
+      setClockOutRequest({ sessionStartMillis, referenceMillis });
     };
     window.__openManualClockOutPrompt = handler;
     return () => {
@@ -139,14 +143,22 @@ export function App() {
   const handleClockOut = (customEndMillis?: number) => {
     const rawNow = Date.now();
     const targetEnd = customEndMillis ?? rawNow;
+    const requestedSession = state.activeSession;
+    if (!requestedSession) return;
+    if (!Number.isFinite(targetEnd) || targetEnd <= requestedSession.recognizedStartEpochMillis || targetEnd > rawNow) {
+      showToast('퇴근 시각은 인정 출근 이후, 현재 시각 이내로 선택해 주세요.');
+      return;
+    }
     commit((prev) => {
-      if (!prev.activeSession) return prev;
-      const endMillis = Math.max(targetEnd, prev.activeSession.recognizedStartEpochMillis + 60_000);
+      if (
+        prev.activeSession?.rawStartEpochMillis !== requestedSession.rawStartEpochMillis ||
+        targetEnd <= prev.activeSession.recognizedStartEpochMillis
+      ) return prev;
       const newRecord: WorkRecord = {
         id: generateId(),
         rawStartEpochMillis: prev.activeSession.rawStartEpochMillis,
         recognizedStartEpochMillis: prev.activeSession.recognizedStartEpochMillis,
-        endEpochMillis: endMillis,
+        endEpochMillis: targetEnd,
         isHoliday: prev.activeSession.isHoliday,
         breakMinutes: prev.settings.defaultBreakMinutes,
         memo: '',
@@ -293,7 +305,8 @@ export function App() {
               records={state.records}
               adjustments={state.adjustments}
               activeSession={state.activeSession}
-              openClockOutSignal={openClockOutSignal}
+              clockOutRequest={clockOutRequest}
+              onClockOutRequestHandled={clearClockOutRequest}
               onClockIn={handleClockIn}
               onClockInWithPreset={handleClockInWithPreset}
               onClockOut={handleClockOut}

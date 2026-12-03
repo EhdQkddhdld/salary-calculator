@@ -6,6 +6,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.widget.RemoteViews
+import android.widget.Toast
 import com.salarycalc.app.R
 import com.salarycalc.app.data.SalaryRepository
 import java.time.Instant
@@ -27,7 +28,7 @@ class SalaryWidgetProvider : AppWidgetProvider() {
 
     override fun onDisabled(context: Context) {
         super.onDisabled(context)
-        WidgetDataHelper.syncTickerAlarm(context, false)
+        refreshAllWidgets(context)
     }
 
     override fun onReceive(context: Context, intent: Intent) {
@@ -37,8 +38,9 @@ class SalaryWidgetProvider : AppWidgetProvider() {
                 val repo = SalaryRepository(context)
                 if (repo.loadActiveSession() == null) {
                     repo.clockIn()
-                } else {
-                    repo.clockOut()
+                } else if (repo.clockOut() == null) {
+                    Toast.makeText(context, "인정 출근 시각이 지나야 퇴근할 수 있어요.", Toast.LENGTH_SHORT).show()
+                    return
                 }
                 refreshAllWidgets(context)
                 val notifyIntent = Intent(ACTION_STATE_CHANGED).apply {

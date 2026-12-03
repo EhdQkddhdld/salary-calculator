@@ -45,12 +45,18 @@ import {
 import { generateId } from '../storage/stateStore';
 import { ConfirmModal, MoneyInput, ToggleSwitch } from './FormControls';
 
+export interface ClockOutPromptRequest {
+  sessionStartMillis?: number;
+  referenceMillis?: number;
+}
+
 interface HomeViewProps {
   settings: SalarySettings;
   records: WorkRecord[];
   adjustments: PeriodAdjustment[];
   activeSession: ActiveSession | null;
-  openClockOutSignal?: number;
+  clockOutRequest: ClockOutPromptRequest | null;
+  onClockOutRequestHandled: () => void;
   onClockIn: (isHoliday: boolean) => void;
   onClockInWithPreset: (hour: number, minute: number, isHoliday: boolean, dayOffset?: number) => void;
   onClockOut: (endEpochMillis?: number) => void;
@@ -73,7 +79,8 @@ export function HomeView({
   records,
   adjustments,
   activeSession,
-  openClockOutSignal = 0,
+  clockOutRequest,
+  onClockOutRequestHandled,
   onClockIn,
   onClockInWithPreset,
   onClockOut,
@@ -90,14 +97,26 @@ export function HomeView({
   const [showAdjModal, setShowAdjModal] = useState(false);
   const [showCancelModal, setShowCancelModal] = useState(false);
   const [showCustomStartModal, setShowCustomStartModal] = useState(false);
-  const [clockOutPromptMillis, setClockOutPromptMillis] = useState<number | null>(null);
+  const [clockOutPrompt, setClockOutPrompt] = useState<{
+    referenceMillis: number;
+    sessionStartMillis: number;
+  } | null>(null);
   const [tickerAfterTax, setTickerAfterTax] = useState(true);
 
   useEffect(() => {
-    if (openClockOutSignal > 0 && activeSession) {
-      setClockOutPromptMillis(Date.now());
+    if (!clockOutRequest) return;
+    if (
+      activeSession &&
+      (clockOutRequest.sessionStartMillis === undefined ||
+        clockOutRequest.sessionStartMillis === activeSession.rawStartEpochMillis)
+    ) {
+      setClockOutPrompt({
+        referenceMillis: clockOutRequest.referenceMillis ?? Date.now(),
+        sessionStartMillis: activeSession.rawStartEpochMillis,
+      });
     }
-  }, [openClockOutSignal, activeSession]);
+    onClockOutRequestHandled();
+  }, [clockOutRequest, activeSession, onClockOutRequestHandled]);
 
   // 근무 중 1초마다, 퇴근 상태에서는 15초마다 시계 갱신
   useEffect(() => {
@@ -613,8 +632,12 @@ export function HomeView({
             type="button"
             onClick={() => {
               if (activeSession) {
-                if (settings.promptOnManualClockOut) {
-                  setClockOutPromptMillis(Date.now());
+                const clockOutAt = Date.now();
+                if (settings.promptOnManualClockOut && clockOutAt > activeSession.recognizedStartEpochMillis) {
+                  setClockOutPrompt({
+                    referenceMillis: clockOutAt,
+                    sessionStartMillis: activeSession.rawStartEpochMillis,
+                  });
                 } else {
                   onClockOut();
                 }
@@ -1003,15 +1026,17 @@ export function HomeView({
         />
       )}
 
-      {clockOutPromptMillis !== null && activeSession && (
+      {clockOutPrompt && activeSession?.rawStartEpochMillis === clockOutPrompt.sessionStartMillis && (
         <ManualClockOutModal
-          referenceMillis={clockOutPromptMillis}
+          key={clockOutPrompt.sessionStartMillis}
+          referenceMillis={clockOutPrompt.referenceMillis}
+          nowMillis={nowMillis}
           activeSession={activeSession}
           settings={settings}
-          onClose={() => setClockOutPromptMillis(null)}
+          onClose={() => setClockOutPrompt(null)}
           onConfirm={(endMillis) => {
             onClockOut(endMillis);
-            setClockOutPromptMillis(null);
+            setClockOutPrompt(null);
           }}
         />
       )}
@@ -1266,12 +1291,14 @@ function AddAdjustmentModal({
 
 function ManualClockOutModal({
   referenceMillis,
+  nowMillis,
   activeSession,
   settings,
   onClose,
   onConfirm,
 }: {
   referenceMillis: number;
+  nowMillis: number;
   activeSession: ActiveSession;
   settings: SalarySettings;
   onClose: () => void;
@@ -1280,6 +1307,7 @@ function ManualClockOutModal({
   const [expanded, setExpanded] = useState(false);
   const [extraCount, setExtraCount] = useState(4);
   const [customTime, setCustomTime] = useState(() => formatTime(referenceMillis));
+  const [customTimeError, setCustomTimeError] = useState(false);
 
   const unit = settings.clockOutUnitMinutes || 15;
   const range = settings.clockOutRangeMinutes || 30;
@@ -1354,7 +1382,11 @@ function ManualClockOutModal({
         candidate = nextDay;
       }
     }
-    onConfirm(Math.max(candidate, activeSession.recognizedStartEpochMillis + 60_000));
+    if (candidate <= activeSession.recognizedStartEpochMillis || candidate > Date.now()) {
+      setCustomTimeError(true);
+      return;
+    }
+    onConfirm(candidate);
   };
 
   return (
@@ -1432,12 +1464,13 @@ function ManualClockOutModal({
             <button
               id="btn-clockout-exact-now"
               type="button"
-              onClick={() => onConfirm(referenceMillis)}
-              className="flex w-full items-center justify-between rounded-xl bg-[#0b1120] px-3.5 py-2.5 text-xs font-semibold text-slate-200 ring-1 ring-white/10 hover:bg-slate-800"
+              disabled={nowMillis <= activeSession.recognizedStartEpochMillis}
+              onClick={() => onConfirm(Date.now())}
+              className="flex w-full items-center justify-between rounded-xl bg-[#0b1120] px-3.5 py-2.5 text-xs font-semibold text-slate-200 ring-1 ring-white/10 hover:bg-slate-800 disabled:opacity-35"
             >
               <span>현재 시각 그대로 저장</span>
               <span className="tabular-nums font-bold text-sky-300">
-                {formatTime(referenceMillis)}
+                {formatTime(nowMillis)}
               </span>
             </button>
 
@@ -1450,7 +1483,10 @@ function ManualClockOutModal({
                 <input
                   type="time"
                   value={customTime}
-                  onChange={(e) => setCustomTime(e.target.value)}
+                  onChange={(e) => {
+                    setCustomTime(e.target.value);
+                    setCustomTimeError(false);
+                  }}
                   required
                   className="flex-1 rounded-xl bg-[#0b1120] px-3 py-2.5 text-sm font-bold tabular-nums text-white ring-1 ring-white/10 focus:outline-none focus:ring-sky-400"
                 />
@@ -1461,6 +1497,11 @@ function ManualClockOutModal({
                   저장
                 </button>
               </div>
+              {customTimeError && (
+                <p role="alert" className="text-[11px] text-rose-300">
+                  퇴근 시각은 인정 출근 이후, 현재 시각 이내로 선택해 주세요.
+                </p>
+              )}
             </form>
           </div>
         )}

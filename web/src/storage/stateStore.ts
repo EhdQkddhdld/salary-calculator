@@ -56,7 +56,7 @@ declare global {
     SalaryNativeBridge?: SalaryNativeBridgeApi;
     __onNativeStateUpdated?: (json: string) => void;
     __onLocationStatusUpdated?: (json: string) => void;
-    __openManualClockOutPrompt?: () => void;
+    __openManualClockOutPrompt?: (sessionStartMillis?: number, referenceMillis?: number) => void;
   }
 }
 

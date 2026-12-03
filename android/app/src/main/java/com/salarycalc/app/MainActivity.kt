@@ -32,6 +32,7 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.webkit.WebViewAssetLoader
 import com.salarycalc.app.bridge.SalaryJsBridge
 import com.salarycalc.app.data.SalaryRepository
+import com.salarycalc.app.location.GeofenceBroadcastReceiver
 import com.salarycalc.app.location.LocationConfigStore
 import com.salarycalc.app.location.WorkplaceGeofenceManager
 import com.salarycalc.app.widget.SalaryWidgetProvider
@@ -51,7 +52,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var locationStore: LocationConfigStore
     private var loadedFallback = false
     private var pageReady = false
-    private var pendingOpenClockOutPrompt = false
+    private var pendingClockOutIntent: Intent? = null
     private var fileChooserCallback: ValueCallback<Array<Uri>>? = null
 
     private val fileChooserLauncher = registerForActivityResult(
@@ -98,7 +99,9 @@ class MainActivity : ComponentActivity() {
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        pendingOpenClockOutPrompt = intent?.getBooleanExtra(EXTRA_OPEN_CLOCKOUT_PROMPT, false) == true
+        pendingClockOutIntent = intent?.takeIf {
+            it.hasExtra(GeofenceBroadcastReceiver.EXTRA_SESSION_START_MILLIS)
+        }
 
         WindowCompat.setDecorFitsSystemWindows(window, false)
         WindowInsetsControllerCompat(window, window.decorView).apply {
@@ -165,10 +168,8 @@ class MainActivity : ComponentActivity() {
                     pageReady = true
                     pushNativeStateToWebView()
                     pushLocationStatusToWebView(locationStore.exportStatusJson())
-                    if (pendingOpenClockOutPrompt) {
-                        pendingOpenClockOutPrompt = false
-                        triggerManualClockOutPromptInWebView()
-                    }
+                    pendingClockOutIntent?.let(::triggerManualClockOutPromptInWebView)
+                    pendingClockOutIntent = null
                 }
 
                 override fun onReceivedError(
@@ -262,12 +263,12 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        if (intent.getBooleanExtra(EXTRA_OPEN_CLOCKOUT_PROMPT, false)) {
+        if (intent.hasExtra(GeofenceBroadcastReceiver.EXTRA_SESSION_START_MILLIS)) {
             if (pageReady) {
                 pushNativeStateToWebView()
-                triggerManualClockOutPromptInWebView()
+                triggerManualClockOutPromptInWebView(intent)
             } else {
-                pendingOpenClockOutPrompt = true
+                pendingClockOutIntent = intent
             }
         }
     }
@@ -365,8 +366,11 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun triggerManualClockOutPromptInWebView() {
-        val script = "window.__openManualClockOutPrompt && window.__openManualClockOutPrompt();"
+    private fun triggerManualClockOutPromptInWebView(intent: Intent) {
+        val sessionStart = intent.getLongExtra(GeofenceBroadcastReceiver.EXTRA_SESSION_START_MILLIS, -1L)
+        val exitTime = intent.getLongExtra(GeofenceBroadcastReceiver.EXTRA_TIME_MILLIS, -1L)
+        if (exitTime <= 0L || repository.loadActiveSession()?.rawStartEpochMillis != sessionStart) return
+        val script = "window.__openManualClockOutPrompt && window.__openManualClockOutPrompt($sessionStart, $exitTime);"
         webView.post {
             webView.evaluateJavascript(script, null)
         }
@@ -380,7 +384,6 @@ class MainActivity : ComponentActivity() {
     }
 
     companion object {
-        const val EXTRA_OPEN_CLOCKOUT_PROMPT = "extra_open_clockout_prompt"
         private const val LOCAL_ASSET_HOST = "appassets.androidplatform.net"
         private const val LOCAL_BUNDLE_URL =
             "https://appassets.androidplatform.net/assets/web/index.html"
