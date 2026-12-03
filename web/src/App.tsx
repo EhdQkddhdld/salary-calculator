@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { CalendarClock, Home, Settings, Wand2 } from 'lucide-react';
 import { HistoryView } from './components/HistoryView';
 import { HomeView } from './components/HomeView';
@@ -6,6 +6,8 @@ import { SettingsView } from './components/SettingsView';
 import { WizardView } from './components/WizardView';
 import {
   addDays,
+  calculatePeriodSummary,
+  getBillingPeriod,
   localDateTimeToMillis,
   snapClockInMillis,
   todayLocalDateStr,
@@ -15,6 +17,7 @@ import {
   type PeriodAdjustment,
   type SalarySettings,
   type WorkRecord,
+  getFixedBaseTotal,
 } from './domain/models';
 import {
   WIZARD_DRAFT_KEY,
@@ -31,8 +34,27 @@ type NavTab = 'home' | 'history' | 'wizard' | 'settings';
 export function App() {
   const [state, setState] = useState<AppStateSnapshot>(() => loadInitialState());
   const [tab, setTab] = useState<NavTab>('home');
+  const [showAfterTax, setShowAfterTax] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [openClockOutSignal, setOpenClockOutSignal] = useState(0);
+
+  const settings = state.settings;
+  const displayedPay = useMemo(() => {
+    if (!showAfterTax) {
+      return { monthly: getFixedBaseTotal(settings), hourly: settings.hourlyWage };
+    }
+    const period = getBillingPeriod(todayLocalDateStr(), settings.periodStartDay);
+    const summary = calculatePeriodSummary([], period, settings);
+    const ratio = summary.grossPay > 0 ? summary.netPay / summary.grossPay : 1;
+    return {
+      monthly: summary.netPay,
+      hourly: Math.round(settings.hourlyWage * ratio * 100) / 100,
+    };
+  }, [settings, showAfterTax]);
+  const displayedHourlyWage = `${displayedPay.hourly.toLocaleString('ko-KR', {
+    minimumFractionDigits: Number.isInteger(displayedPay.hourly) ? 0 : 2,
+    maximumFractionDigits: 2,
+  })}원`;
 
   const showToast = useCallback((msg: string) => {
     setToast(msg);
@@ -249,8 +271,8 @@ export function App() {
               onClick={() => setTab('wizard')}
               className="rounded-lg bg-slate-800/90 px-2.5 py-1 text-[11px] font-semibold tabular-nums text-emerald-300 ring-1 ring-white/8 hover:bg-slate-800"
             >
-              {state.settings.hourlyWage > 0
-                ? `시급 ${Math.round(state.settings.hourlyWage).toLocaleString('ko-KR')}원`
+              {settings.hourlyWage > 0
+                ? `${showAfterTax ? '세후' : '세전'} 시급 ${displayedHourlyWage}`
                 : '급여 미설정'}
             </button>
           </div>
@@ -297,7 +319,11 @@ export function App() {
 
           {tab === 'wizard' && (
             <WizardView
-              currentSettings={state.settings}
+              currentSettings={settings}
+              showAfterTax={showAfterTax}
+              onShowAfterTaxChange={setShowAfterTax}
+              displayedMonthlyPay={displayedPay.monthly}
+              displayedHourlyWage={displayedHourlyWage}
               onApplySettings={handleApplyWizardSettings}
             />
           )}

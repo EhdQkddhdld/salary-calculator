@@ -1,23 +1,21 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { AlertTriangle, Calculator, CheckCircle2 } from 'lucide-react';
-import {
-  calculatePeriodSummary,
-  calibrateFromContractAndPayslip,
-  getBillingPeriod,
-  todayLocalDateStr,
-} from '../domain/calculator';
+import { calibrateFromContractAndPayslip } from '../domain/calculator';
 import { formatKoreanWonReadable, formatWon } from '../domain/formatters';
 import {
   type PayslipCalibrationInput,
   type PayslipCalibrationResult,
   type SalarySettings,
-  getFixedBaseTotal,
 } from '../domain/models';
 import { DecimalInput, MoneyInput } from './FormControls';
 import { WIZARD_DRAFT_KEY } from '../storage/stateStore';
 
 interface WizardViewProps {
   currentSettings: SalarySettings;
+  showAfterTax: boolean;
+  onShowAfterTaxChange: (showAfterTax: boolean) => void;
+  displayedMonthlyPay: number;
+  displayedHourlyWage: string;
   onApplySettings: (settings: SalarySettings, stayOnTab?: boolean) => void;
 }
 
@@ -80,7 +78,14 @@ function loadWizardDraft(s: SalarySettings): WizardDraft {
   }
 }
 
-export function WizardView({ currentSettings, onApplySettings }: WizardViewProps) {
+export function WizardView({
+  currentSettings,
+  showAfterTax,
+  onShowAfterTaxChange,
+  displayedMonthlyPay,
+  displayedHourlyWage,
+  onApplySettings,
+}: WizardViewProps) {
   const reportRef = useRef<HTMLDivElement>(null);
 
   const [initialDraft] = useState<WizardDraft>(() => loadWizardDraft(currentSettings));
@@ -120,22 +125,10 @@ export function WizardView({ currentSettings, onApplySettings }: WizardViewProps
   const [unionFee, setUnionFee] = useState(initialDraft.unionFee);
 
   const [result, setResult] = useState<PayslipCalibrationResult | null>(null);
-  const [showAfterTax, setShowAfterTax] = useState(false);
 
   const effectiveDivisor = useCustomDivisor
     ? Math.min(24, Math.max(1, Math.trunc(customDivisor) || 12))
     : annualDivisor;
-
-  const currentFixedTotal = getFixedBaseTotal(currentSettings);
-  const currentAfterTax = useMemo(() => {
-    const period = getBillingPeriod(todayLocalDateStr(), currentSettings.periodStartDay, 0);
-    const summary = calculatePeriodSummary([], period, currentSettings);
-    const ratio = summary.grossPay > 0 ? summary.netPay / summary.grossPay : 1;
-    return {
-      monthlyNet: summary.netPay,
-      hourlyNet: Math.round(currentSettings.hourlyWage * ratio * 100) / 100,
-    };
-  }, [currentSettings]);
 
   const saveDraft = (draft: WizardDraft) => {
     try {
@@ -246,9 +239,6 @@ export function WizardView({ currentSettings, onApplySettings }: WizardViewProps
     }, 60);
   };
 
-  const displayMonthly = showAfterTax ? currentAfterTax.monthlyNet : currentFixedTotal;
-  const displayHourly = showAfterTax ? currentAfterTax.hourlyNet : currentSettings.hourlyWage;
-
   return (
     <div className="space-y-4">
       {/* 현재 적용 중인 급여 요약 */}
@@ -260,15 +250,10 @@ export function WizardView({ currentSettings, onApplySettings }: WizardViewProps
             </div>
             <div className="mt-1 flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
               <span className="tabular-nums text-base font-extrabold text-white">
-                월 고정 {formatWon(displayMonthly)}
+                월 고정 {formatWon(displayedMonthlyPay)}
               </span>
               <span className="tabular-nums text-xs font-semibold text-emerald-400">
-                시급{' '}
-                {displayHourly.toLocaleString('ko-KR', {
-                  minimumFractionDigits: displayHourly % 1 === 0 ? 0 : 2,
-                  maximumFractionDigits: 2,
-                })}
-                원
+                시급 {displayedHourlyWage}
               </span>
             </div>
           </div>
@@ -278,7 +263,8 @@ export function WizardView({ currentSettings, onApplySettings }: WizardViewProps
             <button
               id="btn-wizard-pretax"
               type="button"
-              onClick={() => setShowAfterTax(false)}
+              aria-pressed={!showAfterTax}
+              onClick={() => onShowAfterTaxChange(false)}
               className={`rounded-md px-2 py-1 text-[11px] font-bold transition ${
                 !showAfterTax
                   ? 'bg-emerald-500/20 text-emerald-300 ring-1 ring-emerald-400/50'
@@ -290,7 +276,8 @@ export function WizardView({ currentSettings, onApplySettings }: WizardViewProps
             <button
               id="btn-wizard-aftertax"
               type="button"
-              onClick={() => setShowAfterTax(true)}
+              aria-pressed={showAfterTax}
+              onClick={() => onShowAfterTaxChange(true)}
               className={`rounded-md px-2 py-1 text-[11px] font-bold transition ${
                 showAfterTax
                   ? 'bg-sky-500/20 text-sky-300 ring-1 ring-sky-400/50'
