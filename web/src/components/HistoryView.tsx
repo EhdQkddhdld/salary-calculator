@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { Calendar, ChevronLeft, ChevronRight, Pencil, Plus, Trash2, X } from 'lucide-react';
 import {
   addDays,
+  addMonths,
   calculatePeriodSummary,
   calculateShift,
   getBillingPeriod,
@@ -49,6 +50,9 @@ export function HistoryView({
   onDeleteRecord,
 }: HistoryViewProps) {
   const [periodOffset, setPeriodOffset] = useState(0);
+  const [calendarOpen, setCalendarOpen] = useState(false);
+  const [calendarMonth, setCalendarMonth] = useState(() => todayLocalDateStr().slice(0, 7) + '-01');
+  const [selectedDate, setSelectedDate] = useState<string | null>(null);
   const [modalMode, setModalMode] = useState<null | { editing: WorkRecord | null }>(null);
   const [deleteTargetId, setDeleteTargetId] = useState<string | null>(null);
 
@@ -65,6 +69,26 @@ export function HistoryView({
     () => getBillingPeriod(todayStr, settings.periodStartDay, -1),
     [todayStr, settings.periodStartDay],
   );
+
+  const changePeriod = (offset: number) => {
+    const referenceDate = offset === 0
+      ? todayStr
+      : getBillingPeriod(todayStr, settings.periodStartDay, offset).endDate;
+    setPeriodOffset(offset);
+    setCalendarMonth(referenceDate.slice(0, 7) + '-01');
+    setSelectedDate(null);
+  };
+
+  const selectCalendarDate = (date: string | null) => {
+    setSelectedDate(date);
+    if (date && (date < period.startDate || date > period.endDate)) {
+      const currentStart = parseLocalDate(period.startDate);
+      const selectedStart = parseLocalDate(getBillingPeriod(date, settings.periodStartDay).startDate);
+      const offset = (selectedStart.getFullYear() - currentStart.getFullYear()) * 12
+        + selectedStart.getMonth() - currentStart.getMonth();
+      setPeriodOffset(periodOffset + offset);
+    }
+  };
 
   // 선택된 정산 기간의 실효 공제율 계산 (홈 화면 세후 실수령 기준과 통일)
   const netFactor = useMemo(() => {
@@ -145,6 +169,9 @@ export function HistoryView({
         .sort((a, b) => b.recognizedStartEpochMillis - a.recognizedStartEpochMillis),
     [records, period],
   );
+  const visibleRecords = selectedDate
+    ? periodRecords.filter((record) => recordDate(record) === selectedDate)
+    : periodRecords;
 
   const totals = useMemo(() => {
     let totalHours = 0;
@@ -176,7 +203,7 @@ export function HistoryView({
         <div className="mb-3 grid grid-cols-2 gap-1.5">
           <button
             type="button"
-            onClick={() => setPeriodOffset(0)}
+            onClick={() => changePeriod(0)}
             className={`rounded-xl px-2.5 py-2 text-left transition ${
               periodOffset === 0
                 ? 'bg-emerald-500/20 text-emerald-200 ring-1 ring-emerald-400/60'
@@ -190,7 +217,7 @@ export function HistoryView({
           </button>
           <button
             type="button"
-            onClick={() => setPeriodOffset(-1)}
+            onClick={() => changePeriod(-1)}
             className={`rounded-xl px-2.5 py-2 text-left transition ${
               periodOffset === -1
                 ? 'bg-sky-500/20 text-sky-200 ring-1 ring-sky-400/60'
@@ -208,14 +235,14 @@ export function HistoryView({
           <button
             type="button"
             aria-label="이전 정산 기간"
-            onClick={() => setPeriodOffset((o) => o - 1)}
+            onClick={() => changePeriod(periodOffset - 1)}
             className="rounded-lg bg-slate-800 p-1.5 text-slate-300 hover:bg-slate-700"
           >
             <ChevronLeft className="h-4 w-4" />
           </button>
           <button
             type="button"
-            onClick={() => setPeriodOffset(0)}
+            onClick={() => changePeriod(0)}
             className="flex items-center gap-1.5 text-xs font-semibold text-slate-200"
           >
             <Calendar className="h-3.5 w-3.5 text-sky-400" />
@@ -226,7 +253,7 @@ export function HistoryView({
           <button
             type="button"
             aria-label="다음 정산 기간"
-            onClick={() => setPeriodOffset((o) => o + 1)}
+            onClick={() => changePeriod(periodOffset + 1)}
             className="rounded-lg bg-slate-800 p-1.5 text-slate-300 hover:bg-slate-700"
           >
             <ChevronRight className="h-4 w-4" />
@@ -289,26 +316,60 @@ export function HistoryView({
           </div>
         </div>
 
-        <button
-          id="btn-add-manual-record"
-          type="button"
-          onClick={() => setModalMode({ editing: null })}
-          className="mt-3 flex w-full items-center justify-center gap-1.5 rounded-xl bg-slate-800 py-2.5 text-xs font-bold text-slate-100 transition hover:bg-slate-700"
-        >
-          <Plus className="h-4 w-4" />
-          <span>근무 기록 수동 추가</span>
-        </button>
+        <div className="mt-3 grid grid-cols-[1fr_auto] gap-2">
+          <button
+            id="btn-add-manual-record"
+            type="button"
+            onClick={() => setModalMode({ editing: null })}
+            className="flex items-center justify-center gap-1.5 rounded-xl bg-slate-800 px-2 py-2.5 text-xs font-bold text-slate-100 transition hover:bg-slate-700"
+          >
+            <Plus className="h-4 w-4" />
+            <span>근무 기록 수동 추가</span>
+          </button>
+          <button
+            type="button"
+            aria-expanded={calendarOpen}
+            aria-controls="history-calendar"
+            onClick={() => {
+              setCalendarOpen(!calendarOpen);
+              setSelectedDate(null);
+            }}
+            className="flex items-center justify-center gap-1.5 rounded-xl bg-sky-500/15 px-3 py-2.5 text-xs font-bold text-sky-200 hover:bg-sky-500/25"
+          >
+            <Calendar className="h-4 w-4" />
+            {calendarOpen ? '달력 접기' : '달력 보기'}
+          </button>
+        </div>
       </section>
 
-      {periodRecords.length === 0 ? (
+      {calendarOpen && (
+        <HistoryCalendar
+          monthStart={calendarMonth}
+          today={todayStr}
+          records={records}
+          settings={settings}
+          selectedDate={selectedDate}
+          onSelectDate={selectCalendarDate}
+          onChangeMonth={(offset) => {
+            setCalendarMonth((month) => addMonths(month, offset));
+            setSelectedDate(null);
+          }}
+        />
+      )}
+
+      {visibleRecords.length === 0 ? (
         <div className="rounded-2xl bg-[#111827] px-4 py-10 text-center text-xs text-slate-400 ring-1 ring-white/6">
-          이 정산 기간에 저장된 근무 기록이 없습니다.
-          <br />
-          홈에서 출퇴근을 기록하거나 위 버튼으로 수동 추가해 주세요.
+          {selectedDate ? '선택한 날짜에 근무 기록이 없습니다.' : (
+            <>
+              이 정산 기간에 저장된 근무 기록이 없습니다.
+              <br />
+              홈에서 출퇴근을 기록하거나 위 버튼으로 수동 추가해 주세요.
+            </>
+          )}
         </div>
       ) : (
         <ul className="space-y-2.5">
-          {periodRecords.map((rec) => {
+          {visibleRecords.map((rec) => {
             const b = calculateShift(
               rec.recognizedStartEpochMillis,
               rec.endEpochMillis,
@@ -326,7 +387,7 @@ export function HistoryView({
                 className="rounded-2xl bg-[#111827] p-4 ring-1 ring-white/8"
               >
                 <div className="flex items-start justify-between gap-2">
-                  <div>
+                  <div className="min-w-0">
                     <div className="flex items-center gap-2">
                       <span className="text-sm font-bold text-white">
                         {formatDateKorean(dateStr)}
@@ -342,8 +403,8 @@ export function HistoryView({
                       {formatTime(rec.endEpochMillis)} (실근무 {formatHours(b.totalWorkedHours)})
                     </div>
                   </div>
-                  <div className="flex items-center gap-1">
-                    <div className="mr-1 text-right tabular-nums">
+                  <div className="flex shrink-0 items-center gap-1">
+                    <div className="mr-1 whitespace-nowrap text-right tabular-nums">
                       <div className="text-sm font-bold text-emerald-400">
                         {formatWon(shiftNet)}
                       </div>
@@ -413,6 +474,7 @@ export function HistoryView({
       {modalMode && (
         <RecordFormModal
           initial={modalMode.editing}
+          initialDate={selectedDate ?? todayStr}
           settings={settings}
           netFactor={netFactor}
           onClose={() => setModalMode(null)}
@@ -444,21 +506,150 @@ export function HistoryView({
   );
 }
 
+function HistoryCalendar({
+  monthStart,
+  today,
+  records,
+  settings,
+  selectedDate,
+  onSelectDate,
+  onChangeMonth,
+}: {
+  monthStart: string;
+  today: string;
+  records: WorkRecord[];
+  settings: SalarySettings;
+  selectedDate: string | null;
+  onSelectDate: (date: string | null) => void;
+  onChangeMonth: (offset: number) => void;
+}) {
+  const nextMonthStart = addMonths(monthStart, 1);
+  const monthDate = parseLocalDate(monthStart);
+  const recordsByDate = new Map<string, { count: number; workedHours: number; overtimeHours: number }>();
+  for (const record of records) {
+    const date = recordDate(record);
+    if (date < monthStart || date >= nextMonthStart) continue;
+    const shift = calculateShift(
+      record.recognizedStartEpochMillis,
+      record.endEpochMillis,
+      record.isHoliday,
+      record.breakMinutes,
+      settings,
+    );
+    const day = recordsByDate.get(date) ?? { count: 0, workedHours: 0, overtimeHours: 0 };
+    day.count++;
+    day.workedHours += shift.totalWorkedHours;
+    day.overtimeHours += Math.max(0, shift.totalWorkedHours - shift.regularHours);
+    recordsByDate.set(date, day);
+  }
+
+  const dates: string[] = [];
+  for (let date = monthStart; date < nextMonthStart; date = addDays(date, 1)) {
+    dates.push(date);
+  }
+
+  return (
+    <section
+      id="history-calendar"
+      aria-label="근무 기록 달력"
+      className="space-y-3 rounded-2xl bg-[#111827] p-3 ring-1 ring-white/8"
+    >
+      <div className="flex items-center justify-between">
+        <button
+          type="button"
+          aria-label="달력 이전 달"
+          className="rounded-lg bg-slate-800 p-2 text-slate-300 hover:bg-slate-700"
+          onClick={() => onChangeMonth(-1)}
+        >
+          <ChevronLeft className="h-4 w-4" />
+        </button>
+        <h2 className="text-sm font-bold tabular-nums text-slate-100">
+          {monthDate.getFullYear()}년 {monthDate.getMonth() + 1}월
+        </h2>
+        <button
+          type="button"
+          aria-label="달력 다음 달"
+          className="rounded-lg bg-slate-800 p-2 text-slate-300 hover:bg-slate-700"
+          onClick={() => onChangeMonth(1)}
+        >
+          <ChevronRight className="h-4 w-4" />
+        </button>
+      </div>
+      <div className="flex min-h-6 items-center justify-between gap-2 px-1 text-xs">
+        {selectedDate ? (
+          <>
+            <span className="font-semibold text-slate-100">{formatDateKorean(selectedDate)} 기록</span>
+            <button
+              type="button"
+              className="rounded-md px-2 py-1 font-semibold text-sky-300 hover:bg-slate-800"
+              onClick={() => onSelectDate(null)}
+            >
+              전체 기록 보기
+            </button>
+          </>
+        ) : (
+          <span className="flex flex-wrap gap-x-2 text-slate-300">
+            <span className="text-emerald-300">실근무</span>
+            <span className="text-amber-300">+ OT</span>
+          </span>
+        )}
+      </div>
+      <div className="grid grid-cols-7 gap-1 text-center">
+        {['일', '월', '화', '수', '목', '금', '토'].map((day) => (
+          <span key={day} className="text-[10px] font-semibold text-slate-400">{day}</span>
+        ))}
+        {Array.from({ length: monthDate.getDay() }, (_, index) => (
+          <span key={index} aria-hidden="true" />
+        ))}
+        {dates.map((date) => {
+          const work = recordsByDate.get(date);
+          const workedLabel = work ? `${Number(work.workedHours.toFixed(2))}h` : '';
+          const overtimeLabel = work && work.overtimeHours > 0
+            ? `+${Number(work.overtimeHours.toFixed(2))}h`
+            : '';
+          const selected = date === selectedDate;
+          let color = 'bg-[#0b1120] text-slate-300';
+          if (selected) color = 'bg-sky-400/20 text-sky-100 ring-1 ring-inset ring-sky-400';
+          else if (date === today) color = 'bg-[#0b1120] text-sky-200 ring-1 ring-inset ring-sky-400/40';
+          else if (work) color = 'bg-emerald-500/10 text-emerald-200';
+          return (
+            <button
+              key={date}
+              type="button"
+              aria-label={`${formatDateKorean(date)} 근무 기록 ${work?.count ?? 0}건${work ? ` · 실근무 ${workedLabel}` : ''}${overtimeLabel ? ` · OT ${overtimeLabel}` : ''}`}
+              aria-pressed={selected}
+              aria-current={date === today ? 'date' : undefined}
+              onClick={() => onSelectDate(selected ? null : date)}
+              className={`flex min-h-14 flex-col items-center rounded-lg px-0.5 py-1 text-[11px] font-semibold tabular-nums ${color}`}
+            >
+              <span>{Number(date.slice(8))}</span>
+              <span className="whitespace-nowrap text-[9px] leading-tight text-emerald-300">{workedLabel}</span>
+              <span className="whitespace-nowrap text-[9px] leading-tight text-amber-300">{overtimeLabel}</span>
+            </button>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
 function RecordFormModal({
   initial,
+  initialDate,
   settings,
   netFactor,
   onClose,
   onSave,
 }: {
   initial: WorkRecord | null;
+  initialDate: string;
   settings: SalarySettings;
   netFactor: number;
   onClose: () => void;
   onSave: (record: WorkRecord) => void;
 }) {
   const [dateStr, setDateStr] = useState(() =>
-    initial ? recordDate(initial) : todayLocalDateStr(),
+    initial ? recordDate(initial) : initialDate,
   );
   const [startTime, setStartTime] = useState(() =>
     initial ? formatTime(initial.recognizedStartEpochMillis) : '08:30',
