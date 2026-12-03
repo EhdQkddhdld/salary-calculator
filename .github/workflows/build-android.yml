@@ -100,9 +100,7 @@ jobs:
           TAG="v${{ steps.ver.outputs.version_name }}"
           LIVE="${{ runner.temp }}/SalaryCalculator_v${{ steps.ver.outputs.version_name }}_release.apk"
           FIXED="${{ runner.temp }}/SalaryCalculator_v${{ steps.ver.outputs.version_name }}_fixed.apk"
-          NOTES="자동 서명 빌드 (${GITHUB_SHA::7})
-- release: 온라인이면 GitHub Pages
-- fixed: APK에 넣은 화면만 사용. Pages 배포와 무관"
+          NOTES="자동 서명 빌드. release는 온라인에서 Pages를 열고, fixed는 APK에 넣은 화면만 사용한다."
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" "$LIVE" "$FIXED" --clobber
           else
