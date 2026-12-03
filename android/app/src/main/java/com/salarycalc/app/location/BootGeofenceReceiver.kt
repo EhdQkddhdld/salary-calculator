@@ -6,8 +6,13 @@ import android.content.Intent
 
 class BootGeofenceReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action == Intent.ACTION_BOOT_COMPLETED) {
-            WorkplaceGeofenceManager.syncGeofence(context)
+        if (intent.action == Intent.ACTION_BOOT_COMPLETED ||
+            intent.action == Intent.ACTION_MY_PACKAGE_REPLACED
+        ) {
+            val pending = goAsync()
+            WorkplaceGeofenceManager.restoreGeofence(context, force = true) {
+                pending.finish()
+            }
         }
     }
 }

@@ -28,6 +28,12 @@ export interface LocationBridgeStatus {
   notificationGranted: boolean;
   message?: string;
   workplaceCheckMessage?: string;
+  geofenceRegistrationAt?: number;
+  geofenceRegistrationMessage?: string;
+  geofenceTransitionAt?: number;
+  geofenceTransition?: 'enter' | 'exit';
+  geofenceErrorAt?: number;
+  geofenceErrorCode?: number;
 }
 
 export interface SalaryNativeBridgeApi {
@@ -398,6 +404,17 @@ export function parseLocationBridgeStatus(json: string): LocationBridgeStatus | 
       message: typeof o.message === 'string' && o.message ? o.message : undefined,
       workplaceCheckMessage:
         typeof o.workplaceCheckMessage === 'string' ? o.workplaceCheckMessage : undefined,
+      geofenceRegistrationAt:
+        typeof o.geofenceRegistrationAt === 'number' ? o.geofenceRegistrationAt : undefined,
+      geofenceRegistrationMessage:
+        typeof o.geofenceRegistrationMessage === 'string' ? o.geofenceRegistrationMessage : undefined,
+      geofenceTransitionAt: toNum(o.geofenceTransitionAt, 0),
+      geofenceTransition:
+        o.geofenceTransition === 'enter' || o.geofenceTransition === 'exit'
+          ? o.geofenceTransition
+          : undefined,
+      geofenceErrorAt: toNum(o.geofenceErrorAt, 0),
+      geofenceErrorCode: toNum(o.geofenceErrorCode, 0),
     };
   } catch {
     return null;

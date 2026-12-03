@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.core.content.ContextCompat
+import com.salarycalc.app.BuildConfig
 import org.json.JSONObject
 
 data class LocationConfig(
@@ -81,6 +82,36 @@ class LocationConfigStore(private val context: Context) {
         save(load().copy(lastEventEpochMillis = nowMillis))
     }
 
+    fun hasRegisteredCurrentVersion(): Boolean =
+        prefs.getInt("geofence_registered_version", 0) == BuildConfig.VERSION_CODE
+
+    fun invalidateGeofenceRegistration() {
+        prefs.edit().remove("geofence_registered_version").apply()
+    }
+
+    fun recordGeofenceRegistration(registered: Boolean, message: String) {
+        prefs.edit()
+            .putInt("geofence_registered_version", if (registered) BuildConfig.VERSION_CODE else 0)
+            .putLong("geofence_registration_at", System.currentTimeMillis())
+            .putString("geofence_registration_message", message)
+            .apply()
+    }
+
+    fun recordGeofenceTransition(entered: Boolean, nowMillis: Long) {
+        prefs.edit()
+            .putString("geofence_transition", if (entered) "enter" else "exit")
+            .putLong("geofence_transition_at", nowMillis)
+            .apply()
+    }
+
+    fun recordGeofenceError(errorCode: Int) {
+        prefs.edit()
+            .remove("geofence_registered_version")
+            .putLong("geofence_error_at", System.currentTimeMillis())
+            .putInt("geofence_error_code", errorCode)
+            .apply()
+    }
+
     fun hasFineLocationPermission(): Boolean {
         return ContextCompat.checkSelfPermission(
             context,
@@ -127,6 +158,12 @@ class LocationConfigStore(private val context: Context) {
             put("fineGranted", hasFineLocationPermission())
             put("backgroundGranted", hasBackgroundLocationPermission())
             put("notificationGranted", hasNotificationPermission())
+            put("geofenceRegistrationAt", prefs.getLong("geofence_registration_at", 0L))
+            put("geofenceRegistrationMessage", prefs.getString("geofence_registration_message", null))
+            put("geofenceTransitionAt", prefs.getLong("geofence_transition_at", 0L))
+            put("geofenceTransition", prefs.getString("geofence_transition", null))
+            put("geofenceErrorAt", prefs.getLong("geofence_error_at", 0L))
+            put("geofenceErrorCode", prefs.getInt("geofence_error_code", 0))
             if (message != null) put("message", message)
         }.toString()
     }

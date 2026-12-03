@@ -59,11 +59,13 @@ class GeofenceBroadcastReceiver : BroadcastReceiver() {
 
     private fun handleGeofenceEvent(context: Context, intent: Intent) {
         val event = GeofencingEvent.fromIntent(intent) ?: return
-        if (event.hasError()) return
-
         val store = LocationConfigStore(context)
         val config = store.load()
         if (!config.enabled) return
+        if (event.hasError()) {
+            store.recordGeofenceError(event.errorCode)
+            return
+        }
 
         val nowMillis = System.currentTimeMillis()
         val repo = SalaryRepository(context)
@@ -71,6 +73,7 @@ class GeofenceBroadcastReceiver : BroadcastReceiver() {
 
         when (event.geofenceTransition) {
             Geofence.GEOFENCE_TRANSITION_ENTER -> {
+                store.recordGeofenceTransition(entered = true, nowMillis = nowMillis)
                 if (active != null) return
                 if (nowMillis - config.lastEventEpochMillis < COOLDOWN_MILLIS) return
                 store.markEventTimestamp(nowMillis)
@@ -107,6 +110,7 @@ class GeofenceBroadcastReceiver : BroadcastReceiver() {
                 }
             }
             Geofence.GEOFENCE_TRANSITION_EXIT -> {
+                store.recordGeofenceTransition(entered = false, nowMillis = nowMillis)
                 if (active == null) return
                 if (!config.notifyOnExit) return
                 if (config.skipLunchExit && isLunchWindow(nowMillis)) return

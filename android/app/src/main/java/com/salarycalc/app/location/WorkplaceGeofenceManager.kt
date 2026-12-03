@@ -6,16 +6,22 @@ import android.content.Context
 import android.content.Intent
 import android.location.Location
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import com.google.android.gms.location.CurrentLocationRequest
 import com.google.android.gms.location.Geofence
 import com.google.android.gms.location.GeofencingRequest
 import com.google.android.gms.location.LocationServices
 import com.google.android.gms.location.Priority
 import com.google.android.gms.tasks.CancellationTokenSource
+import com.google.android.gms.tasks.Task
+import com.google.android.gms.tasks.Tasks
 
 object WorkplaceGeofenceManager {
 
     private const val GEOFENCE_REQUEST_ID = "salary_calc_workplace_geofence"
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private var pendingSync: Task<Unit> = Tasks.forResult(Unit)
 
     @SuppressLint("MissingPermission")
     fun checkWorkplaceDistance(context: Context, onResult: (String) -> Unit) {
@@ -70,33 +76,89 @@ object WorkplaceGeofenceManager {
         }
     }
 
-    private fun geofencePendingIntent(context: Context): PendingIntent {
+    private fun geofencePendingIntent(context: Context, create: Boolean): PendingIntent? {
         val intent = Intent(context, GeofenceBroadcastReceiver::class.java).apply {
             action = GeofenceBroadcastReceiver.ACTION_GEOFENCE_EVENT
         }
-        val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
-        } else {
-            PendingIntent.FLAG_UPDATE_CURRENT
+        var flags = if (create) PendingIntent.FLAG_UPDATE_CURRENT else PendingIntent.FLAG_NO_CREATE
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            flags = flags or PendingIntent.FLAG_MUTABLE
         }
         return PendingIntent.getBroadcast(context, 2200, intent, flags)
     }
 
-    @SuppressLint("MissingPermission")
     fun syncGeofence(context: Context, onDone: ((Boolean, String) -> Unit)? = null) {
+        enqueueSync(context, initialEnter = true, onlyIfNeeded = false, onDone = onDone)
+    }
+
+    fun restoreGeofence(
+        context: Context,
+        force: Boolean = false,
+        onDone: (() -> Unit)? = null
+    ) {
+        enqueueSync(context, initialEnter = false, onlyIfNeeded = !force) { _, _ ->
+            onDone?.invoke()
+        }
+    }
+
+    private fun enqueueSync(
+        context: Context,
+        initialEnter: Boolean,
+        onlyIfNeeded: Boolean,
+        onDone: ((Boolean, String) -> Unit)?
+    ) {
+        val appContext = context.applicationContext
+        mainHandler.post {
+            pendingSync = pendingSync.continueWithTask {
+                performSync(appContext, initialEnter, onlyIfNeeded, onDone)
+            }
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun performSync(
+        context: Context,
+        initialEnter: Boolean,
+        onlyIfNeeded: Boolean,
+        onDone: ((Boolean, String) -> Unit)?
+    ): Task<Unit> {
         val store = LocationConfigStore(context)
         val config = store.load()
-        val client = LocationServices.getGeofencingClient(context)
+        val existingIntent = geofencePendingIntent(context, create = false)
 
+        if (onlyIfNeeded && (!config.enabled || !config.hasWorkplace ||
+                (store.hasRegisteredCurrentVersion() && existingIntent != null &&
+                    store.hasFineLocationPermission() && store.hasBackgroundLocationPermission()))
+        ) {
+            return Tasks.forResult(Unit)
+        }
+
+        fun report(success: Boolean, message: String, registered: Boolean = success) {
+            store.recordGeofenceRegistration(registered, message)
+            onDone?.invoke(success, message)
+        }
+
+        store.invalidateGeofenceRegistration()
+        val client = LocationServices.getGeofencingClient(context)
         if (!config.enabled || !config.hasWorkplace) {
-            client.removeGeofences(geofencePendingIntent(context))
-                .addOnCompleteListener { onDone?.invoke(true, "위치 연동이 비활성화되었습니다.") }
-            return
+            val disabled = "위치 연동이 비활성화되었습니다."
+            if (existingIntent == null) {
+                report(true, disabled, registered = false)
+                return Tasks.forResult(Unit)
+            }
+            return client.removeGeofences(existingIntent).continueWith { task ->
+                if (task.isSuccessful) {
+                    existingIntent.cancel()
+                    report(true, disabled, registered = false)
+                } else {
+                    report(false, "위치 감지 해제에 실패했어요.")
+                }
+            }
         }
 
         if (!store.hasFineLocationPermission() || !store.hasBackgroundLocationPermission()) {
-            onDone?.invoke(false, "위치(항상 허용) 권한이 필요합니다.")
-            return
+            report(false, "위치(항상 허용) 권한이 필요합니다.")
+            return Tasks.forResult(Unit)
         }
 
         val geofence = Geofence.Builder()
@@ -113,18 +175,23 @@ object WorkplaceGeofenceManager {
             .build()
 
         val request = GeofencingRequest.Builder()
-            .setInitialTrigger(GeofencingRequest.INITIAL_TRIGGER_ENTER)
+            .setInitialTrigger(if (initialEnter) GeofencingRequest.INITIAL_TRIGGER_ENTER else 0)
             .addGeofence(geofence)
             .build()
 
-        client.removeGeofences(geofencePendingIntent(context)).addOnCompleteListener {
-            client.addGeofences(request, geofencePendingIntent(context))
-                .addOnSuccessListener {
-                    onDone?.invoke(true, "회사 위치 감지(반경 ${config.radiusMeters}m)가 활성화되었습니다.")
+        val pendingIntent = checkNotNull(geofencePendingIntent(context, create = true))
+        return try {
+            // Google Play services replaces the existing fence with the same request ID.
+            client.addGeofences(request, pendingIntent).continueWith { task ->
+                if (task.isSuccessful) {
+                    report(true, "회사 위치 감지(반경 ${config.radiusMeters}m)가 활성화되었습니다.")
+                } else {
+                    report(false, "위치 감지 등록 실패: ${task.exception?.localizedMessage ?: "권한/GPS 확인"}")
                 }
-                .addOnFailureListener { e ->
-                    onDone?.invoke(false, "위치 감지 등록 실패: ${e.localizedMessage ?: "권한/GPS 확인"}")
-                }
+            }
+        } catch (_: SecurityException) {
+            report(false, "위치(항상 허용) 권한이 필요합니다.")
+            Tasks.forResult(Unit)
         }
     }
 

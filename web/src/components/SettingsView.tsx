@@ -39,6 +39,13 @@ const CLOCK_IN_UNITS = [10, 15, 30, 60] as const;
 const CLOCK_OUT_UNITS = [10, 15, 30] as const;
 const CLOCK_OUT_RANGES = [30, 45, 60, 90] as const;
 const RADIUS_PRESETS = [100, 150, 200, 300, 500] as const;
+const locationTimeFormat = new Intl.DateTimeFormat('ko-KR', {
+  month: 'numeric',
+  day: 'numeric',
+  hour: '2-digit',
+  minute: '2-digit',
+  hourCycle: 'h23',
+});
 
 export function SettingsView({
   state,
@@ -256,6 +263,38 @@ export function SettingsView({
               <div className="rounded-xl bg-sky-500/15 px-3 py-2 text-[11px] font-medium text-sky-200 ring-1 ring-sky-400/30">
                 {locNotice}
               </div>
+            )}
+
+            {locStatus.geofenceRegistrationAt !== undefined && (
+              <details className="rounded-xl bg-[#0b1120] p-3 text-xs text-slate-300 ring-1 ring-white/8">
+                <summary className="cursor-pointer font-semibold text-slate-100">위치 감지 기록</summary>
+                <dl className="mt-2 space-y-2">
+                  <div>
+                    <dt className="font-semibold">마지막 등록 결과</dt>
+                    <dd>
+                      {locStatus.geofenceRegistrationAt
+                        ? `${locationTimeFormat.format(locStatus.geofenceRegistrationAt)} · ${locStatus.geofenceRegistrationMessage}`
+                        : '기록 없음'}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="font-semibold">마지막 진입·이탈 신호</dt>
+                    <dd>
+                      {locStatus.geofenceTransitionAt && locStatus.geofenceTransition
+                        ? `${locationTimeFormat.format(locStatus.geofenceTransitionAt)} · ${locStatus.geofenceTransition === 'enter' ? '진입' : '이탈'}`
+                        : '기록 없음'}
+                    </dd>
+                  </div>
+                  {!!locStatus.geofenceErrorAt && (
+                    <div>
+                      <dt className="font-semibold">마지막 감지 오류</dt>
+                      <dd>
+                        {locationTimeFormat.format(locStatus.geofenceErrorAt)} · Android 오류 {locStatus.geofenceErrorCode}
+                      </dd>
+                    </div>
+                  )}
+                </dl>
+              </details>
             )}
 
             {/* 권한 상태 배지 + 요청 버튼 */}
@@ -925,7 +964,7 @@ export function SettingsView({
             <Smartphone className="h-3.5 w-3.5" />
             <span>{bridgeActive ? 'Android 위젯 · 위치 연동 지원' : '웹 PWA 로컬 전용 모드'}</span>
           </div>
-          <span>v2.2.5</span>
+          <span>v2.2.6</span>
         </div>
         <div className="text-[10px] text-slate-600">
           © 2026 EhdQkddhdld · 비영리 개인 사용 전용 (상업적 이용 금지)

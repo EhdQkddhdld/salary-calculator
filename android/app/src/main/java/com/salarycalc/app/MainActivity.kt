@@ -275,6 +275,11 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         SalaryWidgetProvider.refreshAllWidgets(this)
+        WorkplaceGeofenceManager.restoreGeofence(this) {
+            if (!isDestroyed && pageReady) {
+                pushLocationStatusToWebView(locationStore.exportStatusJson())
+            }
+        }
         if (pageReady) {
             pushNativeStateToWebView()
             pushLocationStatusToWebView(locationStore.exportStatusJson())
