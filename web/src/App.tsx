@@ -17,6 +17,7 @@ import {
   type WorkRecord,
 } from './domain/models';
 import {
+  WIZARD_DRAFT_KEY,
   createInitialAppState,
   generateId,
   isAndroidBridgeAvailable,
@@ -223,6 +224,7 @@ export function App() {
   };
 
   const handleResetAll = () => {
+    window.localStorage.removeItem(WIZARD_DRAFT_KEY);
     commit(() => createInitialAppState());
   };
 

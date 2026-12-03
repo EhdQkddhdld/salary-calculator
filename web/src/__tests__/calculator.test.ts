@@ -408,11 +408,25 @@ describe('SalaryCalculator v1.3.0 Core Engine Parity', () => {
     };
 
     const json = serializeStateJson(state, true);
-    const parsed = parseStateJson(json);
+    const parsed = parseStateJson(json, { validateBackup: true });
     expect(parsed).not.toBeNull();
     expect(parsed!.settings.baseSalary).toBe(3_000_000);
     expect(parsed!.records).toHaveLength(1);
     expect(parsed!.adjustments).toHaveLength(1);
+  });
+
+  it('rejects incomplete backups without rejecting older records', () => {
+    const options = { validateBackup: true };
+    const settings = { hourlyWage: 10_000 };
+    const record = { startEpochMillis: 1_000, endEpochMillis: 61_000 };
+
+    expect(parseStateJson('{"settings":{}}', options)).toBeNull();
+    expect(parseStateJson(JSON.stringify({ settings }), options)).toBeNull();
+    expect(parseStateJson(JSON.stringify({ settings, records: [record, {}] }), options)).toBeNull();
+    expect(parseStateJson(JSON.stringify({ settings, records: [], adjustments: [{}] }), options)).toBeNull();
+
+    const legacy = parseStateJson(JSON.stringify({ settings, records: [record] }), options);
+    expect(legacy?.records[0]?.recognizedStartEpochMillis).toBe(1_000);
   });
 
   it('computes clock-out primary and expanded options for configured unit and range', () => {

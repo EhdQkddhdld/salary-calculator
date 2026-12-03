@@ -59,6 +59,7 @@ export function SettingsView({
   const [pasteJson, setPasteJson] = useState('');
   const [showPasteBox, setShowPasteBox] = useState(false);
   const [showResetConfirm, setShowResetConfirm] = useState(false);
+  const [pendingImport, setPendingImport] = useState<AppStateSnapshot | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [locStatus, setLocStatus] = useState<LocationBridgeStatus | null>(() =>
     loadLocationStatus(),
@@ -185,28 +186,24 @@ export function SettingsView({
     const reader = new FileReader();
     reader.onload = () => {
       const text = typeof reader.result === 'string' ? reader.result : '';
-      const parsed = parseStateJson(text);
+      const parsed = parseStateJson(text, { validateBackup: true });
       if (!parsed) {
         notify('올바른 백업 파일이 아닙니다.');
         return;
       }
-      onImportState(parsed);
-      notify('백업 데이터를 복원했습니다.');
+      setPendingImport(parsed);
     };
     reader.readAsText(file);
     e.target.value = '';
   };
 
   const handlePasteImport = () => {
-    const parsed = parseStateJson(pasteJson);
+    const parsed = parseStateJson(pasteJson, { validateBackup: true });
     if (!parsed) {
       notify('유효한 백업 텍스트 형식이 아닙니다.');
       return;
     }
-    onImportState(parsed);
-    setPasteJson('');
-    setShowPasteBox(false);
-    notify('붙여넣은 백업 데이터를 복원했습니다.');
+    setPendingImport(parsed);
   };
 
   const periodEndPreview = s.periodStartDay === 1 ? '말일' : `다음달 ${s.periodStartDay - 1}일`;
@@ -964,24 +961,41 @@ export function SettingsView({
             <Smartphone className="h-3.5 w-3.5" />
             <span>{bridgeActive ? 'Android 위젯 · 위치 연동 지원' : '웹 PWA 로컬 전용 모드'}</span>
           </div>
-          <span>v2.2.6</span>
+          <span>v2.2.7</span>
         </div>
         <div className="text-[10px] text-slate-600">
           © 2026 EhdQkddhdld · 비영리 개인 사용 전용 (상업적 이용 금지)
         </div>
+        <div className="text-[10px] text-slate-500">made by 충전실 마스터이</div>
       </div>
+
+      {pendingImport && (
+        <ConfirmModal
+          title="백업을 복원할까요?"
+          message={`현재 급여 설정과 기록을 백업 내용으로 바꿉니다. 백업에 근무 기록 ${pendingImport.records.length}건, 기간 상여·조정 ${pendingImport.adjustments.length}건이 있어요.`}
+          confirmLabel="백업 복원"
+          onCancel={() => setPendingImport(null)}
+          onConfirm={() => {
+            onImportState(pendingImport);
+            setPendingImport(null);
+            setPasteJson('');
+            setShowPasteBox(false);
+            notify('백업 데이터를 복원했습니다.');
+          }}
+        />
+      )}
 
       {showResetConfirm && (
         <ConfirmModal
           title="전체 데이터를 초기화할까요?"
-          message="모든 급여 설정, 근무 기록, 기간 상여 내역이 0원으로 초기화됩니다. 필요하면 먼저 백업 파일을 저장해 주세요."
+          message="급여 설정, 근무 기록, 기간 상여 내역과 급여산출 임시 입력값을 지웁니다. 필요하면 먼저 백업 파일을 저장해 주세요."
           confirmLabel="전체 초기화"
           danger
           onCancel={() => setShowResetConfirm(false)}
           onConfirm={() => {
             onResetAll();
             setShowResetConfirm(false);
-            notify('모든 로컬 데이터를 0원으로 초기화했습니다.');
+            notify('급여 데이터와 급여산출 임시 입력값을 초기화했습니다.');
           }}
         />
       )}

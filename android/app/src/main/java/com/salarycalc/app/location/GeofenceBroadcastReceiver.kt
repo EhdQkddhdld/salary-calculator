@@ -45,6 +45,8 @@ class GeofenceBroadcastReceiver : BroadcastReceiver() {
                 notifyAppAndWidget(context)
                 LocationNotificationHelper.cancel(context, LocationNotificationHelper.NOTIF_ID_CLOCK_IN)
             }
+            ACTION_LOC_TEST_CLOCK_OUT ->
+                LocationNotificationHelper.cancel(context, LocationNotificationHelper.NOTIF_ID_TEST_CLOCK_OUT)
             ACTION_LOC_CLOCK_OUT_AT -> {
                 val repo = SalaryRepository(context)
                 if (repo.loadActiveSession() != null) {
@@ -150,6 +152,7 @@ class GeofenceBroadcastReceiver : BroadcastReceiver() {
         const val ACTION_LOC_CLOCK_IN = "com.salarycalc.app.ACTION_LOC_CLOCK_IN"
         const val ACTION_LOC_CANCEL_CLOCK_IN = "com.salarycalc.app.ACTION_LOC_CANCEL_CLOCK_IN"
         const val ACTION_LOC_CLOCK_OUT_AT = "com.salarycalc.app.ACTION_LOC_CLOCK_OUT_AT"
+        const val ACTION_LOC_TEST_CLOCK_OUT = "com.salarycalc.app.ACTION_LOC_TEST_CLOCK_OUT"
         const val EXTRA_TIME_MILLIS = "extra_time_millis"
         private const val COOLDOWN_MILLIS = 15 * 60_000L
     }

@@ -14,13 +14,12 @@ import {
   getFixedBaseTotal,
 } from '../domain/models';
 import { DecimalInput, MoneyInput } from './FormControls';
+import { WIZARD_DRAFT_KEY } from '../storage/stateStore';
 
 interface WizardViewProps {
   currentSettings: SalarySettings;
   onApplySettings: (settings: SalarySettings, stayOnTab?: boolean) => void;
 }
-
-const WIZARD_DRAFT_KEY = 'salary_calculator_wizard_draft_v1';
 
 interface WizardDraft {
   annualSalary: number;

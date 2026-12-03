@@ -8,6 +8,7 @@ import {
 } from '../domain/models';
 
 const STORAGE_KEY = 'salary_calculator_hybrid_state_v2';
+export const WIZARD_DRAFT_KEY = 'salary_calculator_wizard_draft_v1';
 
 export type LocationMode = 'AUTO_IN_PROMPT_OUT' | 'PROMPT_BOTH';
 
@@ -236,19 +237,44 @@ export function parseActiveSession(obj: unknown): ActiveSession | null {
 /**
  * v1.3.0 JSON 백업 파일 또는 Android 브리지 스냅샷 파싱
  */
-export function parseStateJson(jsonText: string): AppStateSnapshot | null {
+export function parseStateJson(
+  jsonText: string,
+  { validateBackup = false } = {},
+): AppStateSnapshot | null {
   try {
     const parsed = JSON.parse(jsonText) as Record<string, unknown>;
     if (!parsed || typeof parsed !== 'object' || !parsed.settings) return null;
+    const settings = parsed.settings as Record<string, unknown>;
+    const records = parseRecordsArray(parsed.records);
+    const adjustments = parseAdjustmentsArray(parsed.adjustments);
+    const activeSession = parseActiveSession(parsed.activeSession);
+    if (validateBackup) {
+      const hasSalarySettings =
+        typeof settings === 'object' &&
+        !Array.isArray(settings) &&
+        Object.entries(createDefaultSalarySettings()).some(
+          ([key, value]) => typeof settings[key] === typeof value,
+        );
+      if (
+        !hasSalarySettings ||
+        !Array.isArray(parsed.records) ||
+        records.length !== parsed.records.length ||
+        (parsed.adjustments !== undefined &&
+          (!Array.isArray(parsed.adjustments) || adjustments.length !== parsed.adjustments.length)) ||
+        (parsed.activeSession != null && !activeSession)
+      ) {
+        return null;
+      }
+    }
     return {
       schemaVersion: 2,
       updatedAtMillis: Math.round(
         toNum(parsed.updatedAtMillis, toNum(parsed.exportedAtMillis, Date.now())),
       ),
-      settings: parseSettingsObject(parsed.settings as Record<string, unknown>),
-      records: parseRecordsArray(parsed.records),
-      adjustments: parseAdjustmentsArray(parsed.adjustments),
-      activeSession: parseActiveSession(parsed.activeSession),
+      settings: parseSettingsObject(settings),
+      records,
+      adjustments,
+      activeSession,
     };
   } catch {
     return null;

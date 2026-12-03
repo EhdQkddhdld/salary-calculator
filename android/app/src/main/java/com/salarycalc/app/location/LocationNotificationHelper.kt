@@ -18,6 +18,7 @@ object LocationNotificationHelper {
     private const val CHANNEL_ID = "salary_workplace_geofence"
     const val NOTIF_ID_CLOCK_IN = 2101
     const val NOTIF_ID_CLOCK_OUT = 2102
+    const val NOTIF_ID_TEST_CLOCK_OUT = 2103
 
     private val timeFmt: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
 
@@ -137,9 +138,14 @@ object LocationNotificationHelper {
         val earlierStr = formatTime(earlierSlotMillis)
         val nearStr = formatTime(nearSlotMillis)
         val exitStr = formatTime(exitMillis)
+        val clockOutAction = if (isTest) {
+            GeofenceBroadcastReceiver.ACTION_LOC_TEST_CLOCK_OUT
+        } else {
+            GeofenceBroadcastReceiver.ACTION_LOC_CLOCK_OUT_AT
+        }
 
         val opt1Intent = Intent(context, GeofenceBroadcastReceiver::class.java).apply {
-            action = GeofenceBroadcastReceiver.ACTION_LOC_CLOCK_OUT_AT
+            action = clockOutAction
             putExtra(GeofenceBroadcastReceiver.EXTRA_TIME_MILLIS, earlierSlotMillis)
         }
         val opt1Pending = PendingIntent.getBroadcast(
@@ -150,7 +156,7 @@ object LocationNotificationHelper {
         )
 
         val opt2Intent = Intent(context, GeofenceBroadcastReceiver::class.java).apply {
-            action = GeofenceBroadcastReceiver.ACTION_LOC_CLOCK_OUT_AT
+            action = clockOutAction
             putExtra(GeofenceBroadcastReceiver.EXTRA_TIME_MILLIS, nearSlotMillis)
         }
         val opt2Pending = PendingIntent.getBroadcast(
@@ -164,28 +170,37 @@ object LocationNotificationHelper {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
             putExtra(MainActivity.EXTRA_OPEN_CLOCKOUT_PROMPT, true)
         }
-        val expandPending = PendingIntent.getActivity(
-            context,
-            2123,
-            expandIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
+        val expandPending = if (isTest) {
+            openAppPendingIntent(context)
+        } else {
+            PendingIntent.getActivity(
+                context,
+                2123,
+                expandIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+        }
 
         val prefix = if (isTest) "[테스트] " else ""
+        val summary = if (isTest) {
+            "퇴근 알림 미리보기입니다. 버튼을 눌러도 근무 기록은 그대로 유지돼요."
+        } else {
+            "퇴근 기록을 $earlierStr 또는 $nearStr 중 선택하거나 앱에서 확장 선택하세요."
+        }
         val notif = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_app_launcher)
             .setContentTitle("${prefix}회사 이탈 ($exitStr) · 퇴근 시각 선택")
-            .setContentText("퇴근 기록을 $earlierStr 또는 $nearStr 중 선택하거나 앱에서 확장 선택하세요.")
+            .setContentText(summary)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setAutoCancel(true)
             .setContentIntent(expandPending)
             .addAction(0, "$earlierStr 퇴근", opt1Pending)
             .addAction(0, "$nearStr 퇴근", opt2Pending)
-            .addAction(0, "직접 선택", expandPending)
+            .addAction(0, if (isTest) "앱 열기" else "직접 선택", expandPending)
             .build()
 
         val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        nm.notify(NOTIF_ID_CLOCK_OUT, notif)
+        nm.notify(if (isTest) NOTIF_ID_TEST_CLOCK_OUT else NOTIF_ID_CLOCK_OUT, notif)
     }
 
     fun cancel(context: Context, notifId: Int) {
