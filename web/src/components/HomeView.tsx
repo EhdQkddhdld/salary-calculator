@@ -342,14 +342,13 @@ export function HomeView({
             <div className="mt-1.5 text-xs text-slate-400 tabular-nums">
               {activeSession ? (
                 <span>
-                  인정{' '}
+                  인정 출근{' '}
                   <strong className="text-slate-200">
                     {todayLocalDateStr(activeSession.recognizedStartEpochMillis) !== todayStr
                       ? '어제 '
                       : ''}
                     {formatTime(activeSession.recognizedStartEpochMillis)}
-                  </strong>{' '}
-                  (실제 {formatTime(activeSession.rawStartEpochMillis)})
+                  </strong>
                   {liveShift ? ` · 누적 ${formatHours(liveShift.totalWorkedHours)}` : ''}
                 </span>
               ) : (
