@@ -148,6 +148,7 @@ export function HistoryView({
 
   const totals = useMemo(() => {
     let totalHours = 0;
+    let totalOvertimeHours = 0;
     let totalGrossPay = 0;
     let totalNetPay = 0;
     for (const r of periodRecords) {
@@ -162,10 +163,11 @@ export function HistoryView({
       const shiftGross = regPay + b.totalExtraPay;
       const shiftNet = Math.floor(shiftGross * netFactor);
       totalHours += b.totalWorkedHours;
+      totalOvertimeHours += Math.max(0, b.totalWorkedHours - b.regularHours);
       totalGrossPay += shiftGross;
       totalNetPay += shiftNet;
     }
-    return { totalHours, totalGrossPay, totalNetPay };
+    return { totalHours, totalOvertimeHours, totalGrossPay, totalNetPay };
   }, [periodRecords, settings, netFactor]);
 
   return (
@@ -231,22 +233,28 @@ export function HistoryView({
           </button>
         </div>
 
-        <div className="mt-3 grid grid-cols-3 gap-2 text-center">
-          <div className="rounded-xl bg-[#0b1120] p-2.5">
+        <div className="mt-3 grid grid-cols-4 gap-1.5 text-center">
+          <div className="rounded-xl bg-[#0b1120] p-2">
             <div className="text-[10px] text-slate-400">기록 수</div>
             <div className="mt-0.5 tabular-nums text-sm font-bold text-white">
               {periodRecords.length}건
             </div>
           </div>
-          <div className="rounded-xl bg-[#0b1120] p-2.5">
+          <div className="rounded-xl bg-[#0b1120] p-2">
             <div className="text-[10px] text-slate-400">기간 실근무</div>
             <div className="mt-0.5 tabular-nums text-sm font-bold text-sky-300">
               {formatHours(totals.totalHours)}
             </div>
           </div>
-          <div className="rounded-xl bg-[#0b1120] p-2.5">
+          <div className="rounded-xl bg-[#0b1120] p-2">
+            <div className="text-[10px] text-slate-400">누적 OT</div>
+            <div className="mt-0.5 tabular-nums text-sm font-bold text-amber-300">
+              {formatHours(totals.totalOvertimeHours)}
+            </div>
+          </div>
+          <div className="rounded-xl bg-[#0b1120] p-2">
             <div className="text-[10px] text-slate-400">기간 총급여 (세후)</div>
-            <div className="mt-0.5 tabular-nums text-sm font-bold text-emerald-400">
+            <div className="mt-0.5 break-words tabular-nums text-sm font-bold text-emerald-400">
               {formatWon(totals.totalNetPay)}
             </div>
           </div>
