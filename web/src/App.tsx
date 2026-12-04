@@ -396,6 +396,8 @@ export function App() {
         <main className="flex-1 px-4 pb-24 pt-4">
           {tab === 'home' && (
             <HomeView
+              showAfterTax={showAfterTax}
+              onShowAfterTaxChange={handleShowAfterTaxChange}
               settings={state.settings}
               records={state.records}
               adjustments={state.adjustments}
@@ -415,6 +417,8 @@ export function App() {
 
           {tab === 'history' && (
             <HistoryView
+              showAfterTax={showAfterTax}
+              onShowAfterTaxChange={handleShowAfterTaxChange}
               settings={state.settings}
               records={state.records}
               adjustments={state.adjustments}

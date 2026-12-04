@@ -47,6 +47,7 @@ import {
 } from '../domain/models';
 import { generateId } from '../storage/stateStore';
 import { ConfirmModal, MoneyInput, ToggleSwitch } from './FormControls';
+import { PayDisplayToggle } from './PayDisplayToggle';
 
 export interface ClockOutPromptRequest {
   sessionStartMillis?: number;
@@ -54,6 +55,8 @@ export interface ClockOutPromptRequest {
 }
 
 interface HomeViewProps {
+  showAfterTax: boolean;
+  onShowAfterTaxChange: (value: boolean) => void;
   settings: SalarySettings;
   records: WorkRecord[];
   adjustments: PeriodAdjustment[];
@@ -78,6 +81,8 @@ const PRESETS = [
 ] as const;
 
 export function HomeView({
+  showAfterTax,
+  onShowAfterTaxChange,
   settings,
   records,
   adjustments,
@@ -104,7 +109,6 @@ export function HomeView({
     referenceMillis: number;
     sessionStartMillis: number;
   } | null>(null);
-  const [tickerAfterTax, setTickerAfterTax] = useState(true);
 
   useEffect(() => {
     if (!clockOutRequest) return;
@@ -404,8 +408,8 @@ export function HomeView({
             const liveGross = liveSnapshot.totalLiveWon;
             const liveNet = Math.floor(liveGross * netFactor);
             const liveTax = Math.max(0, liveGross - liveNet);
-            const displayWon = tickerAfterTax ? liveNet : liveGross;
-            const displayPerSec = tickerAfterTax
+            const displayWon = showAfterTax ? liveNet : liveGross;
+            const displayPerSec = showAfterTax
               ? liveSnapshot.perSecRate * netFactor
               : liveSnapshot.perSecRate;
             const liveNetPct =
@@ -419,18 +423,11 @@ export function HomeView({
                     <span className="rounded-md bg-emerald-500/15 px-2 py-0.5 text-xs font-bold text-emerald-300">
                       {liveSnapshot.modeLabel}
                     </span>
-                    <button
-                      id="btn-ticker-tax-mode"
-                      type="button"
-                      onClick={() => setTickerAfterTax((v) => !v)}
-                      className={`rounded-md px-2 py-0.5 text-[11px] font-bold transition ${
-                        tickerAfterTax
-                          ? 'bg-sky-500/20 text-sky-300 ring-1 ring-sky-400/50'
-                          : 'bg-slate-800 text-slate-300 ring-1 ring-white/10'
-                      }`}
-                    >
-                      {tickerAfterTax ? '세후 실수령' : '세전'}
-                    </button>
+                    <PayDisplayToggle
+                      idPrefix="btn-home-pay"
+                      showAfterTax={showAfterTax}
+                      onShowAfterTaxChange={onShowAfterTaxChange}
+                    />
                   </div>
                   <span className="tabular-nums font-mono text-base font-bold text-slate-200">
                     {liveSnapshot.timerText}
@@ -447,7 +444,7 @@ export function HomeView({
                 </div>
 
                 <div className="mt-2.5 flex flex-wrap items-center justify-between gap-1 text-xs text-slate-400 tabular-nums">
-                  {tickerAfterTax ? (
+                  {showAfterTax ? (
                     <span>
                       세전 {formatWon(liveGross)} · 세금·공제{' '}
                       <strong className="text-rose-400">
@@ -468,7 +465,7 @@ export function HomeView({
                   </span>
                 </div>
 
-                {tickerAfterTax ? (
+                {showAfterTax ? (
                   <div id="ticker-tax-gauge" className="mt-2">
                     <div className="flex h-2 w-full overflow-hidden rounded-full bg-slate-800">
                       <div
@@ -505,32 +502,25 @@ export function HomeView({
             const dailyTax = Math.max(0, dailyGross - dailyNet);
             return (
               <div className="mt-3.5 rounded-2xl bg-[#0b1120] px-4 py-3.5 ring-1 ring-white/10">
-                <div className="flex items-center justify-between text-xs text-slate-400">
-                  <div className="flex items-center gap-1.5">
-                    <span>오늘 급여 추정 (일 기본급 기준)</span>
-                    <button
-                      id="btn-ticker-tax-mode"
-                      type="button"
-                      onClick={() => setTickerAfterTax((v) => !v)}
-                      className={`rounded-md px-1.5 py-0.5 text-[10px] font-bold ${
-                        tickerAfterTax
-                          ? 'bg-sky-500/20 text-sky-300 ring-1 ring-sky-400/50'
-                          : 'bg-slate-800 text-slate-300 ring-1 ring-white/10'
-                      }`}
-                    >
-                      {tickerAfterTax ? '세후' : '세전'}
-                    </button>
+                <div className="flex items-center justify-between gap-2 text-xs text-slate-400">
+                  <div className="min-w-0">
+                    <div>오늘 급여 추정 (일 기본급 기준)</div>
+                    <div className="mt-1 tabular-nums">
+                      실근무 {formatDurationKorean(dailySummary.totalWorkedHours)}
+                    </div>
                   </div>
-                  <span className="tabular-nums">
-                    실근무 {formatDurationKorean(dailySummary.totalWorkedHours)}
-                  </span>
+                  <PayDisplayToggle
+                    idPrefix="btn-home-pay"
+                    showAfterTax={showAfterTax}
+                    onShowAfterTaxChange={onShowAfterTaxChange}
+                  />
                 </div>
                 <div className="mt-1.5 flex items-baseline justify-between gap-2">
                   <span className="tabular-nums text-3xl font-black text-white">
-                    {formatWon(tickerAfterTax ? dailyNet : dailyGross)}
+                    {formatWon(showAfterTax ? dailyNet : dailyGross)}
                   </span>
                   <span className="tabular-nums text-xs text-slate-400">
-                    {tickerAfterTax ? (
+                    {showAfterTax ? (
                       <>
                         세전 {formatWon(dailyGross)} · 공제{' '}
                         <strong className="text-rose-400">
@@ -748,10 +738,21 @@ export function HomeView({
 
             {/* 정산 기간(16~15) 일 누적 합산 + 누적액 비례 세금/공제 실수령 */}
             <div className="mt-3.5">
-              <h2 className="text-sm font-bold text-emerald-300">정산 누적 예상 실수령액</h2>
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-sm font-bold text-emerald-300">
+                  {showAfterTax ? '정산 누적 예상 실수령액' : '정산 누적 예상액 (세전)'}
+                </h2>
+                {!activeSession && !dailySummary.hasWork && (
+                  <PayDisplayToggle
+                    idPrefix="btn-home-period-pay"
+                    showAfterTax={showAfterTax}
+                    onShowAfterTaxChange={onShowAfterTaxChange}
+                  />
+                )}
+              </div>
               <div className="mt-1 flex items-baseline justify-between gap-2">
                 <div className="tabular-nums text-4xl font-black tracking-tight text-white">
-                  {formatWon(periodAccrued.netPay)}
+                  {formatWon(showAfterTax ? periodAccrued.netPay : periodAccrued.gross)}
                 </div>
                 {periodOffset === 0 && (
                   <span className="shrink-0 rounded-md bg-slate-800/90 px-2 py-0.5 text-[10px] font-semibold tabular-nums text-slate-300">
@@ -775,7 +776,9 @@ export function HomeView({
                 <p className="tabular-nums">
                   근무 {periodSummary.workDays}일 · {formatDurationKorean(periodSummary.totalWorkedHours)}
                 </p>
-                <p>근무일의 기본급과 수당을 더한 예상 실수령액이에요.</p>
+                <p>{showAfterTax
+                  ? '근무일의 기본급과 수당에서 예상 공제를 뺀 금액이에요.'
+                  : '근무일의 기본급과 수당을 더한 공제 전 예상액이에요.'}</p>
                 <p>기록 탭의 실근무 환산액과는 계산 기준이 달라요.</p>
                 {periodOffset < 0 && (
                   <p>지난 정산은 현재 급여 설정으로 다시 계산한 추정치예요.</p>
@@ -871,6 +874,7 @@ export function HomeView({
                 </div>
                 <div className="mt-2 space-y-1.5 text-xs">
                   <SummaryLine label="근로소득세 (비례)" value={formatWon(periodAccrued.incomeTax)} />
+                  <SummaryLine label="누적 예상 실수령액" value={formatWon(periodAccrued.netPay)} />
                   <SummaryLine
                     label="지방소득세 (10%)"
                     value={formatWon(periodAccrued.localIncomeTax)}

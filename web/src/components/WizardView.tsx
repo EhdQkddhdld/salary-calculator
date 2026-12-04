@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, Calculator, CheckCircle2, ChevronDown } from 'lucide-react';
 import { calibrateFromContractAndPayslip } from '../domain/calculator';
-import { formatKoreanWonReadable, formatWon } from '../domain/formatters';
+import { formatWon } from '../domain/formatters';
 import {
   createEmptyCalibrationInput,
   type PayslipCalibrationInput,
@@ -9,6 +9,7 @@ import {
   type SalarySettings,
 } from '../domain/models';
 import { DecimalInput, MoneyInput } from './FormControls';
+import { PayDisplayToggle } from './PayDisplayToggle';
 import { WIZARD_DRAFT_KEY } from '../storage/stateStore';
 
 interface WizardViewProps {
@@ -199,8 +200,9 @@ export function WizardView({
     unionFee,
   ]);
 
-  const handleQuickEstimate = () => {
-    // Do not interpret previously auto-saved payslip values as evidence for this forecast.
+  // Both the inline forecast and the report use the same annual-only input.
+  const quickEstimate = useMemo(() => {
+    if (annualSalary <= 0) return null;
     const input: PayslipCalibrationInput = {
       ...createEmptyCalibrationInput(),
       annualSalary,
@@ -209,7 +211,11 @@ export function WizardView({
       children8to20Count: currentSettings.children8to20Count,
       nonTaxableMonthly: currentSettings.nonTaxableMonthly,
     };
-    setResult(createWizardResult('quick', input, currentSettings));
+    return createWizardResult('quick', input, currentSettings);
+  }, [annualSalary, effectiveDivisor, currentSettings]);
+
+  const handleQuickEstimate = () => {
+    if (quickEstimate) setResult(quickEstimate);
   };
 
   const handleCalculatePayslip = () => {
@@ -243,6 +249,7 @@ export function WizardView({
     <div ref={reportRef} tabIndex={-1} className="scroll-mt-24 focus:outline-none">
       <CalibrationReport
         result={result}
+        showAfterTax={showAfterTax}
         onApply={() => onApplySettings(result.res.derivedSettings)}
       />
     </div>
@@ -259,7 +266,7 @@ export function WizardView({
             </div>
             <div className="mt-1 flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
               <span className="tabular-nums text-base font-extrabold text-white">
-                {showAfterTax ? '월 예상 실수령' : '월 고정급'} {formatWon(displayedMonthlyPay)}
+                {showAfterTax ? '월 예상 실수령' : '월 세전 고정급'} {formatWon(displayedMonthlyPay)}
               </span>
               <span className="tabular-nums text-xs font-semibold text-emerald-400">
                 시급 {displayedHourlyWage}
@@ -267,35 +274,11 @@ export function WizardView({
             </div>
           </div>
 
-          {/* 세전 / 세후 토글 */}
-          <div className="inline-flex shrink-0 rounded-lg bg-[#0b1120] p-0.5 ring-1 ring-white/10">
-            <button
-              id="btn-wizard-pretax"
-              type="button"
-              aria-pressed={!showAfterTax}
-              onClick={() => onShowAfterTaxChange(false)}
-              className={`rounded-md px-2 py-1 text-[11px] font-bold transition ${
-                !showAfterTax
-                  ? 'bg-emerald-500/20 text-emerald-300 ring-1 ring-emerald-400/50'
-                  : 'text-slate-400 hover:text-slate-200'
-              }`}
-            >
-              세전
-            </button>
-            <button
-              id="btn-wizard-aftertax"
-              type="button"
-              aria-pressed={showAfterTax}
-              onClick={() => onShowAfterTaxChange(true)}
-              className={`rounded-md px-2 py-1 text-[11px] font-bold transition ${
-                showAfterTax
-                  ? 'bg-sky-500/20 text-sky-300 ring-1 ring-sky-400/50'
-                  : 'text-slate-400 hover:text-slate-200'
-              }`}
-            >
-              세후
-            </button>
-          </div>
+          <PayDisplayToggle
+            idPrefix="btn-wizard"
+            showAfterTax={showAfterTax}
+            onShowAfterTaxChange={onShowAfterTaxChange}
+          />
         </div>
         <p className="app-help mt-2">
           연봉만으로 예상액을 볼 수 있어요. 직전 월급명세서가 있으면 계산값과 비교할 수 있어요.
@@ -310,10 +293,12 @@ export function WizardView({
           subtitle="계약 연봉과 연봉을 나눠 받는 횟수를 입력하세요."
         >
           <MoneyInput label="계약 연봉 (원)" value={annualSalary} onChange={setAnnualSalary} />
-          {annualSalary > 0 && (
-            <div className="tabular-nums text-xs font-medium text-sky-300">
-              {formatKoreanWonReadable(annualSalary)} · ÷{effectiveDivisor} = 월{' '}
-              {formatWon(Math.round(annualSalary / effectiveDivisor))}
+          {quickEstimate && (
+            <div aria-live="polite" className="tabular-nums text-xs font-medium text-sky-300">
+              {effectiveDivisor}분할 기준 · {showAfterTax ? '월 예상 실수령' : '월 세전'}{' '}
+              {formatWon(showAfterTax
+                ? quickEstimate.res.zeroOvertimeNetPay
+                : quickEstimate.res.contractMonthlyBase)}
             </div>
           )}
           <DivisorChips
@@ -331,7 +316,7 @@ export function WizardView({
               value={customDivisor}
               onChange={setCustomDivisor}
               integerOnly
-              suffix="개월"
+              suffix="분할"
             />
           )}
           <button
@@ -524,7 +509,7 @@ function DivisorChips({
               : 'bg-[#0b1120] text-slate-400 ring-1 ring-white/8'
           }`}
         >
-          ÷{div}
+          {div}분할
         </button>
       ))}
       <button
@@ -581,9 +566,11 @@ export function createWizardResult(
 
 function CalibrationReport({
   result,
+  showAfterTax,
   onApply,
 }: {
   result: WizardResult;
+  showAfterTax: boolean;
   onApply: () => void;
 }) {
   const { mode, res, comparison, hasContractAndEnteredFixedPay, hasTaxReference, invalidDeduction } = result;
@@ -604,7 +591,7 @@ function CalibrationReport({
           <Calculator className="h-5 w-5 text-sky-300" aria-hidden="true" />
         )}
         <h3 id="wizard-result-title" className={`text-sm font-bold ${mismatch ? 'text-amber-300' : 'text-emerald-300'}`}>
-          {exactMatch ? '입력한 명세서 실수령액과 일치' : mismatch ? '명세서 대조 결과 · 차이 있음' : '예상 실수령액 · 명세서 미검산'}
+          {exactMatch ? '입력한 명세서 실수령액과 일치' : mismatch ? '명세서 대조 결과 · 차이 있음' : '예상 급여 · 명세서 미검산'}
         </h3>
       </div>
       {!comparison && (
@@ -675,14 +662,14 @@ function CalibrationReport({
         <div className="my-2 border-t border-emerald-900/60" />
 
         <ReportRow
-          label="월 예상 실수령 (잔업 없음)"
-          value={formatWon(res.zeroOvertimeNetPay)}
+          label={showAfterTax ? '월 예상 실수령 (잔업 없음)' : '월 세전 예상액 (잔업 없음)'}
+          value={formatWon(showAfterTax ? res.zeroOvertimeNetPay : res.zeroOvertimeGrossPay)}
           bold
           valueClass="text-sky-300"
         />
         <ReportRow
-          label="상여 0.5개월 포함 예상"
-          value={formatWon(res.halfMonthBonusNetPay)}
+          label={`상여 0.5개월 포함 예상 (${showAfterTax ? '세후' : '세전'})`}
+          value={formatWon(showAfterTax ? res.halfMonthBonusNetPay : res.halfMonthBonusGrossPay)}
           valueClass="text-amber-300"
         />
       </div>

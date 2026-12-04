@@ -33,8 +33,11 @@ import {
 } from '../domain/models';
 import { generateId } from '../storage/stateStore';
 import { ConfirmModal, DecimalInput, ToggleSwitch } from './FormControls';
+import { PayDisplayToggle } from './PayDisplayToggle';
 
 interface HistoryViewProps {
+  showAfterTax: boolean;
+  onShowAfterTaxChange: (value: boolean) => void;
   settings: SalarySettings;
   records: WorkRecord[];
   adjustments: PeriodAdjustment[];
@@ -45,6 +48,8 @@ interface HistoryViewProps {
 }
 
 export function HistoryView({
+  showAfterTax,
+  onShowAfterTaxChange,
   settings,
   records,
   adjustments,
@@ -255,12 +260,23 @@ export function HistoryView({
         </div>
 
         <div className="mt-3 rounded-xl bg-[#0b1120] p-3">
-          <h2 className="text-sm font-bold text-emerald-300">실근무 환산액 합계 (세후)</h2>
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-sm font-bold text-emerald-300">
+              {showAfterTax ? '실근무 환산액 합계 (세후)' : '실근무 환산액 합계 (세전)'}
+            </h2>
+            <PayDisplayToggle
+              idPrefix="btn-history-pay"
+              showAfterTax={showAfterTax}
+              onShowAfterTaxChange={onShowAfterTaxChange}
+            />
+          </div>
           <div className="mt-0.5 text-2xl font-black tabular-nums text-white">
-            {formatWon(totals.totalNetPay)}
+            {formatWon(showAfterTax ? totals.totalNetPay : totals.totalGrossPay)}
           </div>
           <div className="app-help mt-1.5 space-y-1">
-            <p>실근무 기본급에 수당을 더하고 예상 공제액을 뺀 금액이에요.</p>
+            <p>{showAfterTax
+              ? '실근무 기본급에 수당을 더하고 예상 공제액을 뺀 금액이에요.'
+              : '실근무 기본급과 수당을 합친 공제 전 환산액이에요.'}</p>
             <p>홈의 정산 누적 예상액과는 계산 기준이 달라요.</p>
             {periodOffset < 0 && (
               <p>지난 정산은 현재 급여 설정으로 다시 계산한 추정치예요.</p>
@@ -403,12 +419,12 @@ export function HistoryView({
                   </div>
                   <div className="flex shrink-0 items-center gap-1">
                     <div className="mr-1 whitespace-nowrap text-right tabular-nums">
-                      <div className="text-[11px] text-slate-300">세후 환산액</div>
+                      <div className="text-[11px] text-slate-300">{showAfterTax ? '세후' : '세전'} 환산액</div>
                       <div className="text-sm font-bold text-emerald-400">
-                        {formatWon(shiftNet)}
+                        {formatWon(showAfterTax ? shiftNet : shiftGross)}
                       </div>
                       <div className="text-[11px] text-slate-300">
-                        세전 {formatWon(shiftGross)}
+                        {showAfterTax ? '세전' : '세후'} {formatWon(showAfterTax ? shiftGross : shiftNet)}
                       </div>
                     </div>
                     <button
@@ -476,6 +492,7 @@ export function HistoryView({
           initialDate={selectedDate ?? todayStr}
           settings={settings}
           netFactor={netFactor}
+          showAfterTax={showAfterTax}
           onClose={() => setModalMode(null)}
           onSave={(rec) => {
             if (modalMode.editing) {
@@ -631,6 +648,7 @@ function RecordFormModal({
   initialDate,
   settings,
   netFactor,
+  showAfterTax,
   onClose,
   onSave,
 }: {
@@ -638,6 +656,7 @@ function RecordFormModal({
   initialDate: string;
   settings: SalarySettings;
   netFactor: number;
+  showAfterTax: boolean;
   onClose: () => void;
   onSave: (record: WorkRecord) => void;
 }) {
@@ -828,10 +847,10 @@ function RecordFormModal({
             </span>
             <span className="text-right">
               <strong className="font-bold text-emerald-400">
-                세후 {formatWon(previewShift.net)}
+                {showAfterTax ? '세후' : '세전'} {formatWon(showAfterTax ? previewShift.net : previewShift.gross)}
               </strong>
               <span className="ml-1.5 text-[10px] text-slate-500">
-                (세전 {formatWon(previewShift.gross)})
+                ({showAfterTax ? '세전' : '세후'} {formatWon(showAfterTax ? previewShift.gross : previewShift.net)})
               </span>
             </span>
           </div>

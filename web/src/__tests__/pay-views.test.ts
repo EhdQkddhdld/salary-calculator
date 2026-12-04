@@ -29,7 +29,7 @@ describe('pay amounts in Home and History', () => {
       memo: '',
     }];
     const noop = () => undefined;
-    const shared = { settings, records, adjustments: [], activeSession: null };
+    const shared = { settings, records, adjustments: [], activeSession: null, showAfterTax: true, onShowAfterTaxChange: noop };
     const home = renderToStaticMarkup(createElement(HomeView, {
       ...shared, clockOutRequest: null, onClockOutRequestHandled: noop,
       onClockIn: noop, onClockInWithPreset: noop, onClockOut: noop,
@@ -41,12 +41,14 @@ describe('pay amounts in Home and History', () => {
     }));
 
     expect(home).toContain('정산 누적 예상 실수령액');
+    expect(home).toMatch(/id="btn-home-pay-aftertax"[^>]*aria-pressed="true"/);
     expect(home).toContain('101,444원');
     expect(home).toContain('평일 조출 수당은 실근무가 정규 시간을 넘긴 경우');
     expect(home).toContain('조출은 인정 출근 시각을 지정해요.');
     expect(home.match(/>조출<\/div>/g)).toHaveLength(3);
     expect(home).not.toMatch(/이른\s*출근/);
     expect(history).toContain('실근무 환산액 합계 (세후)');
+    expect(history).toMatch(/id="btn-history-pay-aftertax"[^>]*aria-pressed="true"/);
     expect(history).toContain('>실근무<');
     expect(history).toContain('>OT<');
     expect(history).not.toMatch(/기간 실근무|가산 근무|세후 추정/);
@@ -58,6 +60,23 @@ describe('pay amounts in Home and History', () => {
     expect(history).toContain('지난 정산');
     expect(home).not.toContain('전달 (마감)');
     expect(history).not.toContain('전달 (마감)');
+    const grossHome = renderToStaticMarkup(createElement(HomeView, {
+      ...shared, showAfterTax: false, clockOutRequest: null, onClockOutRequestHandled: noop,
+      onClockIn: noop, onClockInWithPreset: noop, onClockOut: noop,
+      onCancelActiveSession: noop, onToggleActiveHoliday: noop,
+      onAddAdjustment: noop, onDeleteAdjustment: noop, onOpenWizard: noop,
+    }));
+    const grossHistory = renderToStaticMarkup(createElement(HistoryView, {
+      ...shared, showAfterTax: false, onAddRecord: noop, onUpdateRecord: noop, onDeleteRecord: noop,
+    }));
+    expect(grossHome).toContain('정산 누적 예상액 (세전)');
+    expect(grossHome).toMatch(/id="btn-home-pay-pretax"[^>]*aria-pressed="true"/);
+    expect(grossHome).toContain('예상 세금 · 공제');
+    expect(grossHistory).toContain('실근무 환산액 합계 (세전)');
+    expect(grossHistory).toContain('세전 환산액');
+    expect(grossHistory).toMatch(/id="btn-history-pay-pretax"[^>]*aria-pressed="true"/);
+    expect(grossHistory).toContain('세후');
+
   });
 
   it('makes fractional work hours readable and rounds minute boundaries', () => {

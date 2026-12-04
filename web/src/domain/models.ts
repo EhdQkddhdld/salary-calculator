@@ -172,6 +172,8 @@ export interface PayslipCalibrationResult {
   simulatedLastMonthDeduction: number;
   simulatedLastMonthNetPay: number;
   simulatedNetPayDiff: number;
+  zeroOvertimeGrossPay: number;
+  halfMonthBonusGrossPay: number;
   zeroOvertimeNetPay: number;
   halfMonthBonusNetPay: number;
   warnings: string[];

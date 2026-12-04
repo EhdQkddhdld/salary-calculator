@@ -38,6 +38,7 @@ export function UsageGuide({ locationSupported }: { locationSupported: boolean }
           </li>
           <li>
             <h3 className="app-wrap text-sm font-semibold text-slate-100">홈과 기록 탭의 금액 읽기</h3>
+            <p className="app-help mt-1">세전·세후를 바꾸면 홈·기록·급여산출의 대표 금액에 같은 보기 기준이 적용돼요. 명세서 실제 금액은 바뀌지 않아요.</p>
             <p className="app-help mt-0.5"><strong>홈</strong>은 근무일 기본급과 수당으로 계산한 정산 누적 예상 실수령액, <strong>기록</strong>은 실제 일한 시간의 기본급과 수당에서 예상 공제를 뺀 환산액이에요.</p>
             <p className="app-help mt-1">예를 들어 하루 4시간만 일한 기록이 있다면, 기록 탭은 그 4시간을 기준으로 계산해요. 홈과 기준이 달라 두 금액이 같을 필요는 없어요.</p>
           </li>

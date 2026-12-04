@@ -474,6 +474,8 @@ export function calibrateFromContractAndPayslip(
     simulatedLastMonthDeduction: lastMonthSim.totalDeduction,
     simulatedLastMonthNetPay: lastMonthSim.netPay,
     simulatedNetPayDiff: lastMonthSim.netPay - actualNetPay,
+    zeroOvertimeGrossPay: zeroOtSim.grossPay,
+    halfMonthBonusGrossPay: halfBonusSim.grossPay,
     zeroOvertimeNetPay: zeroOtSim.netPay,
     halfMonthBonusNetPay: halfBonusSim.netPay,
     warnings,

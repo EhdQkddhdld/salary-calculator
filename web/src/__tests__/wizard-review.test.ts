@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../App';
 import { createWizardResult, WizardView } from '../components/WizardView';
+import { formatWon } from '../domain/formatters';
 import { createDefaultSalarySettings, createEmptyCalibrationInput } from '../domain/models';
 import { createInitialAppState, serializeStateJson } from '../storage/stateStore';
 
@@ -65,6 +66,26 @@ describe('wizard figures and payslip evidence', () => {
     expect(report.invalidDeduction).toBe(true);
     expect(report.comparison).toBeNull();
     expect(report.canApply).toBe(false);
+  });
+
+
+  it('shows the selected split and uses the same gross/net preview figures as the annual-only report', () => {
+    const configured = { ...settings, annualSalary: 39_000_000, annualDivisor: 13 };
+    const expected = createWizardResult('quick', {
+      ...annualOnly, annualSalary: configured.annualSalary, annualDivisor: 13,
+    }, configured).res;
+    const render = (showAfterTax: boolean) => renderToStaticMarkup(createElement(WizardView, {
+      currentSettings: configured, showAfterTax, onShowAfterTaxChange: () => {},
+      displayedMonthlyPay: 0, displayedHourlyWage: '0원', onApplySettings: () => {},
+    }));
+    const before = render(false), after = render(true);
+    for (const divisor of [12, 13, 14, 16]) expect(before).toContain(`>${divisor}분할<`);
+    expect(before).toContain('13분할 기준 · 월 세전');
+    expect(before).toContain(formatWon(expected.contractMonthlyBase));
+    expect(after).toContain('13분할 기준 · 월 예상 실수령');
+    expect(after).toContain(formatWon(expected.zeroOvertimeNetPay));
+    expect(expected.zeroOvertimeNetPay).toBeLessThan(expected.zeroOvertimeGrossPay);
+    expect(expected.halfMonthBonusNetPay).toBeLessThan(expected.halfMonthBonusGrossPay);
   });
 
   it('puts the quick forecast button before the collapsed optional detail', () => {
