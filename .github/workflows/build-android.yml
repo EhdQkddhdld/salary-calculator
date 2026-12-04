@@ -162,6 +162,9 @@ jobs:
         with:
           gradle-version: '8.9'
 
+      - name: Install the verified APK build tools
+        run: sdkmanager "build-tools;34.0.0"
+
       - name: Decode the regular release keystore
         if: env.APK_VARIANT == 'release'
         env:
@@ -207,7 +210,7 @@ jobs:
           keystore=$(mktemp "$RUNNER_TEMP/salarycalc-fixed.XXXXXX")
           trap 'rm -f "$keystore"' EXIT
           printf '%s' "$FIXED_KEYSTORE_BASE64" | base64 --decode > "$keystore"
-          build_tools=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)
+          build_tools="$ANDROID_HOME/build-tools/34.0.0"
           "$build_tools/zipalign" -p -f 4 android/app/build/outputs/apk/release/app-release-unsigned.apk "$RUNNER_TEMP/fixed-aligned.apk"
           "$build_tools/apksigner" sign --ks "$keystore" --ks-key-alias salary-fixed \
             --ks-pass env:FIXED_KEYSTORE_PASSWORD --v4-signing-enabled false \
@@ -219,9 +222,9 @@ jobs:
           TAG: ${{ steps.ver.outputs.tag }}
         run: |
           apk="$RUNNER_TEMP/$APK_NAME"
-          build_tools=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)
+          build_tools="$ANDROID_HOME/build-tools/34.0.0"
           certs=$("$build_tools/apksigner" verify --print-certs "$apk")
-          fingerprint=$(awk -F ': ' '/certificate SHA-256 digest/ {print $2}' <<< "$certs")
+          fingerprint=$(awk -F ': ' '/^Signer #[0-9]+ certificate SHA-256 digest:/ {print tolower($2)}' <<< "$certs")
           badging=$("$build_tools/aapt" dump badging "$apk")
           package=$(sed -nE "s/^package: name='([^']+)'.*/\1/p" <<< "$badging")
           version=$(sed -nE "s/^package: .*versionName='([^']+)'.*/\1/p" <<< "$badging")
@@ -235,8 +238,16 @@ jobs:
               exit 1
             fi
           fi
-          if [[ "$package" != "$expected_package" || "$version" != "${TAG#v}" || "$fingerprint" != "$expected_fingerprint" ]]; then
-            echo "::error::APK package, version or signing certificate does not match the release profile."
+          if [[ "$package" != "$expected_package" ]]; then
+            echo "::error::APK package does not match the release profile (found: $package)."
+            exit 1
+          fi
+          if [[ "$version" != "${TAG#v}" ]]; then
+            echo "::error::APK version does not match the release tag (found: $version, tag: $TAG)."
+            exit 1
+          fi
+          if [[ "$fingerprint" != "$expected_fingerprint" ]]; then
+            echo "::error::APK signing certificate does not match the release profile (found: $fingerprint)."
             exit 1
           fi
 
