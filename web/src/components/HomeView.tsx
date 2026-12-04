@@ -30,6 +30,7 @@ import {
   todayLocalDateStr,
 } from '../domain/calculator';
 import {
+  formatDurationKorean,
   formatHours,
   formatPeriodLabel,
   formatTime,
@@ -68,9 +69,9 @@ interface HomeViewProps {
 }
 
 const PRESETS = [
-  { label: '06:30', sub: '조출 2h', hour: 6, minute: 30 },
-  { label: '07:00', sub: '조출 1.5h', hour: 7, minute: 0 },
-  { label: '07:30', sub: '조출 1h', hour: 7, minute: 30 },
+  { label: '06:30', sub: '이른 출근', hour: 6, minute: 30 },
+  { label: '07:00', sub: '이른 출근', hour: 7, minute: 0 },
+  { label: '07:30', sub: '이른 출근', hour: 7, minute: 30 },
   { label: '08:30', sub: '정규', hour: 8, minute: 30 },
 ] as const;
 
@@ -507,7 +508,7 @@ export function HomeView({
               <div className="mt-3.5 rounded-2xl bg-[#0b1120] px-4 py-3.5 ring-1 ring-white/10">
                 <div className="flex items-center justify-between text-xs text-slate-400">
                   <div className="flex items-center gap-1.5">
-                    <span>오늘 일 급여 (퇴근 정산)</span>
+                    <span>오늘 급여 추정 (일 기본급 기준)</span>
                     <button
                       id="btn-ticker-tax-mode"
                       type="button"
@@ -522,7 +523,7 @@ export function HomeView({
                     </button>
                   </div>
                   <span className="tabular-nums">
-                    실근무 {formatHours(dailySummary.totalWorkedHours)}
+                    실근무 {formatDurationKorean(dailySummary.totalWorkedHours)}
                   </span>
                 </div>
                 <div className="mt-1.5 flex items-baseline justify-between gap-2">
@@ -623,6 +624,9 @@ export function HomeView({
               );
             })()}
           </div>
+          <p className="mt-2 text-xs leading-relaxed text-slate-300">
+            이른 출근은 인정 출근 시각을 지정해요. 평일 조출 수당은 실근무가 정규 시간을 넘긴 경우에만 그 초과분에 반영돼요.
+          </p>
         </div>
 
         {/* 원터치 출근하기 / 퇴근하기 버튼 (+ 출근 취소) */}
@@ -693,7 +697,7 @@ export function HomeView({
                     : 'bg-[#0b1120] text-slate-400 ring-1 ring-white/6 hover:text-slate-200'
                 }`}
               >
-                <div className="text-[11px] font-bold">이번 달 (실시간 누적)</div>
+                <div className="text-[11px] font-bold">이번 정산</div>
                 <div className="mt-0.5 tabular-nums text-[10px] opacity-80">
                   {currentPeriod.startDate.slice(5)} ~ {currentPeriod.endDate.slice(5)}
                 </div>
@@ -707,7 +711,7 @@ export function HomeView({
                     : 'bg-[#0b1120] text-slate-400 ring-1 ring-white/6 hover:text-slate-200'
                 }`}
               >
-                <div className="text-[11px] font-bold">전달 (마감)</div>
+                <div className="text-[11px] font-bold">지난 정산</div>
                 <div className="mt-0.5 tabular-nums text-[10px] opacity-80">
                   {prevPeriod.startDate.slice(5)} ~ {prevPeriod.endDate.slice(5)}
                 </div>
@@ -745,16 +749,7 @@ export function HomeView({
 
             {/* 정산 기간(16~15) 일 누적 합산 + 누적액 비례 세금/공제 실수령 */}
             <div className="mt-3.5">
-              <div className="flex items-center justify-between gap-2 text-xs">
-                <span className="font-medium text-emerald-300">
-                  {periodOffset === 0
-                    ? `${settings.periodStartDay}~${period.endDate.slice(8)} 누적 실수령 (세후)`
-                    : '해당 기간 누적 실수령 (세후)'}
-                </span>
-                <span className="tabular-nums text-[11px] text-slate-400">
-                  근무 {periodSummary.workDays}일 · {formatHours(periodSummary.totalWorkedHours)}
-                </span>
-              </div>
+              <h2 className="text-sm font-bold text-emerald-300">정산 누적 예상 실수령액</h2>
               <div className="mt-1 flex items-baseline justify-between gap-2">
                 <div className="tabular-nums text-4xl font-black tracking-tight text-white">
                   {formatWon(periodAccrued.netPay)}
@@ -777,6 +772,13 @@ export function HomeView({
                   </span>
                 )}
               </div>
+              <p className="mt-1 tabular-nums text-xs text-slate-300">
+                근무 {periodSummary.workDays}일 · {formatDurationKorean(periodSummary.totalWorkedHours)}
+              </p>
+              <p className="mt-1 text-xs leading-relaxed text-slate-300">
+                근무일의 기본급과 수당을 합산한 세후 추정액이에요. 기록 탭의 실근무 환산액과는 계산 기준이 달라요.
+                {periodOffset < 0 && ' 지난 정산은 현재 급여 설정으로 다시 계산한 추정치예요.'}
+              </p>
             </div>
 
             {/* 누적 세전 지급 vs 누적 비례 공제 요약 & 비율 바 */}
@@ -802,13 +804,13 @@ export function HomeView({
 
               <div className="grid grid-cols-2 gap-2 text-xs">
                 <div>
-                  <div className="text-[10px] text-slate-400">누적 급여 (세전)</div>
+                  <div className="text-xs text-slate-300">누적 급여 (세전)</div>
                   <div className="mt-0.5 tabular-nums text-sm font-bold text-emerald-400">
                     {formatWon(periodAccrued.gross)}
                   </div>
                 </div>
                 <div className="text-right">
-                  <div className="text-[10px] text-slate-400">비례 세금 · 공제</div>
+                  <div className="text-xs text-slate-300">예상 세금 · 공제</div>
                   <div className="mt-0.5 tabular-nums text-sm font-bold text-rose-400">
                     {periodAccrued.totalDeduction > 0
                       ? `-${formatWon(periodAccrued.totalDeduction)}`
@@ -838,7 +840,7 @@ export function HomeView({
                 <h3 className="text-xs font-bold text-slate-200">누적 지급 내역 (세전)</h3>
                 <div className="mt-2 space-y-1.5 text-xs">
                   <SummaryLine
-                    label="누적 기본급 (일 누적)"
+                    label="누적 기본급 (근무일 기준)"
                     value={formatWon(periodAccrued.baseAccrued)}
                   />
                   <SummaryLine
@@ -1047,7 +1049,7 @@ export function HomeView({
 const DAWN_NIGHT_CHIPS = [
   { label: '05:00', sub: '새벽 조출', hour: 5, minute: 0 },
   { label: '05:30', sub: '새벽 조출', hour: 5, minute: 30 },
-  { label: '06:00', sub: '조출 2.5h', hour: 6, minute: 0 },
+  { label: '06:00', sub: '이른 출근', hour: 6, minute: 0 },
   { label: '20:00', sub: '야간 출근', hour: 20, minute: 0 },
   { label: '21:00', sub: '야간 출근', hour: 21, minute: 0 },
   { label: '22:00', sub: '심야 출근', hour: 22, minute: 0 },
@@ -1353,7 +1355,7 @@ function ManualClockOutModal({
         </div>
         {shift ? (
           <div className="mt-1 tabular-nums text-[11px] text-slate-300">
-            <span>실근무 {formatHours(shift.totalWorkedHours)}</span>
+            <span>실근무 {formatDurationKorean(shift.totalWorkedHours)}</span>
             {shift.totalExtraPay > 0 && (
               <span className="ml-1.5 font-bold text-emerald-400">
                 +{formatWon(shift.totalExtraPay)}

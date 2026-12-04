@@ -11,12 +11,12 @@ import com.salarycalc.app.location.LocationConfig
 import com.salarycalc.app.location.LocationConfigStore
 import com.salarycalc.app.location.LocationNotificationHelper
 import com.salarycalc.app.location.WorkplaceGeofenceManager
-import com.salarycalc.app.widget.SalaryWidgetProvider
+import com.salarycalc.app.widget.SlimBarWidgetProvider
 import org.json.JSONObject
 import java.io.File
 
 /**
- * WebView PWA ↔ Android SharedPreferences · 4×2 홈 위젯 · 위치 Geofencing 양방향 브리지
+ * WebView PWA ↔ Android SharedPreferences · 한 줄 홈 위젯 · 위치 Geofencing 양방향 브리지
  * JS 측에서 window.SalaryNativeBridge 로 호출
  */
 class SalaryJsBridge(
@@ -37,14 +37,26 @@ class SalaryJsBridge(
     fun syncState(json: String): Boolean {
         val ok = repository.importFullStateJson(json)
         if (ok) {
-            SalaryWidgetProvider.refreshAllWidgets(context)
+            SlimBarWidgetProvider.refreshAllWidgets(context)
         }
         return ok
     }
 
     @JavascriptInterface
+    fun getPayDisplayAfterTax(): String {
+        return context.getSharedPreferences(UI_PREFS, Context.MODE_PRIVATE)
+            .getString(PAY_DISPLAY_AFTER_TAX, "").orEmpty()
+    }
+
+    @JavascriptInterface
+    fun setPayDisplayAfterTax(afterTax: Boolean): Boolean {
+        return context.getSharedPreferences(UI_PREFS, Context.MODE_PRIVATE)
+            .edit().putString(PAY_DISPLAY_AFTER_TAX, afterTax.toString()).commit()
+    }
+
+    @JavascriptInterface
     fun triggerWidgetRefresh() {
-        SalaryWidgetProvider.refreshAllWidgets(context)
+        SlimBarWidgetProvider.refreshAllWidgets(context)
     }
 
     @JavascriptInterface
@@ -167,5 +179,7 @@ class SalaryJsBridge(
 
     companion object {
         const val JS_BRIDGE_NAME = "SalaryNativeBridge"
+        private const val UI_PREFS = "salary_ui_preferences"
+        private const val PAY_DISPLAY_AFTER_TAX = "pay_display_after_tax"
     }
 }

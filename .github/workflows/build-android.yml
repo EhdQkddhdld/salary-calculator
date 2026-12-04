@@ -9,47 +9,118 @@ on:
       - 'shared/**'
       - '.github/workflows/build-android.yml'
   workflow_dispatch:
+    inputs:
+      approved_commit:
+        description: '검수 완료된 일반판의 전체 40자리 커밋 SHA (고정판만 배포)'
+        required: true
+        type: string
 
 permissions:
-  contents: write
+  contents: read
+
+concurrency:
+  group: signed-android-release
+  cancel-in-progress: false
 
 jobs:
   build:
+    # Manual fixed builds run the workflow definition on main, never on a caller-selected tag or branch.
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      APK_VARIANT: ${{ github.event_name == 'workflow_dispatch' && 'fixed' || 'release' }}
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Read app version from Gradle
-        id: ver
+      - name: Choose the exact source
+        id: source
+        env:
+          APPROVED_COMMIT: ${{ inputs.approved_commit }}
+          TRIGGER_COMMIT: ${{ github.sha }}
+        shell: bash
         run: |
-          VERSION_NAME=$(grep -oP 'versionName\s*=\s*"\K[^"]+' android/app/build.gradle.kts | head -1)
-          echo "version_name=${VERSION_NAME}" >> "$GITHUB_OUTPUT"
-          echo "Detected versionName: ${VERSION_NAME}"
+          if [[ "$APK_VARIANT" == "fixed" ]]; then
+            SHA="$APPROVED_COMMIT"
+          else
+            SHA="$TRIGGER_COMMIT"
+          fi
+          if [[ ! "$SHA" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::A full lowercase commit SHA is required."
+            exit 1
+          fi
+          echo "sha=$SHA" >> "$GITHUB_OUTPUT"
 
-      - name: Set up Node.js 22 (for offline fallback web bundle)
+      - name: Checkout exact source
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.source.outputs.sha }}
+          persist-credentials: false
+
+      - name: Verify version and release eligibility
+        id: ver
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_SHA: ${{ steps.source.outputs.sha }}
+        shell: bash
+        run: |
+          [[ "$(git rev-parse HEAD)" == "$SOURCE_SHA" ]]
+          VERSION_NAME=$(sed -nE 's/^[[:space:]]*versionName[[:space:]]*=[[:space:]]*"([^"]+)".*$/\1/p' android/app/build.gradle.kts)
+          if [[ ! "$VERSION_NAME" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Expected a single numeric Android release version."
+            exit 1
+          fi
+          TAG="v$VERSION_NAME"
+          APK="SalaryCalculator_${TAG}_${APK_VARIANT}.apk"
+          LIVE_APK="SalaryCalculator_${TAG}_release.apk"
+          if TARGET_SHA=$(gh api "repos/$GITHUB_REPOSITORY/commits/$TAG" --jq '.sha' 2>/dev/null); then
+            if [[ "$TARGET_SHA" != "$SOURCE_SHA" ]]; then
+              echo "::error::$TAG points to a different commit. Do not overwrite a reviewed release; bump the Android version."
+              exit 1
+            fi
+          elif [[ "$APK_VARIANT" == "fixed" ]]; then
+            echo "::error::The approved commit must already have a published regular release tag."
+            exit 1
+          fi
+          if ASSETS=$(gh release view "$TAG" --json assets --jq '.assets[].name' 2>/dev/null); then
+            if grep -Fxq "$APK" <<< "$ASSETS"; then
+              echo "::error::$APK already exists; refusing to replace an installable artifact."
+              exit 1
+            fi
+          elif [[ "$APK_VARIANT" == "fixed" ]]; then
+            echo "::error::Publish the regular APK before dispatching a fixed APK."
+            exit 1
+          fi
+          if [[ "$APK_VARIANT" == "fixed" ]] && ! grep -Fxq "$LIVE_APK" <<< "${ASSETS:-}"; then
+            echo "::error::The matching regular APK is missing from $TAG."
+            exit 1
+          fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "apk=$APK" >> "$GITHUB_OUTPUT"
+
+      - name: Set up Node.js 22 (for bundled web and offline fallback)
         uses: actions/setup-node@v4
         with:
           node-version: '22'
-          cache: 'npm'
+          cache: npm
           cache-dependency-path: web/package-lock.json
 
-      - name: Build & bundle web offline fallback into Android assets
+      - name: Test and bundle web into Android assets
         run: |
           cd web
           npm ci
+          npm run typecheck
           npm test
           npm run build
           cd ..
           rm -rf android/app/src/main/assets/web
           mkdir -p android/app/src/main/assets/web
-          cp -r web/dist/* android/app/src/main/assets/web/
+          cp -r web/dist/. android/app/src/main/assets/web/
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
           java-version: '17'
-          distribution: 'temurin'
+          distribution: temurin
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
@@ -60,51 +131,61 @@ jobs:
         env:
           RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
         run: |
-          if [ -z "$RELEASE_KEYSTORE_BASE64" ]; then
-            echo "::error::RELEASE_KEYSTORE_BASE64 secret is missing"
+          if [[ -z "$RELEASE_KEYSTORE_BASE64" ]]; then
+            echo "::error::Release signing is unavailable."
             exit 1
           fi
-          printf '%s' "$RELEASE_KEYSTORE_BASE64" | base64 --decode > "${{ runner.temp }}/salarycalc-release.jks"
+          umask 077
+          printf '%s' "$RELEASE_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/salarycalc-release.jks"
 
-      - name: Run Android Unit Tests & Build Signed Release APK
+      - name: Test Android and build exactly one signed APK
         working-directory: android
         env:
           RELEASE_KEYSTORE_PATH: ${{ runner.temp }}/salarycalc-release.jks
           RELEASE_KEYSTORE_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
           RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
           RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+          APK_NAME: ${{ steps.ver.outputs.apk }}
         run: |
+          if [[ "$APK_VARIANT" == "fixed" ]]; then
+            export FIXED_BUNDLE=true
+          else
+            export FIXED_BUNDLE=false
+          fi
           ./gradlew testDebugUnitTest assembleRelease --no-daemon
-          cp app/build/outputs/apk/release/app-release.apk \
-             "${{ runner.temp }}/SalaryCalculator_v${{ steps.ver.outputs.version_name }}_release.apk"
-          FIXED_BUNDLE=true ./gradlew assembleRelease --no-daemon
-          cp app/build/outputs/apk/release/app-release.apk \
-             "${{ runner.temp }}/SalaryCalculator_v${{ steps.ver.outputs.version_name }}_fixed.apk"
+          cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/$APK_NAME"
 
       - name: Clean up Release Keystore
         if: always()
-        run: rm -f "${{ runner.temp }}/salarycalc-release.jks"
+        run: rm -f "$RUNNER_TEMP/salarycalc-release.jks"
 
-      - name: Upload Signed Release APK Artifact
+      - name: Upload signed APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: SalaryCalculator_v${{ steps.ver.outputs.version_name }}
-          path: |
-            ${{ runner.temp }}/SalaryCalculator_v${{ steps.ver.outputs.version_name }}_release.apk
-            ${{ runner.temp }}/SalaryCalculator_v${{ steps.ver.outputs.version_name }}_fixed.apk
+          name: ${{ steps.ver.outputs.apk }}
+          path: ${{ runner.temp }}/${{ steps.ver.outputs.apk }}
+          if-no-files-found: error
 
-      - name: Publish Signed APK to GitHub Release
+      - name: Publish only the selected APK
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_SHA: ${{ steps.source.outputs.sha }}
+          TAG: ${{ steps.ver.outputs.tag }}
+          APK_NAME: ${{ steps.ver.outputs.apk }}
+        shell: bash
         run: |
-          TAG="v${{ steps.ver.outputs.version_name }}"
-          LIVE="${{ runner.temp }}/SalaryCalculator_v${{ steps.ver.outputs.version_name }}_release.apk"
-          FIXED="${{ runner.temp }}/SalaryCalculator_v${{ steps.ver.outputs.version_name }}_fixed.apk"
-          NOTES="자동 서명 빌드. release는 온라인에서 Pages를 열고, fixed는 APK에 넣은 화면만 사용한다."
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" "$LIVE" "$FIXED" --clobber
+            [[ "$(gh api "repos/$GITHUB_REPOSITORY/commits/$TAG" --jq '.sha')" == "$SOURCE_SHA" ]]
+            gh release upload "$TAG" "$RUNNER_TEMP/$APK_NAME"
+          elif [[ "$APK_VARIANT" == "release" ]]; then
+            gh release create "$TAG" "$RUNNER_TEMP/$APK_NAME" --target "$SOURCE_SHA" \
+              --title "급여계산기 $TAG" \
+              --notes "서명된 일반판 APK입니다. 온라인에서 최신 Pages를 열고, 오프라인에서는 앱에 포함된 화면을 사용합니다. 고정판은 일반판 검수 후 별도로 추가합니다."
           else
-            gh release create "$TAG" "$LIVE" "$FIXED" \
-              --title "급여계산기 ${TAG}" \
-              --notes "$NOTES"
+            echo "::error::The matching regular Release no longer exists."
+            exit 1
           fi
+          [[ "$(gh api "repos/$GITHUB_REPOSITORY/commits/$TAG" --jq '.sha')" == "$SOURCE_SHA" ]]
+          ASSETS=$(gh release view "$TAG" --json assets --jq '.assets[].name')
+          grep -Fxq "$APK_NAME" <<< "$ASSETS"
+          printf 'Published **%s** from `%s`.\n' "$APK_NAME" "$SOURCE_SHA" >> "$GITHUB_STEP_SUMMARY"

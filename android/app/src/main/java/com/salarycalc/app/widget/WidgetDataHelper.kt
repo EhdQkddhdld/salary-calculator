@@ -184,8 +184,8 @@ object WidgetDataHelper {
     }
 
     fun toggleWorkPendingIntent(context: Context, reqCode: Int): PendingIntent {
-        val intent = Intent(context, SalaryWidgetProvider::class.java).apply {
-            action = SalaryWidgetProvider.ACTION_TOGGLE_WORK
+        val intent = Intent(context, SlimBarWidgetProvider::class.java).apply {
+            action = SlimBarWidgetProvider.ACTION_TOGGLE_WORK
         }
         return PendingIntent.getBroadcast(
             context,
@@ -196,8 +196,8 @@ object WidgetDataHelper {
     }
 
     fun refreshPendingIntent(context: Context, reqCode: Int): PendingIntent {
-        val intent = Intent(context, SalaryWidgetProvider::class.java).apply {
-            action = SalaryWidgetProvider.ACTION_REFRESH_WIDGET
+        val intent = Intent(context, SlimBarWidgetProvider::class.java).apply {
+            action = SlimBarWidgetProvider.ACTION_REFRESH_WIDGET
         }
         return PendingIntent.getBroadcast(
             context,
@@ -280,10 +280,6 @@ object WidgetDataHelper {
 
     private fun hasAnyWidgetPlaced(context: Context): Boolean {
         val mgr = AppWidgetManager.getInstance(context)
-        val c1 = mgr.getAppWidgetIds(ComponentName(context, SalaryWidgetProvider::class.java)).isNotEmpty()
-        val c2 = mgr.getAppWidgetIds(ComponentName(context, MiniTickerWidgetProvider::class.java)).isNotEmpty()
-        val c3 = mgr.getAppWidgetIds(ComponentName(context, MiniActionWidgetProvider::class.java)).isNotEmpty()
-        val c4 = mgr.getAppWidgetIds(ComponentName(context, SlimBarWidgetProvider::class.java)).isNotEmpty()
-        return c1 || c2 || c3 || c4
+        return mgr.getAppWidgetIds(ComponentName(context, SlimBarWidgetProvider::class.java)).isNotEmpty()
     }
 }

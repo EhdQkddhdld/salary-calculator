@@ -16,6 +16,7 @@ import {
 } from '../domain/calculator';
 import {
   formatDateKorean,
+  formatDurationKorean,
   formatHours,
   formatPeriodLabel,
   formatTime,
@@ -210,7 +211,7 @@ export function HistoryView({
                 : 'bg-[#0b1120] text-slate-400 ring-1 ring-white/6 hover:text-slate-200'
             }`}
           >
-            <div className="text-[11px] font-bold">이번 달</div>
+            <div className="text-[11px] font-bold">이번 정산</div>
             <div className="mt-0.5 tabular-nums text-[10px] opacity-80">
               {currentPeriod.startDate.slice(5)} ~ {currentPeriod.endDate.slice(5)}
             </div>
@@ -224,7 +225,7 @@ export function HistoryView({
                 : 'bg-[#0b1120] text-slate-400 ring-1 ring-white/6 hover:text-slate-200'
             }`}
           >
-            <div className="text-[11px] font-bold">전달 (마감)</div>
+            <div className="text-[11px] font-bold">지난 정산</div>
             <div className="mt-0.5 tabular-nums text-[10px] opacity-80">
               {prevPeriod.startDate.slice(5)} ~ {prevPeriod.endDate.slice(5)}
             </div>
@@ -260,29 +261,34 @@ export function HistoryView({
           </button>
         </div>
 
-        <div className="mt-3 grid grid-cols-[minmax(0,.75fr)_minmax(0,1fr)_minmax(0,.9fr)_minmax(0,1.55fr)] gap-1.5 text-center">
+        <div className="mt-3 rounded-xl bg-[#0b1120] p-3">
+          <h2 className="text-sm font-bold text-emerald-300">실근무 환산액 합계 (세후 추정)</h2>
+          <div className="mt-0.5 text-2xl font-black tabular-nums text-white">
+            {formatWon(totals.totalNetPay)}
+          </div>
+          <p className="mt-1 text-xs leading-relaxed text-slate-300">
+            실제 근무시간의 기본급과 해당 수당을 더하고 공제를 추정해요. 홈의 정산 누적 예상액과는 달라요.
+            {periodOffset < 0 && ' 지난 정산은 현재 급여 설정으로 다시 계산한 추정치예요.'}
+          </p>
+        </div>
+
+        <div className="mt-3 grid grid-cols-3 gap-1.5 text-center">
           <div className="rounded-xl bg-[#0b1120] p-2">
-            <div className="text-[10px] text-slate-400">기록 수</div>
+            <div className="text-xs text-slate-300">기록 수</div>
             <div className="mt-0.5 tabular-nums text-sm font-bold text-white">
               {periodRecords.length}건
             </div>
           </div>
           <div className="rounded-xl bg-[#0b1120] p-2">
-            <div className="text-[10px] text-slate-400">기간 실근무</div>
+            <div className="text-xs text-slate-300">기간 실근무</div>
             <div className="mt-0.5 tabular-nums text-sm font-bold text-sky-300">
-              {formatHours(totals.totalHours)}
+              {formatDurationKorean(totals.totalHours)}
             </div>
           </div>
           <div className="rounded-xl bg-[#0b1120] p-2">
-            <div className="text-[10px] text-slate-400">누적 OT</div>
+            <div className="text-xs text-slate-300">가산 근무</div>
             <div className="mt-0.5 tabular-nums text-sm font-bold text-amber-300">
-              {formatHours(totals.totalOvertimeHours)}
-            </div>
-          </div>
-          <div className="rounded-xl bg-[#0b1120] p-2">
-            <div className="text-[10px] text-slate-400">기간 총급여 (세후)</div>
-            <div className="mt-0.5 whitespace-nowrap text-[clamp(11px,3.6vw,14px)] font-bold tabular-nums text-emerald-400">
-              {formatWon(totals.totalNetPay)}
+              {formatDurationKorean(totals.totalOvertimeHours)}
             </div>
           </div>
         </div>
@@ -378,6 +384,7 @@ export function HistoryView({
               settings,
             );
             const dateStr = recordDate(rec);
+            const endDateStr = localDateFromMillis(rec.endEpochMillis);
             const regPay = b.regularHours > 0 ? Math.round(b.regularHours * settings.hourlyWage) : 0;
             const shiftGross = regPay + b.totalExtraPay;
             const shiftNet = Math.floor(shiftGross * netFactor);
@@ -388,9 +395,10 @@ export function HistoryView({
               >
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
-                    <div className="flex items-center gap-2">
-                      <span className="text-sm font-bold text-white">
-                        {formatDateKorean(dateStr)}
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                      <span className="text-sm font-bold text-white">{formatDateKorean(dateStr)}</span>
+                      <span className="text-xs font-semibold text-sky-300">
+                        {formatDurationKorean(b.totalWorkedHours)}
                       </span>
                       {rec.isHoliday && (
                         <span className="rounded-md bg-amber-500/20 px-1.5 py-0.5 text-[10px] font-bold text-amber-300">
@@ -398,17 +406,19 @@ export function HistoryView({
                         </span>
                       )}
                     </div>
-                    <div className="mt-0.5 tabular-nums text-xs text-slate-400">
-                      인정 {formatTime(rec.recognizedStartEpochMillis)} ~{' '}
-                      {formatTime(rec.endEpochMillis)} (실근무 {formatHours(b.totalWorkedHours)})
+                    <div className="mt-0.5 tabular-nums text-xs text-slate-300">
+                      인정 {formatTime(rec.recognizedStartEpochMillis)} →{' '}
+                      {endDateStr !== dateStr && `${formatDateKorean(endDateStr)} `}
+                      {formatTime(rec.endEpochMillis)}
                     </div>
                   </div>
                   <div className="flex shrink-0 items-center gap-1">
                     <div className="mr-1 whitespace-nowrap text-right tabular-nums">
+                      <div className="text-[11px] text-slate-300">세후 환산액</div>
                       <div className="text-sm font-bold text-emerald-400">
                         {formatWon(shiftNet)}
                       </div>
-                      <div className="text-[10px] text-slate-500">
+                      <div className="text-[11px] text-slate-300">
                         세전 {formatWon(shiftGross)}
                       </div>
                     </div>

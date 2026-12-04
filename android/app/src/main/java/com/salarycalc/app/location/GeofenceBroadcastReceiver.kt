@@ -7,7 +7,7 @@ import com.google.android.gms.location.Geofence
 import com.google.android.gms.location.GeofencingEvent
 import com.salarycalc.app.data.SalaryRepository
 import com.salarycalc.app.domain.SalaryCalculator
-import com.salarycalc.app.widget.SalaryWidgetProvider
+import com.salarycalc.app.widget.SlimBarWidgetProvider
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -170,8 +170,8 @@ class GeofenceBroadcastReceiver : BroadcastReceiver() {
     }
 
     private fun notifyAppAndWidget(context: Context) {
-        SalaryWidgetProvider.refreshAllWidgets(context)
-        val notifyIntent = Intent(SalaryWidgetProvider.ACTION_STATE_CHANGED).apply {
+        SlimBarWidgetProvider.refreshAllWidgets(context)
+        val notifyIntent = Intent(SlimBarWidgetProvider.ACTION_STATE_CHANGED).apply {
             setPackage(context.packageName)
         }
         context.sendBroadcast(notifyIntent)

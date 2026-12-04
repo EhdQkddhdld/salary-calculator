@@ -41,6 +41,8 @@ export interface SalaryNativeBridgeApi {
   getState(): string;
   syncState(json: string): boolean;
   triggerWidgetRefresh(): void;
+  getPayDisplayAfterTax?(): string;
+  setPayDisplayAfterTax?(afterTax: boolean): boolean;
   shareBackupJson?(json: string, filename: string): boolean;
   getAppInfo?(): string;
   getLocationConfig?(): string;
@@ -234,6 +236,40 @@ export function parseActiveSession(obj: unknown): ActiveSession | null {
   };
 }
 
+// 백업은 이전 버전에서 버전 정보가 없거나, 1/2로 명시했을 수 있다.
+function isSupportedBackupVersion(version: unknown): boolean {
+  return version === undefined || version === 1 || version === 2;
+}
+
+function backupEpochMillis(value: unknown): number | null {
+  // 이전 내보내기의 숫자 문자열은 허용하되 boolean/null 등은 숫자로 강제 변환하지 않는다.
+  const n = typeof value === 'string' && /^\d+$/.test(value) ? Number(value) : value;
+  return typeof n === 'number' &&
+    Number.isSafeInteger(n) &&
+    n > 0 &&
+    n <= 8_640_000_000_000_000
+    ? n
+    : null;
+}
+
+function hasValidBackupShiftTimes(value: unknown, isActive: boolean): boolean {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  const shift = value as Record<string, unknown>;
+  const recognized = backupEpochMillis(
+    shift.recognizedStartEpochMillis !== undefined || isActive
+      ? shift.recognizedStartEpochMillis
+      : shift.startEpochMillis,
+  );
+  if (recognized === null) return false;
+  if (shift.rawStartEpochMillis !== undefined && backupEpochMillis(shift.rawStartEpochMillis) === null) {
+    return false;
+  }
+  if (isActive) return true;
+  const end = backupEpochMillis(shift.endEpochMillis);
+  // rawStart is capture metadata; a manual correction can move the recognized work interval.
+  return end !== null && end > recognized;
+}
+
 /**
  * v1.3.0 JSON 백업 파일 또는 Android 브리지 스냅샷 파싱
  */
@@ -244,6 +280,7 @@ export function parseStateJson(
   try {
     const parsed = JSON.parse(jsonText) as Record<string, unknown>;
     if (!parsed || typeof parsed !== 'object' || !parsed.settings) return null;
+    if (validateBackup && !isSupportedBackupVersion(parsed.schemaVersion)) return null;
     const settings = parsed.settings as Record<string, unknown>;
     const records = parseRecordsArray(parsed.records);
     const adjustments = parseAdjustmentsArray(parsed.adjustments);
@@ -259,9 +296,11 @@ export function parseStateJson(
         !hasSalarySettings ||
         !Array.isArray(parsed.records) ||
         records.length !== parsed.records.length ||
+        !parsed.records.every((record) => hasValidBackupShiftTimes(record, false)) ||
         (parsed.adjustments !== undefined &&
           (!Array.isArray(parsed.adjustments) || adjustments.length !== parsed.adjustments.length)) ||
-        (parsed.activeSession != null && !activeSession)
+        (parsed.activeSession != null &&
+          (!activeSession || !hasValidBackupShiftTimes(parsed.activeSession, true)))
       ) {
         return null;
       }
@@ -355,7 +394,7 @@ export function loadInitialState(): AppStateSnapshot {
 }
 
 /**
- * 상태 영속화: localStorage 저장 + Android 브리지(SharedPreferences + 4×2 위젯 즉시 갱신)
+ * 상태 영속화: localStorage 저장 + Android 브리지(SharedPreferences + 홈 위젯 즉시 갱신)
  */
 export function persistState(state: AppStateSnapshot): AppStateSnapshot {
   const stamped: AppStateSnapshot = {

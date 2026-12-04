@@ -35,7 +35,7 @@ import com.salarycalc.app.data.SalaryRepository
 import com.salarycalc.app.location.GeofenceBroadcastReceiver
 import com.salarycalc.app.location.LocationConfigStore
 import com.salarycalc.app.location.WorkplaceGeofenceManager
-import com.salarycalc.app.widget.SalaryWidgetProvider
+import com.salarycalc.app.widget.SlimBarWidgetProvider
 import org.json.JSONObject
 
 /**
@@ -43,7 +43,7 @@ import org.json.JSONObject
  * - 온라인: GitHub Pages PWA 최신 버전 로드 (UI/기능 수정 시 APK 재설치 불필요)
  * - 오프라인/로드 실패: APK 내장 assets/web 정적 번들로 자동 fallback
  * - Android 15 Edge-to-Edge WindowInsets(상태바/펀치홀/네비바/키보드) 자동 안전 여백 적용
- * - 4×2 홈 화면 위젯 + 위치 기반 출퇴근(Geofencing) 양방향 실시간 동기화
+ * - 한 줄 홈 화면 위젯 + 위치 기반 출퇴근(Geofencing) 양방향 실시간 동기화
  */
 class MainActivity : ComponentActivity() {
 
@@ -90,7 +90,7 @@ class MainActivity : ComponentActivity() {
 
     private val widgetStateReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
-            if (intent?.action == SalaryWidgetProvider.ACTION_STATE_CHANGED) {
+            if (intent?.action == SlimBarWidgetProvider.ACTION_STATE_CHANGED) {
                 pushNativeStateToWebView()
             }
         }
@@ -245,7 +245,7 @@ class MainActivity : ComponentActivity() {
             }
         })
 
-        val filter = IntentFilter(SalaryWidgetProvider.ACTION_STATE_CHANGED)
+        val filter = IntentFilter(SlimBarWidgetProvider.ACTION_STATE_CHANGED)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             registerReceiver(widgetStateReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
         } else {
@@ -276,7 +276,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        SalaryWidgetProvider.refreshAllWidgets(this)
+        SlimBarWidgetProvider.refreshAllWidgets(this)
         WorkplaceGeofenceManager.restoreGeofence(this) {
             if (!isDestroyed && pageReady) {
                 pushLocationStatusToWebView(locationStore.exportStatusJson())

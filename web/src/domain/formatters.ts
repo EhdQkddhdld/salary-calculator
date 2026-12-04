@@ -24,6 +24,15 @@ export function formatHours(hours: number): string {
   return `${hours.toFixed(2)}h`;
 }
 
+/** Readable work duration without decimal-hour mental arithmetic. */
+export function formatDurationKorean(hours: number): string {
+  const totalMinutes = Number.isFinite(hours) ? Math.max(0, Math.round(hours * 60)) : 0;
+  const wholeHours = Math.floor(totalMinutes / 60);
+  const minutes = totalMinutes % 60;
+  if (!wholeHours) return `${minutes}분`;
+  return minutes ? `${wholeHours}시간 ${minutes}분` : `${wholeHours}시간`;
+}
+
 export function formatTime(epochMillis: number): string {
   const d = new Date(epochMillis);
   return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;

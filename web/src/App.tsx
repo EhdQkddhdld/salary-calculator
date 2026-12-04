@@ -31,13 +31,26 @@ import {
 
 type NavTab = 'home' | 'history' | 'wizard' | 'settings';
 
-const PATCH_NOTE_ID = '2.2.14';
+const PATCH_NOTE_ID = '2.2.16';
 const PATCH_SEEN_KEY = 'salarycalc.patchNotesSeen';
+const AFTER_TAX_KEY = 'salarycalc.wizardShowAfterTax';
 
 export function App() {
   const [state, setState] = useState<AppStateSnapshot>(() => loadInitialState());
   const [tab, setTab] = useState<NavTab>('home');
-  const [showAfterTax, setShowAfterTax] = useState(false);
+  const [showAfterTax, setShowAfterTax] = useState(() => {
+    try {
+      const nativeChoice = window.SalaryNativeBridge?.getPayDisplayAfterTax?.();
+      if (nativeChoice === 'true' || nativeChoice === 'false') return nativeChoice === 'true';
+    } catch {
+      // Older and unavailable bridges use the per-origin browser preference.
+    }
+    try {
+      return window.localStorage.getItem(AFTER_TAX_KEY) === 'true';
+    } catch {
+      return false;
+    }
+  });
   const [toast, setToast] = useState<string | null>(null);
   const [clockOutRequest, setClockOutRequest] = useState<ClockOutPromptRequest | null>(null);
   const [showPatchNotes, setShowPatchNotes] = useState(false);
@@ -60,6 +73,20 @@ export function App() {
     minimumFractionDigits: Number.isInteger(displayedPay.hourly) ? 0 : 2,
     maximumFractionDigits: 2,
   })}원`;
+
+  const handleShowAfterTaxChange = useCallback((next: boolean) => {
+    setShowAfterTax(next);
+    try {
+      window.SalaryNativeBridge?.setPayDisplayAfterTax?.(next);
+    } catch {
+      // The browser preference remains usable if the native bridge is unavailable.
+    }
+    try {
+      window.localStorage.setItem(AFTER_TAX_KEY, String(next));
+    } catch {
+      // Keep the current-session preference if local storage is unavailable.
+    }
+  }, []);
 
   const showToast = useCallback((msg: string) => {
     setToast(msg);
@@ -297,7 +324,7 @@ export function App() {
               <h1 className="text-lg font-extrabold tracking-tight text-white">월급 계산기</h1>
               <p className="text-[11px] text-slate-400">
                 {bridgeActive
-                  ? 'Android 4×2 위젯 실시간 동기화'
+                  ? 'Android 홈 위젯 실시간 동기화'
                   : '기기 로컬 전용 · 2026 간이세액표'}
               </p>
             </div>
@@ -323,16 +350,15 @@ export function App() {
         {showPatchNotes && (
           <div className="fixed inset-0 z-[80] flex items-end justify-center bg-black/70 p-4 sm:items-center">
             <div className="w-full max-w-sm rounded-2xl bg-[#172033] p-5 ring-1 ring-white/10">
-              <p className="text-[11px] font-semibold text-emerald-300">v2.2.15</p>
+              <p className="text-[11px] font-semibold text-emerald-300">v{PATCH_NOTE_ID}</p>
               <h2 className="mt-1 text-lg font-extrabold text-white">패치 내역</h2>
               <ul className="mt-3 space-y-2 text-sm leading-relaxed text-slate-200">
-                <li>자동 출근 알림 내용은 출근완료~. 제목은 그대로예요.</li>
-                <li>수동 출근 알림은 출근 했나요?</li>
-                <li>자동 퇴근 알림 내용은 퇴근완료~. 잘못되면 알림에서 취소할 수 있어요.</li>
-                <li>퇴근을 물어볼 때랑 수동 퇴근은 퇴근 했나요?</li>
+                <li>연봉만 넣고 예상액을 볼 수 있고, 명세서 검산 여부는 따로 표시해요.</li>
+                <li>세전·세후 선택을 앱을 닫아도 기억해요.</li>
+                <li>정산 예상액과 근무시간 환산액을 구분하고 백업 검사를 강화했어요.</li>
               </ul>
-              <p className="mt-3 text-[11px] leading-relaxed text-slate-400">
-                알림 문구는 이번 앱을 설치한 뒤부터 바뀌어요. 회사 벗어날 때 물어보기를 끄면 자동으로 퇴근이 기록돼요.
+              <p className="mt-3 text-xs leading-relaxed text-slate-300">
+                Android는 한 줄 위젯만 제공해요. 기존 두 줄 위젯을 썼다면 업데이트 후 한 줄 위젯을 다시 추가해 주세요.
               </p>
               <button
                 type="button"
@@ -382,7 +408,7 @@ export function App() {
             <WizardView
               currentSettings={settings}
               showAfterTax={showAfterTax}
-              onShowAfterTaxChange={setShowAfterTax}
+              onShowAfterTaxChange={handleShowAfterTaxChange}
               displayedMonthlyPay={displayedPay.monthly}
               displayedHourlyWage={displayedHourlyWage}
               onApplySettings={handleApplyWizardSettings}

@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
-import { AlertTriangle, Calculator, CheckCircle2 } from 'lucide-react';
+import { AlertTriangle, Calculator, CheckCircle2, ChevronDown } from 'lucide-react';
 import { calibrateFromContractAndPayslip } from '../domain/calculator';
 import { formatKoreanWonReadable, formatWon } from '../domain/formatters';
 import {
+  createEmptyCalibrationInput,
   type PayslipCalibrationInput,
   type PayslipCalibrationResult,
   type SalarySettings,
@@ -24,6 +25,7 @@ interface WizardDraft {
   annualDivisor: number;
   grossPay: number;
   totalDeduction: number;
+  confirmZeroDeduction: boolean;
   baseSalary: number;
   preservation: number;
   overtimePay: number;
@@ -49,6 +51,7 @@ function loadWizardDraft(s: SalarySettings): WizardDraft {
     annualDivisor: s.annualDivisor,
     grossPay: 0,
     totalDeduction: 0,
+    confirmZeroDeduction: false,
     baseSalary: s.baseSalary,
     preservation: s.preservationAllowance,
     overtimePay: 0,
@@ -101,6 +104,7 @@ export function WizardView({
   // ── 직전 월급명세서 1~5블록 (로컬 자동 임시저장) ──
   const [grossPay, setGrossPay] = useState(initialDraft.grossPay);
   const [totalDeduction, setTotalDeduction] = useState(initialDraft.totalDeduction);
+  const [confirmZeroDeduction, setConfirmZeroDeduction] = useState(initialDraft.confirmZeroDeduction);
   const [baseSalary, setBaseSalary] = useState(initialDraft.baseSalary);
   const [preservation, setPreservation] = useState(initialDraft.preservation);
   const [overtimePay, setOvertimePay] = useState(initialDraft.overtimePay);
@@ -124,7 +128,13 @@ export function WizardView({
   const [employmentInsurance, setEmploymentInsurance] = useState(initialDraft.employmentInsurance);
   const [unionFee, setUnionFee] = useState(initialDraft.unionFee);
 
-  const [result, setResult] = useState<PayslipCalibrationResult | null>(null);
+  const [result, setResult] = useState<WizardResult | null>(null);
+
+  useEffect(() => {
+    if (!result) return;
+    reportRef.current?.focus({ preventScroll: true });
+    reportRef.current?.scrollIntoView({ block: 'start' });
+  }, [result]);
 
   const effectiveDivisor = useCustomDivisor
     ? Math.min(24, Math.max(1, Math.trunc(customDivisor) || 12))
@@ -139,11 +149,13 @@ export function WizardView({
   };
 
   useEffect(() => {
+    setResult(null);
     saveDraft({
       annualSalary,
       annualDivisor: effectiveDivisor,
       grossPay,
       totalDeduction,
+      confirmZeroDeduction,
       baseSalary,
       preservation,
       overtimePay,
@@ -167,6 +179,7 @@ export function WizardView({
     effectiveDivisor,
     grossPay,
     totalDeduction,
+    confirmZeroDeduction,
     baseSalary,
     preservation,
     overtimePay,
@@ -186,30 +199,20 @@ export function WizardView({
     unionFee,
   ]);
 
-  const handleCalculatePayslip = () => {
-    saveDraft({
+  const handleQuickEstimate = () => {
+    // Do not interpret previously auto-saved payslip values as evidence for this forecast.
+    const input: PayslipCalibrationInput = {
+      ...createEmptyCalibrationInput(),
       annualSalary,
       annualDivisor: effectiveDivisor,
-      grossPay,
-      totalDeduction,
-      baseSalary,
-      preservation,
-      overtimePay,
-      overtimeHours,
-      nightHours,
-      holidayHours,
-      holidayOvertimeHours,
-      incomeTax,
-      localIncomeTax,
-      dependentsCount,
-      childrenCount,
-      nonTaxable,
-      healthBase,
-      healthLtc,
-      nationalPension,
-      employmentInsurance,
-      unionFee,
-    });
+      dependentsCount: currentSettings.dependentsCount,
+      children8to20Count: currentSettings.children8to20Count,
+      nonTaxableMonthly: currentSettings.nonTaxableMonthly,
+    };
+    setResult(createWizardResult('quick', input, currentSettings));
+  };
+
+  const handleCalculatePayslip = () => {
     const input: PayslipCalibrationInput = {
       annualSalary,
       annualDivisor: effectiveDivisor,
@@ -233,11 +236,17 @@ export function WizardView({
       unionFee,
       nonTaxableMonthly: nonTaxable,
     };
-    setResult(calibrateFromContractAndPayslip(input, currentSettings));
-    window.setTimeout(() => {
-      reportRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    }, 60);
+    setResult(createWizardResult('detail', input, currentSettings, confirmZeroDeduction));
   };
+
+  const renderReport = () => result && (
+    <div ref={reportRef} tabIndex={-1} className="scroll-mt-24 focus:outline-none">
+      <CalibrationReport
+        result={result}
+        onApply={() => onApplySettings(result.res.derivedSettings)}
+      />
+    </div>
+  );
 
   return (
     <div className="space-y-4">
@@ -245,12 +254,12 @@ export function WizardView({
       <section className="rounded-2xl bg-[#111827] p-4 ring-1 ring-white/8">
         <div className="flex items-start justify-between gap-2">
           <div>
-            <div className="text-xs font-medium text-slate-400">
-              연봉 + 월급명세서 급여 산출
+            <div className="text-xs font-medium text-slate-300">
+              현재 적용된 급여
             </div>
             <div className="mt-1 flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
               <span className="tabular-nums text-base font-extrabold text-white">
-                월 고정 {formatWon(displayedMonthlyPay)}
+                {showAfterTax ? '월 예상 실수령' : '월 고정급'} {formatWon(displayedMonthlyPay)}
               </span>
               <span className="tabular-nums text-xs font-semibold text-emerald-400">
                 시급 {displayedHourlyWage}
@@ -288,17 +297,17 @@ export function WizardView({
             </button>
           </div>
         </div>
-        <p className="mt-2 text-[11px] leading-relaxed text-slate-400">
-          계약 연봉만 입력해도 자동 산출되며, 직전 월급명세서를 함께 적으면 실제 통상시급과 세금을
-          오차 없이 맞춰 드려요. (입력 중 자동 임시저장)
+        <p className="mt-2 text-xs leading-relaxed text-slate-300">
+          연봉만으로 예상액을 볼 수 있어요. 직전 월급명세서가 있으면 계산값과 비교할 수 있어요.
+          입력 내용은 이 기기에 임시 저장돼요.
         </p>
       </section>
 
       {/* 단일 통합 화면: 근로계약서 연봉 + 직전 월급명세서 5블록 */}
       <div className="space-y-3.5">
         <WizardCard
-          title="0. 근로계약서 연봉"
-          subtitle="계약 연봉과 분할 기준(÷12 / ÷13 / ÷14 / ÷16 / 직접)을 선택해 주세요."
+          title="연봉으로 빠르게 계산"
+          subtitle="계약 연봉과 연봉을 나눠 받는 횟수를 입력하세요."
         >
           <MoneyInput label="계약 연봉 (원)" value={annualSalary} onChange={setAnnualSalary} />
           {annualSalary > 0 && (
@@ -325,135 +334,166 @@ export function WizardView({
               suffix="개월"
             />
           )}
+          <button
+            id="btn-wizard-quick-estimate"
+            type="button"
+            disabled={annualSalary <= 0}
+            onClick={handleQuickEstimate}
+            className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-emerald-500 px-3 py-3 text-sm font-bold text-slate-950 hover:bg-emerald-400 disabled:cursor-not-allowed disabled:bg-slate-700 disabled:text-slate-200"
+          >
+            <Calculator className="h-4 w-4" aria-hidden="true" />
+            예상액 보기
+          </button>
         </WizardCard>
 
-        <WizardCard
-          title="1. 직전 명세서 합계 (검산용 · 선택)"
-          subtitle="지급총액과 공제총액을 입력하면 오타 및 0원 오차 재현을 자동 검산합니다."
-        >
-          <div className="grid grid-cols-2 gap-2.5">
-            <MoneyInput label="지급총액 (원)" value={grossPay} onChange={setGrossPay} />
-            <MoneyInput label="공제총액 (원)" value={totalDeduction} onChange={setTotalDeduction} />
+        {result?.mode === 'quick' && renderReport()}
+
+        <details className="group rounded-2xl bg-[#111827] p-4 ring-1 ring-white/8">
+          <summary className="flex min-h-10 cursor-pointer list-none items-center justify-between gap-2 text-sm font-bold text-white [&::-webkit-details-marker]:hidden">
+            <span>명세서로 정밀 검산 <span className="ml-1 text-xs font-medium text-slate-300">선택</span></span>
+            <ChevronDown className="h-4 w-4 shrink-0 text-slate-300 group-open:rotate-180" aria-hidden="true" />
+          </summary>
+          <div className="mt-3 space-y-3.5">
+            <WizardCard
+              title="1. 직전 명세서 합계"
+              subtitle="지급총액과 공제총액을 모두 입력하면 실제 실수령액과 비교합니다."
+            >
+              <div className="grid grid-cols-2 gap-2.5">
+                <MoneyInput label="지급총액 (원)" value={grossPay} onChange={setGrossPay} />
+                <MoneyInput
+                  label="공제총액 (원)"
+                  value={totalDeduction}
+                  onChange={(amount) => {
+                    setTotalDeduction(amount);
+                    setConfirmZeroDeduction(false);
+                  }}
+                />
+              </div>
+              {totalDeduction === 0 && (
+                <label className="flex min-h-10 cursor-pointer items-center gap-2 text-xs text-slate-300">
+                  <input
+                    type="checkbox"
+                    className="size-4 accent-emerald-500"
+                    checked={confirmZeroDeduction}
+                    onChange={(event) => setConfirmZeroDeduction(event.target.checked)}
+                  />
+                  명세서 공제총액이 실제로 0원이에요
+                </label>
+              )}
+            </WizardCard>
+
+            <WizardCard
+              title="2. 지급 내역 (선택)"
+              subtitle="명세서 지급란의 기준급 · 보전수당 · 연장수당 합계를 그대로 입력해 주세요."
+            >
+              <MoneyInput label="기준급 (원)" value={baseSalary} onChange={setBaseSalary} />
+              <MoneyInput
+                label="보전수당 (원, 없으면 비움)"
+                value={preservation}
+                onChange={setPreservation}
+              />
+              <MoneyInput label="연장수당 합계 (원)" value={overtimePay} onChange={setOvertimePay} />
+            </WizardCard>
+
+            <WizardCard
+              title="3. 4종 연장 시간 (통상시급 자동 역산 · 선택)"
+              subtitle="연장(1.5배)·야간(+0.5배)·휴일(1.5배)·휴일연장(2.0배) 시간으로 통상시급 1.0배를 역산합니다."
+            >
+              <div className="grid grid-cols-2 gap-2.5">
+                <DecimalInput
+                  label="연장 (1.5배)"
+                  value={overtimeHours}
+                  onChange={setOvertimeHours}
+                  suffix="h"
+                />
+                <DecimalInput
+                  label="야간 (+0.5배)"
+                  value={nightHours}
+                  onChange={setNightHours}
+                  suffix="h"
+                />
+                <DecimalInput
+                  label="휴일 (1.5배)"
+                  value={holidayHours}
+                  onChange={setHolidayHours}
+                  suffix="h"
+                />
+                <DecimalInput
+                  label="휴일연장 (2.0배)"
+                  value={holidayOvertimeHours}
+                  onChange={setHolidayOvertimeHours}
+                  suffix="h"
+                />
+              </div>
+            </WizardCard>
+
+            <WizardCard
+              title="4. 세금 (2026 국세청 간이세액표 자동 판정 · 선택)"
+              subtitle="직전 소득세를 입력하면 80% / 100% / 120% 원천징수 구간과 보정 계수를 자동 산출합니다."
+            >
+              <div className="grid grid-cols-2 gap-2.5">
+                <MoneyInput label="소득세 (원)" value={incomeTax} onChange={setIncomeTax} />
+                <MoneyInput
+                  label="지방소득세 (원)"
+                  value={localIncomeTax}
+                  onChange={setLocalIncomeTax}
+                />
+                <DecimalInput
+                  label="부양가족 (본인포함)"
+                  value={dependentsCount}
+                  onChange={setDependentsCount}
+                  integerOnly
+                  suffix="명"
+                />
+                <DecimalInput
+                  label="8~20세 자녀 수"
+                  value={childrenCount}
+                  onChange={setChildrenCount}
+                  integerOnly
+                  suffix="명"
+                />
+              </div>
+              <MoneyInput
+                label="월 비과세액 (식대 등, 없으면 0)"
+                value={nonTaxable}
+                onChange={setNonTaxable}
+              />
+            </WizardCard>
+
+            <WizardCard
+              title="5. 4대보험 · 회비 (선택)"
+              subtitle="비워두면 2026 표준 요율로 자동 계산되고, 입력하면 명세서 고정 공제액으로 맞춰집니다."
+            >
+              <div className="grid grid-cols-2 gap-2.5">
+                <MoneyInput label="건강보험료 (원)" value={healthBase} onChange={setHealthBase} />
+                <MoneyInput label="노인장기 건보 (원)" value={healthLtc} onChange={setHealthLtc} />
+                <MoneyInput
+                  label="국민연금 (원)"
+                  value={nationalPension}
+                  onChange={setNationalPension}
+                />
+                <MoneyInput
+                  label="고용보험료 (원)"
+                  value={employmentInsurance}
+                  onChange={setEmploymentInsurance}
+                />
+              </div>
+              <MoneyInput label="회비 / 기타 고정공제 (원)" value={unionFee} onChange={setUnionFee} />
+            </WizardCard>
+
+            <button
+              id="btn-wizard-calculate"
+              type="button"
+              onClick={handleCalculatePayslip}
+              disabled={Math.max(annualSalary, grossPay, baseSalary, preservation) <= 0}
+              className="flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-emerald-500 py-3.5 text-sm font-bold text-slate-950 transition hover:bg-emerald-400 active:scale-[0.99] disabled:cursor-not-allowed disabled:bg-slate-700 disabled:text-slate-200"
+            >
+              <Calculator className="h-4 w-4" />
+              <span>입력한 조건으로 계산</span>
+            </button>
+            {result?.mode === 'detail' && renderReport()}
           </div>
-        </WizardCard>
-
-        <WizardCard
-          title="2. 지급 내역 (선택)"
-          subtitle="명세서 지급란의 기준급 · 보전수당 · 연장수당 합계를 그대로 입력해 주세요."
-        >
-          <MoneyInput label="기준급 (원)" value={baseSalary} onChange={setBaseSalary} />
-          <MoneyInput
-            label="보전수당 (원, 없으면 비움)"
-            value={preservation}
-            onChange={setPreservation}
-          />
-          <MoneyInput label="연장수당 합계 (원)" value={overtimePay} onChange={setOvertimePay} />
-        </WizardCard>
-
-        <WizardCard
-          title="3. 4종 연장 시간 (통상시급 자동 역산 · 선택)"
-          subtitle="연장(1.5배)·야간(+0.5배)·휴일(1.5배)·휴일연장(2.0배) 시간으로 통상시급 1.0배를 역산합니다."
-        >
-          <div className="grid grid-cols-2 gap-2.5">
-            <DecimalInput
-              label="연장 (1.5배)"
-              value={overtimeHours}
-              onChange={setOvertimeHours}
-              suffix="h"
-            />
-            <DecimalInput
-              label="야간 (+0.5배)"
-              value={nightHours}
-              onChange={setNightHours}
-              suffix="h"
-            />
-            <DecimalInput
-              label="휴일 (1.5배)"
-              value={holidayHours}
-              onChange={setHolidayHours}
-              suffix="h"
-            />
-            <DecimalInput
-              label="휴일연장 (2.0배)"
-              value={holidayOvertimeHours}
-              onChange={setHolidayOvertimeHours}
-              suffix="h"
-            />
-          </div>
-        </WizardCard>
-
-        <WizardCard
-          title="4. 세금 (2026 국세청 간이세액표 자동 판정 · 선택)"
-          subtitle="직전 소득세를 입력하면 80% / 100% / 120% 원천징수 구간과 보정 계수를 자동 산출합니다."
-        >
-          <div className="grid grid-cols-2 gap-2.5">
-            <MoneyInput label="소득세 (원)" value={incomeTax} onChange={setIncomeTax} />
-            <MoneyInput
-              label="지방소득세 (원)"
-              value={localIncomeTax}
-              onChange={setLocalIncomeTax}
-            />
-            <DecimalInput
-              label="부양가족 (본인포함)"
-              value={dependentsCount}
-              onChange={setDependentsCount}
-              integerOnly
-              suffix="명"
-            />
-            <DecimalInput
-              label="8~20세 자녀 수"
-              value={childrenCount}
-              onChange={setChildrenCount}
-              integerOnly
-              suffix="명"
-            />
-          </div>
-          <MoneyInput
-            label="월 비과세액 (식대 등, 없으면 0)"
-            value={nonTaxable}
-            onChange={setNonTaxable}
-          />
-        </WizardCard>
-
-        <WizardCard
-          title="5. 4대보험 · 회비 (선택)"
-          subtitle="비워두면 2026 표준 요율로 자동 계산되고, 입력하면 명세서 고정 공제액으로 맞춰집니다."
-        >
-          <div className="grid grid-cols-2 gap-2.5">
-            <MoneyInput label="건강보험료 (원)" value={healthBase} onChange={setHealthBase} />
-            <MoneyInput label="노인장기 건보 (원)" value={healthLtc} onChange={setHealthLtc} />
-            <MoneyInput
-              label="국민연금 (원)"
-              value={nationalPension}
-              onChange={setNationalPension}
-            />
-            <MoneyInput
-              label="고용보험료 (원)"
-              value={employmentInsurance}
-              onChange={setEmploymentInsurance}
-            />
-          </div>
-          <MoneyInput label="회비 / 기타 고정공제 (원)" value={unionFee} onChange={setUnionFee} />
-        </WizardCard>
-
-        <button
-          id="btn-wizard-calculate"
-          type="button"
-          onClick={handleCalculatePayslip}
-          className="flex w-full items-center justify-center gap-2 rounded-2xl bg-emerald-500 py-3.5 text-sm font-bold text-slate-950 transition hover:bg-emerald-400 active:scale-[0.99]"
-        >
-          <Calculator className="h-4 w-4" />
-          <span>자동 산출 · 검산하기</span>
-        </button>
-
-        <div ref={reportRef}>
-          {result && (
-            <CalibrationReport
-              res={result}
-              onApply={() => onApplySettings(result.derivedSettings)}
-            />
-          )}
-        </div>
+        </details>
       </div>
     </div>
   );
@@ -477,7 +517,8 @@ function DivisorChips({
           key={div}
           type="button"
           onClick={() => onSelectFixed(div)}
-          className={`rounded-lg py-2 text-xs font-bold transition ${
+          aria-pressed={!useCustomDivisor && annualDivisor === div}
+          className={`min-h-11 rounded-lg py-2 text-xs font-bold transition ${
             !useCustomDivisor && annualDivisor === div
               ? 'bg-sky-500/20 text-sky-300 ring-1 ring-sky-400/60'
               : 'bg-[#0b1120] text-slate-400 ring-1 ring-white/8'
@@ -489,7 +530,8 @@ function DivisorChips({
       <button
         type="button"
         onClick={onSelectCustom}
-        className={`rounded-lg py-2 text-xs font-bold transition ${
+        aria-pressed={useCustomDivisor}
+        className={`min-h-11 rounded-lg py-2 text-xs font-bold transition ${
           useCustomDivisor
             ? 'bg-sky-500/20 text-sky-300 ring-1 ring-sky-400/60'
             : 'bg-[#0b1120] text-slate-400 ring-1 ring-white/8'
@@ -501,39 +543,87 @@ function DivisorChips({
   );
 }
 
+interface WizardResult {
+  mode: 'quick' | 'detail';
+  res: PayslipCalibrationResult;
+  comparison: { actualNet: number; diff: number } | null;
+  hasContractAndEnteredFixedPay: boolean;
+  hasTaxReference: boolean;
+  invalidDeduction: boolean;
+  canApply: boolean;
+}
+
+export function createWizardResult(
+  mode: WizardResult['mode'],
+  input: PayslipCalibrationInput,
+  currentSettings: SalarySettings,
+  confirmZeroDeduction = false,
+): WizardResult {
+  const res = calibrateFromContractAndPayslip(input, currentSettings);
+  const isDetailed = mode === 'detail';
+  const invalidDeduction = isDetailed && input.grossPay > 0 && input.totalDeduction > input.grossPay;
+  const canCompare = isDetailed && input.grossPay > 0 && !invalidDeduction &&
+    (input.totalDeduction > 0 || (input.totalDeduction === 0 && confirmZeroDeduction));
+  const actualNet = input.grossPay - input.totalDeduction;
+
+  return {
+    mode,
+    res,
+    comparison: canCompare ? { actualNet, diff: res.simulatedLastMonthNetPay - actualNet } : null,
+    hasContractAndEnteredFixedPay: isDetailed && input.annualSalary > 0 &&
+      (input.baseSalary > 0 || input.preservationAllowance > 0),
+    hasTaxReference: isDetailed && input.incomeTax > 0 &&
+      Math.max(0, (input.grossPay || res.payslipFixedBase + input.overtimePay) - input.nonTaxableMonthly) >= 1_060_000,
+    invalidDeduction,
+    canApply: !invalidDeduction && (isDetailed || !currentSettings.isConfigured),
+  };
+}
+
 function CalibrationReport({
-  res,
+  result,
   onApply,
 }: {
-  res: PayslipCalibrationResult;
+  result: WizardResult;
   onApply: () => void;
 }) {
-  const exactMatch = Math.abs(res.simulatedNetPayDiff) <= 20;
+  const { mode, res, comparison, hasContractAndEnteredFixedPay, hasTaxReference, invalidDeduction } = result;
+  const exactMatch = comparison?.diff === 0;
+  const mismatch = comparison !== null && !exactMatch;
 
   return (
     <section
-      className={`rounded-2xl bg-[#0a1f24] p-4 ring-1 ${
-        exactMatch ? 'ring-emerald-500/50' : 'ring-amber-400/50'
-      }`}
+      aria-labelledby="wizard-result-title"
+      className={`rounded-2xl bg-[#0a1f24] p-4 ring-1 ${mismatch ? 'ring-amber-400/50' : 'ring-emerald-500/50'}`}
     >
       <div className="flex items-center gap-2">
         {exactMatch ? (
-          <CheckCircle2 className="h-5 w-5 text-emerald-400" />
+          <CheckCircle2 className="h-5 w-5 text-emerald-400" aria-hidden="true" />
+        ) : mismatch ? (
+          <AlertTriangle className="h-5 w-5 text-amber-300" aria-hidden="true" />
         ) : (
-          <AlertTriangle className="h-5 w-5 text-amber-300" />
+          <Calculator className="h-5 w-5 text-sky-300" aria-hidden="true" />
         )}
-        <h3 className={`text-sm font-bold ${exactMatch ? 'text-emerald-300' : 'text-amber-300'}`}>
-          {exactMatch ? '교차 검산 완료 (정밀 일치)' : '교차 산출 결과 (차이 확인 필요)'}
+        <h3 id="wizard-result-title" className={`text-sm font-bold ${mismatch ? 'text-amber-300' : 'text-emerald-300'}`}>
+          {exactMatch ? '입력한 명세서 실수령액과 일치' : mismatch ? '명세서 대조 결과 · 차이 있음' : '예상 실수령액 · 명세서 미검산'}
         </h3>
       </div>
+      {!comparison && (
+        <p className="mt-2 text-xs leading-relaxed text-slate-300">
+          {invalidDeduction
+            ? '공제총액이 지급총액보다 커요. 명세서의 두 금액을 확인해 주세요.'
+            : mode === 'quick'
+              ? '연봉과 분할 기준에 따른 추정치예요. 명세서 수치와 비교하지 않았어요.'
+              : '명세서 지급총액과 공제총액을 모두 입력해야 실제 금액과 비교할 수 있어요.'}
+        </p>
+      )}
 
       <div className="mt-3 space-y-2 text-xs">
         <ReportRow label="월 고정 기본임금" value={formatWon(res.payslipFixedBase)} bold />
-        {res.contractMonthlyBase > 0 && (
+        {hasContractAndEnteredFixedPay && (
           <ReportRow
-            label="  · 계약서 교차 검증"
+            label="계약서 월 환산액 대비"
             value={
-              Math.abs(res.contractVsPayslipDiff) < 100
+              res.contractVsPayslipDiff === 0
                 ? `계약서 ÷${res.derivedSettings.annualDivisor} 일치`
                 : `계약서 대비 ${res.contractVsPayslipDiff > 0 ? '+' : '-'}${formatWon(Math.abs(res.contractVsPayslipDiff))}`
             }
@@ -555,11 +645,13 @@ function CalibrationReport({
           }
         />
         <ReportRow
-          label="소득세 판정 (2026 간이세액표)"
+          label="소득세 계산 기준"
           value={
-            Math.abs(res.taxCalibrationFactor - 1.0) < 0.001
-              ? `${res.matchedWithholdingPercent}% (정확 일치)`
-              : `${res.matchedWithholdingPercent}% × 보정 ${res.taxCalibrationFactor.toFixed(4)}`
+            !hasTaxReference
+              ? `${res.matchedWithholdingPercent}% (기본값)`
+              : Math.abs(res.taxCalibrationFactor - 1.0) < 0.001
+                ? `${res.matchedWithholdingPercent}% (입력값 기준 추정)`
+                : `${res.matchedWithholdingPercent}% × 보정 ${res.taxCalibrationFactor.toFixed(4)}`
           }
           valueClass="text-sky-300"
         />
@@ -568,35 +660,28 @@ function CalibrationReport({
           value={`${(res.detectedEmploymentRate * 100).toFixed(2)}%`}
         />
 
-        <div className="my-2 border-t border-emerald-900/60" />
-
-        <ReportRow
-          label="직전 명세서 재현 실수령"
-          value={formatWon(res.simulatedLastMonthNetPay)}
-          bold
-        />
-        {res.payslipActualNetPay > 0 && (
-          <ReportRow
-            label="  · 명세서 실제 대비 오차"
-            value={
-              res.simulatedNetPayDiff === 0
-                ? '오차 0원'
-                : `${res.simulatedNetPayDiff > 0 ? '+' : '-'}${formatWon(Math.abs(res.simulatedNetPayDiff))}`
-            }
-            valueClass={exactMatch ? 'text-emerald-400' : 'text-amber-300'}
-          />
+        {comparison && (
+          <div className="space-y-2 border-t border-emerald-900/60 pt-2">
+            <ReportRow label="명세서 실수령액" value={formatWon(comparison.actualNet)} bold />
+            <ReportRow label="같은 급여 조건으로 계산한 금액" value={formatWon(res.simulatedLastMonthNetPay)} />
+            <ReportRow
+              label="명세서와의 차이"
+              value={comparison.diff === 0 ? '0원' : `${comparison.diff > 0 ? '+' : '-'}${formatWon(Math.abs(comparison.diff))}`}
+              valueClass={exactMatch ? 'text-emerald-400' : 'text-amber-300'}
+            />
+          </div>
         )}
 
         <div className="my-2 border-t border-emerald-900/60" />
 
         <ReportRow
-          label="예상 · 잔업 0시간 월 실수령"
+          label="월 예상 실수령 (잔업 없음)"
           value={formatWon(res.zeroOvertimeNetPay)}
           bold
           valueClass="text-sky-300"
         />
         <ReportRow
-          label="예상 · 명절(+0.5개월) 상여 달"
+          label="상여 0.5개월 포함 예상"
           value={formatWon(res.halfMonthBonusNetPay)}
           valueClass="text-amber-300"
         />
@@ -610,14 +695,16 @@ function CalibrationReport({
         </ul>
       )}
 
+      {result.canApply && (
       <button
         id="btn-wizard-apply"
         type="button"
         onClick={onApply}
         className="mt-4 w-full rounded-xl bg-emerald-500 py-3 text-sm font-bold text-slate-950 transition hover:bg-emerald-400"
       >
-        이 급여 프로필로 저장하기
+        {mode === 'quick' ? '이 예상 설정으로 시작하기' : '이 급여 프로필로 저장하기'}
       </button>
+      )}
     </section>
   );
 }
@@ -635,7 +722,7 @@ function WizardCard({
     <section className="space-y-3 rounded-2xl bg-[#111827] p-4 ring-1 ring-white/8">
       <div>
         <h3 className="text-sm font-bold text-sky-300">{title}</h3>
-        <p className="mt-0.5 text-[11px] text-slate-400">{subtitle}</p>
+        <p className="mt-0.5 text-xs leading-relaxed text-slate-300">{subtitle}</p>
       </div>
       {children}
     </section>
@@ -655,8 +742,8 @@ function ReportRow({
 }) {
   return (
     <div className="flex items-center justify-between gap-2">
-      <span className={bold ? 'font-bold text-white' : 'text-slate-400'}>{label}</span>
-      <span className={`tabular-nums ${bold ? 'font-bold' : 'font-medium'} ${valueClass}`}>
+      <span className={bold ? 'font-bold text-white' : 'text-slate-300'}>{label}</span>
+      <span className={`text-right tabular-nums ${bold ? 'font-bold' : 'font-medium'} ${valueClass}`}>
         {value}
       </span>
     </div>
