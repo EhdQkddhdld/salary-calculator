@@ -65,6 +65,12 @@ npm run build     # 프로덕션 빌드 (web/dist)
 npm run dev       # 로컬 개발 서버
 ```
 
+### Android 고정판 배포
+
+일반판 배포와 검수를 마친 뒤 GitHub Actions의 **Build Android Bridge APK**를 `main`에서 실행하고 `approved_commit`에 일반판 릴리스 태그의 전체 커밋 SHA를 입력합니다. 고정판 다운로드는 `SalaryCalculator_vX.Y.Z_fixed_upgrade.apk`입니다.
+
+고정판은 기존 `com.salarycalc.app.fixed`의 서명 키를 계속 사용합니다. 저장소 Actions Secrets에 기존 고정판 PKCS#12 키의 Base64 값 `FIXED_KEYSTORE_BASE64`와 비밀번호 `FIXED_KEYSTORE_PASSWORD`를 등록합니다. 워크플로가 앱 ID와 두 판의 서명 인증서를 각각 검증한 뒤 업로드합니다.
+
 ### 안드로이드 브리지 APK
 ```bash
 # 1) 웹앱 오프라인 fallback 번들 동기화

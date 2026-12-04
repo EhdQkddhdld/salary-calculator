@@ -1,0 +1,78 @@
+--- a/android/app/build.gradle.kts
++++ b/android/app/build.gradle.kts
+@@ -10,3 +10,3 @@
+     defaultConfig {
+-        applicationId = "com.salarycalc.app"
++        applicationId = "com.salarycalc.app.fixed"
+         minSdk = 26
+@@ -19,3 +19,3 @@
+             "WEBAPP_URL",
+-            "\"https://ehdqkddhdld.github.io/salary-calculator/\""
++            "\"https://appassets.androidplatform.net/assets/web/index.html\""
+         )
+--- a/android/app/src/main/AndroidManifest.xml
++++ b/android/app/src/main/AndroidManifest.xml
+@@ -4,3 +4,2 @@
+     <!-- GitHub Pages 최신 PWA 자동 반영용 (오프라인 시 내장 번들 자동 fallback, 급여 데이터 외부 전송 없음) -->
+-    <uses-permission android:name="android.permission.INTERNET" />
+     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+@@ -15,3 +14,3 @@
+     <application
+-        android:allowBackup="true"
++        android:allowBackup="false"
+         android:icon="@drawable/ic_app_launcher"
+@@ -50,6 +49,6 @@
+             <intent-filter>
+-                <action android:name="com.salarycalc.app.ACTION_GEOFENCE_EVENT" />
+-                <action android:name="com.salarycalc.app.ACTION_LOC_CLOCK_IN" />
+-                <action android:name="com.salarycalc.app.ACTION_LOC_CANCEL_CLOCK_IN" />
+-                <action android:name="com.salarycalc.app.ACTION_LOC_CLOCK_OUT_AT" />
++                <action android:name="com.salarycalc.app.fixed.ACTION_GEOFENCE_EVENT" />
++                <action android:name="com.salarycalc.app.fixed.ACTION_LOC_CLOCK_IN" />
++                <action android:name="com.salarycalc.app.fixed.ACTION_LOC_CANCEL_CLOCK_IN" />
++                <action android:name="com.salarycalc.app.fixed.ACTION_LOC_CLOCK_OUT_AT" />
+             </intent-filter>
+--- a/android/app/src/main/res/values/strings.xml
++++ b/android/app/src/main/res/values/strings.xml
+@@ -3,3 +3,3 @@
+     <string name="widget_refresh_label">근무 정보 새로고침</string>
+-    <string name="app_name">월급 계산기</string>
++    <string name="app_name">월급 계산기 고정판</string>
+     <string name="widget_slim_bar_name">슬림 티커 바 (가로 4칸)</string>
+--- a/android/app/src/main/java/com/salarycalc/app/MainActivity.kt
++++ b/android/app/src/main/java/com/salarycalc/app/MainActivity.kt
+@@ -155,2 +155,5 @@
+             webViewClient = object : WebViewClient() {
++                override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean =
++                    request.url.toString() != LOCAL_BUNDLE_URL
++
+                 override fun shouldInterceptRequest(
+--- a/android/app/src/main/java/com/salarycalc/app/location/GeofenceBroadcastReceiver.kt
++++ b/android/app/src/main/java/com/salarycalc/app/location/GeofenceBroadcastReceiver.kt
+@@ -180,8 +180,8 @@
+     companion object {
+-        const val ACTION_GEOFENCE_EVENT = "com.salarycalc.app.ACTION_GEOFENCE_EVENT"
+-        const val ACTION_LOC_CLOCK_IN = "com.salarycalc.app.ACTION_LOC_CLOCK_IN"
+-        const val ACTION_LOC_CANCEL_CLOCK_IN = "com.salarycalc.app.ACTION_LOC_CANCEL_CLOCK_IN"
+-        const val ACTION_LOC_CLOCK_OUT_AT = "com.salarycalc.app.ACTION_LOC_CLOCK_OUT_AT"
+-        const val ACTION_LOC_CANCEL_CLOCK_OUT = "com.salarycalc.app.ACTION_LOC_CANCEL_CLOCK_OUT"
+-        const val ACTION_LOC_TEST_CLOCK_OUT = "com.salarycalc.app.ACTION_LOC_TEST_CLOCK_OUT"
++        const val ACTION_GEOFENCE_EVENT = "com.salarycalc.app.fixed.ACTION_GEOFENCE_EVENT"
++        const val ACTION_LOC_CLOCK_IN = "com.salarycalc.app.fixed.ACTION_LOC_CLOCK_IN"
++        const val ACTION_LOC_CANCEL_CLOCK_IN = "com.salarycalc.app.fixed.ACTION_LOC_CANCEL_CLOCK_IN"
++        const val ACTION_LOC_CLOCK_OUT_AT = "com.salarycalc.app.fixed.ACTION_LOC_CLOCK_OUT_AT"
++        const val ACTION_LOC_CANCEL_CLOCK_OUT = "com.salarycalc.app.fixed.ACTION_LOC_CANCEL_CLOCK_OUT"
++        const val ACTION_LOC_TEST_CLOCK_OUT = "com.salarycalc.app.fixed.ACTION_LOC_TEST_CLOCK_OUT"
+         const val EXTRA_TIME_MILLIS = "extra_time_millis"
+--- a/android/app/src/main/java/com/salarycalc/app/widget/SlimBarWidgetProvider.kt
++++ b/android/app/src/main/java/com/salarycalc/app/widget/SlimBarWidgetProvider.kt
+@@ -73,6 +73,6 @@
+     companion object {
+-        const val ACTION_TOGGLE_WORK = "com.salarycalc.app.ACTION_TOGGLE_WORK"
+-        const val ACTION_REFRESH_WIDGET = "com.salarycalc.app.ACTION_REFRESH_WIDGET"
+-        const val ACTION_STATE_CHANGED = "com.salarycalc.app.ACTION_STATE_CHANGED"
++        const val ACTION_TOGGLE_WORK = "com.salarycalc.app.fixed.ACTION_TOGGLE_WORK"
++        const val ACTION_REFRESH_WIDGET = "com.salarycalc.app.fixed.ACTION_REFRESH_WIDGET"
++        const val ACTION_STATE_CHANGED = "com.salarycalc.app.fixed.ACTION_STATE_CHANGED"
+
+         fun refreshAllWidgets(context: Context) {
