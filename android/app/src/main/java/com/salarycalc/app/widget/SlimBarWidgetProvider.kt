@@ -5,10 +5,8 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
-import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
-import android.util.SizeF
 import android.view.View
 import android.widget.RemoteViews
 import android.widget.Toast
@@ -16,8 +14,9 @@ import com.salarycalc.app.R
 import com.salarycalc.app.data.SalaryRepository
 import java.time.Instant
 import java.time.ZoneId
+import java.util.Locale
 
-/** 가로 2~4칸, 세로 1칸 크기에 맞춰 정보를 더 보여 주는 위젯. */
+/** 가로 4칸, 세로 1칸 고정 슬림 바. 근무 상태와 무관하게 숫자 슬롯을 유지한다. */
 class SlimBarWidgetProvider : AppWidgetProvider() {
 
     override fun onUpdate(
@@ -88,95 +87,73 @@ class SlimBarWidgetProvider : AppWidgetProvider() {
             }
         }
 
-        private const val MEDIUM_MIN_WIDTH_DP = 168f
-        private const val WIDE_MIN_WIDTH_DP = 228f
-        private const val WIDGET_HEIGHT_DP = 36f
-
-        private enum class Width { SMALL, MEDIUM, WIDE }
-
-        private fun widthFor(sizeDp: Float): Width = when {
-            sizeDp >= WIDE_MIN_WIDTH_DP -> Width.WIDE
-            sizeDp >= MEDIUM_MIN_WIDTH_DP -> Width.MEDIUM
-            else -> Width.SMALL
-        }
-
         private fun updateWidget(
             context: Context,
             appWidgetManager: AppWidgetManager,
             appWidgetId: Int,
             snap: WidgetDisplaySnapshot
         ) {
-            val views = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                RemoteViews(
-                    mapOf(
-                        SizeF(104f, WIDGET_HEIGHT_DP) to buildViews(context, snap, Width.SMALL),
-                        SizeF(MEDIUM_MIN_WIDTH_DP, WIDGET_HEIGHT_DP) to buildViews(context, snap, Width.MEDIUM),
-                        SizeF(WIDE_MIN_WIDTH_DP, WIDGET_HEIGHT_DP) to buildViews(context, snap, Width.WIDE)
-                    )
-                )
-            } else {
-                val widthDp = appWidgetManager.getAppWidgetOptions(appWidgetId)
-                    .getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH)
-                buildViews(context, snap, widthFor(widthDp.toFloat()))
-            }
-            appWidgetManager.updateAppWidget(appWidgetId, views)
+            appWidgetManager.updateAppWidget(appWidgetId, buildViews(context, snap))
         }
 
-        private fun buildViews(
-            context: Context,
-            snap: WidgetDisplaySnapshot,
-            width: Width
-        ): RemoteViews {
+        private fun buildViews(context: Context, snap: WidgetDisplaySnapshot): RemoteViews {
             val views = RemoteViews(context.packageName, R.layout.widget_slim_bar)
-            val showTimer = width != Width.SMALL
-            val showTotal = width == Width.WIDE
             views.setOnClickPendingIntent(
                 R.id.slim_body_area,
                 WidgetDataHelper.openAppPendingIntent(context, 2230)
             )
             views.setOnClickPendingIntent(
+                R.id.slim_refresh_btn,
+                WidgetDataHelper.refreshPendingIntent(context, 2231)
+            )
+            views.setOnClickPendingIntent(
                 R.id.slim_action_button,
                 WidgetDataHelper.toggleWorkPendingIntent(context, 2232)
             )
-            views.setOnClickPendingIntent(
-                R.id.slim_timer_area,
-                WidgetDataHelper.refreshPendingIntent(context, 2231)
-            )
-            views.setViewVisibility(R.id.slim_timer_area, if (showTimer) View.VISIBLE else View.GONE)
-            views.setViewVisibility(R.id.slim_sub, if (showTotal) View.VISIBLE else View.GONE)
-            val todayAmount = "${WidgetDataHelper.wonFormat.format(snap.todayNetWon)}원"
-            views.setTextViewText(R.id.slim_amount, todayAmount)
-            views.setContentDescription(R.id.slim_amount, "오늘 세후 급여 $todayAmount")
+
+            val today = "${WidgetDataHelper.wonFormat.format(snap.todayNetWon)}원"
+            views.setTextViewText(R.id.slim_amount, today)
+            views.setContentDescription(R.id.slim_amount, "오늘 세후 급여 $today")
             views.setTextViewText(R.id.slim_sub, "누적 ${WidgetDataHelper.wonFormat.format(snap.accruedNetPay)}원")
+            views.setProgressBar(R.id.slim_tax_bar, 100, snap.netPct, false)
+            views.setViewVisibility(
+                R.id.slim_tax_bar, if (snap.todayGrossWon > 0L) View.VISIBLE else View.INVISIBLE
+            )
 
             val active = snap.active
             val live = snap.live
-            if (active != null && live != null) {
-                views.setTextViewText(R.id.slim_action_button, "퇴근")
-                views.setInt(R.id.slim_action_button, "setBackgroundResource", R.drawable.widget_btn_clock_out)
-                if (live.isPendingStart) {
-                    val recTime = Instant.ofEpochMilli(active.recognizedStartEpochMillis)
-                        .atZone(ZoneId.systemDefault())
-                        .format(WidgetDataHelper.timeFormat)
-                    views.setViewVisibility(R.id.slim_chronometer, View.GONE)
-                    views.setViewVisibility(R.id.slim_timer_idle, View.VISIBLE)
-                    views.setTextViewText(R.id.slim_timer_idle, "$recTime 대기")
-                } else {
-                    val elapsedMs = (snap.nowMillis - active.recognizedStartEpochMillis).coerceAtLeast(0L)
-                    views.setViewVisibility(R.id.slim_timer_idle, View.GONE)
-                    views.setViewVisibility(R.id.slim_chronometer, View.VISIBLE)
-                    views.setChronometer(
-                        R.id.slim_chronometer, SystemClock.elapsedRealtime() - elapsedMs, null, showTimer
-                    )
-                }
+            val working = active != null && live != null
+            val started = working && live?.isPendingStart == false
+            views.setTextViewText(R.id.slim_status_badge, if (working) {
+                if (active?.isHoliday == true) "휴일" else "근무"
+            } else "퇴근")
+            views.setInt(
+                R.id.slim_status_badge, "setBackgroundResource",
+                if (working) R.drawable.widget_badge_working else R.drawable.widget_badge_idle
+            )
+            views.setTextViewText(R.id.slim_action_button, if (working) "퇴근" else "출근")
+            views.setInt(
+                R.id.slim_action_button, "setBackgroundResource",
+                if (working) R.drawable.widget_btn_clock_out else R.drawable.widget_btn_clock_in
+            )
+
+            val elapsedBase = if (started && active != null) {
+                SystemClock.elapsedRealtime() - (snap.nowMillis - active.recognizedStartEpochMillis).coerceAtLeast(0L)
             } else {
-                views.setTextViewText(R.id.slim_action_button, "출근")
-                views.setInt(R.id.slim_action_button, "setBackgroundResource", R.drawable.widget_btn_clock_in)
-                views.setChronometer(R.id.slim_chronometer, SystemClock.elapsedRealtime(), null, false)
-                views.setViewVisibility(R.id.slim_chronometer, View.GONE)
-                views.setViewVisibility(R.id.slim_timer_idle, View.VISIBLE)
-                views.setTextViewText(R.id.slim_timer_idle, "근무 전")
+                SystemClock.elapsedRealtime()
             }
+            val idleTimer = if (working && !started && active != null) {
+                Instant.ofEpochMilli(active.recognizedStartEpochMillis).atZone(ZoneId.systemDefault())
+                    .format(WidgetDataHelper.timeFormat) + " 대기"
+            } else "00:00:00"
+
+            views.setChronometer(R.id.slim_chronometer, elapsedBase, null, started)
+            views.setTextViewText(R.id.slim_timer_idle, idleTimer)
+            views.setViewVisibility(R.id.slim_chronometer, if (started) View.VISIBLE else View.INVISIBLE)
+            views.setViewVisibility(R.id.slim_timer_idle, if (started) View.INVISIBLE else View.VISIBLE)
+            views.setTextViewText(R.id.slim_rate, String.format(Locale.KOREA, "+%.2f원/초", snap.perSecNetRate))
+            // Keep the measured slot even if no live rate is shown after clock-out.
+            views.setViewVisibility(R.id.slim_rate, if (started) View.VISIBLE else View.INVISIBLE)
             return views
         }
     }
