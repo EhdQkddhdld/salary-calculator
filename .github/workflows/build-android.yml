@@ -162,9 +162,6 @@ jobs:
         with:
           gradle-version: '8.9'
 
-      - name: Install the verified APK build tools
-        run: sdkmanager "build-tools;34.0.0"
-
       - name: Decode the regular release keystore
         if: env.APK_VARIANT == 'release'
         env:
@@ -211,6 +208,9 @@ jobs:
           trap 'rm -f "$keystore"' EXIT
           printf '%s' "$FIXED_KEYSTORE_BASE64" | base64 --decode > "$keystore"
           build_tools="$ANDROID_HOME/build-tools/34.0.0"
+          if [[ ! -x "$build_tools/apksigner" ]]; then
+            build_tools=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)
+          fi
           "$build_tools/zipalign" -p -f 4 android/app/build/outputs/apk/release/app-release-unsigned.apk "$RUNNER_TEMP/fixed-aligned.apk"
           "$build_tools/apksigner" sign --ks "$keystore" --ks-key-alias salary-fixed \
             --ks-pass env:FIXED_KEYSTORE_PASSWORD --v4-signing-enabled false \
@@ -223,6 +223,9 @@ jobs:
         run: |
           apk="$RUNNER_TEMP/$APK_NAME"
           build_tools="$ANDROID_HOME/build-tools/34.0.0"
+          if [[ ! -x "$build_tools/apksigner" ]]; then
+            build_tools=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)
+          fi
           certs=$("$build_tools/apksigner" verify --print-certs "$apk")
           fingerprint=$(awk -F ': ' '/^Signer #[0-9]+ certificate SHA-256 digest:/ {print tolower($2)}' <<< "$certs")
           badging=$("$build_tools/aapt" dump badging "$apk")
