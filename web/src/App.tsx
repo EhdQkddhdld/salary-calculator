@@ -422,7 +422,6 @@ export function App() {
               onAddRecord={handleAddRecord}
               onUpdateRecord={handleUpdateRecord}
               onDeleteRecord={handleDeleteRecord}
-              onApplyBreakSchedule={handleApplyBreakSchedule}
             />
           )}
 
@@ -441,6 +440,7 @@ export function App() {
             <SettingsView
               state={state}
               onUpdateSettings={handleUpdateSettings}
+              onApplyBreakSchedule={handleApplyBreakSchedule}
               onImportState={handleImportState}
               onResetAll={handleResetAll}
               onOpenPatchNotes={() => setShowPatchNotes(true)}

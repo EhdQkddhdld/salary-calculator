@@ -1,8 +1,13 @@
-export const WEB_VERSION = '2.2.26';
+export const WEB_VERSION = '2.2.27';
 
 export const PATCH_HISTORY = [
   {
     version: WEB_VERSION,
+    title: '무급 휴게시간 설정에서 일괄 적용',
+    items: ['기존 기록에 현재 휴게 기준을 적용하는 버튼을 설정의 무급 휴게시간 항목으로 옮겼어요.'],
+  },
+  {
+    version: '2.2.26',
     title: '기존 기록에 현재 휴게 기준 적용',
     items: [
       '기록 탭에서 전체 기간의 기존 기록에 현재 휴게 기준을 일괄 적용할 수 있어요.',

@@ -14,8 +14,8 @@ import {
   Upload,
 } from 'lucide-react';
 import { computeClockOutOptions } from '../domain/calculator';
-import { formatHours, formatTime } from '../domain/formatters';
-import { getRegularHoursPerDay, type AppStateSnapshot, type SalarySettings } from '../domain/models';
+import { formatDurationKorean, formatHours, formatTime } from '../domain/formatters';
+import { getRecordedBreakSchedule, getRegularHoursPerDay, type AppStateSnapshot, type SalarySettings } from '../domain/models';
 import {
   type LocationBridgeStatus,
   type LocationMode,
@@ -39,6 +39,7 @@ interface SettingsViewProps {
   onImportState: (next: AppStateSnapshot) => void;
   onResetAll: () => void;
   onOpenPatchNotes: () => void;
+  onApplyBreakSchedule: (recordIds: ReadonlySet<string>, breakMinutes: number) => void;
 }
 
 const CLOCK_IN_UNITS = [10, 15, 30, 60] as const;
@@ -59,6 +60,7 @@ export function SettingsView({
   onImportState,
   onResetAll,
   onOpenPatchNotes,
+  onApplyBreakSchedule,
 }: SettingsViewProps) {
   const s = state.settings;
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -74,6 +76,14 @@ export function SettingsView({
   const [locNotice, setLocNotice] = useState<string | null>(null);
   const [notificationRevision, setNotificationRevision] = useState(0);
   const [breakBreakdownSupported] = useState(supportsBreakBreakdown);
+  const [showApplyBreakSchedule, setShowApplyBreakSchedule] = useState(false);
+  const breakSchedule = s.defaultBreakMinutes;
+  const recordsWithDifferentBreaks = useMemo(
+    () => state.records.filter(
+      (record) => record.breakMinutes !== breakSchedule || getRecordedBreakSchedule(record) !== breakSchedule,
+    ),
+    [state.records, breakSchedule],
+  );
 
   const bridgeActive = isAndroidBridgeAvailable();
   const locationSupported = isLocationBridgeSupported();
@@ -700,16 +710,6 @@ export function SettingsView({
               compact
               maxDecimals={1}
             />
-            {!breakBreakdownSupported && (
-              <DecimalInput
-                label="점심 · 휴게시간"
-                value={s.defaultBreakMinutes}
-                onChange={(v) => patchBreaks(v, 0, 0)}
-                integerOnly
-                suffix="분"
-                compact
-              />
-            )}
             <DecimalInput
               label="야간 수당 시작 시"
               value={s.nightStartHour}
@@ -730,49 +730,69 @@ export function SettingsView({
           <p className="text-xs text-slate-300">
             하루 기준 실근무 <strong className="tabular-nums text-sky-300">{formatHours(getRegularHoursPerDay(s))}</strong>
           </p>
-          {breakBreakdownSupported && (
-            <div className="space-y-2.5 rounded-xl bg-[#0b1120] p-3 ring-1 ring-white/8">
-              <div className="flex items-center justify-between gap-2">
-                <h4 className="text-xs font-semibold text-slate-200">무급 휴게시간</h4>
-                <span className="text-xs font-bold tabular-nums text-sky-300">
-                  총 {s.defaultBreakMinutes}분
-                </span>
-              </div>
-              <div className="grid grid-cols-3 gap-2">
-                <DecimalInput
-                  label="점심"
-                  value={lunchBreakMinutes}
-                  onChange={(v) => patchBreaks(v, s.morningBreakMinutes, s.afternoonBreakMinutes)}
-                  integerOnly
-                  suffix="분"
-                  compact
-                />
-                <DecimalInput
-                  label="오전"
-                  value={s.morningBreakMinutes}
-                  onChange={(v) => patchBreaks(lunchBreakMinutes, v, s.afternoonBreakMinutes)}
-                  integerOnly
-                  suffix="분"
-                  compact
-                />
-                <DecimalInput
-                  label="오후"
-                  value={s.afternoonBreakMinutes}
-                  onChange={(v) => patchBreaks(lunchBreakMinutes, s.morningBreakMinutes, v)}
-                  integerOnly
-                  suffix="분"
-                  compact
-                />
-              </div>
+          <section aria-labelledby="unpaid-break-settings-title" className="space-y-2.5 rounded-xl bg-[#0b1120] p-3 ring-1 ring-white/8">
+            <div className="flex items-center justify-between gap-2">
+              <h4 id="unpaid-break-settings-title" className="text-xs font-semibold text-slate-200">무급 휴게시간</h4>
+              <span className="text-xs font-bold tabular-nums text-sky-300">
+                총 {s.defaultBreakMinutes}분
+              </span>
+            </div>
+            {breakBreakdownSupported ? (
+              <>
+                <div className="grid grid-cols-3 gap-2">
+                  <DecimalInput
+                    label="점심"
+                    value={lunchBreakMinutes}
+                    onChange={(v) => patchBreaks(v, s.morningBreakMinutes, s.afternoonBreakMinutes)}
+                    integerOnly
+                    suffix="분"
+                    compact
+                  />
+                  <DecimalInput
+                    label="오전"
+                    value={s.morningBreakMinutes}
+                    onChange={(v) => patchBreaks(lunchBreakMinutes, v, s.afternoonBreakMinutes)}
+                    integerOnly
+                    suffix="분"
+                    compact
+                  />
+                  <DecimalInput
+                    label="오후"
+                    value={s.afternoonBreakMinutes}
+                    onChange={(v) => patchBreaks(lunchBreakMinutes, s.morningBreakMinutes, v)}
+                    integerOnly
+                    suffix="분"
+                    compact
+                  />
+                </div>
+                <button
+                  type="button"
+                  onClick={() => patchBreaks(lunchBreakMinutes, 15, 15)}
+                  className="min-h-10 w-full rounded-lg bg-sky-500/15 px-2 text-xs font-semibold text-sky-200 hover:bg-sky-500/25"
+                >
+                  오전·오후 15분씩 적용
+                </button>
+              </>
+            ) : (
+              <DecimalInput
+                label="점심 · 휴게시간"
+                value={s.defaultBreakMinutes}
+                onChange={(v) => patchBreaks(v, 0, 0)}
+                integerOnly
+                suffix="분"
+                compact
+              />
+            )}
+            {recordsWithDifferentBreaks.length > 0 && (
               <button
                 type="button"
-                onClick={() => patchBreaks(lunchBreakMinutes, 15, 15)}
-                className="min-h-10 w-full rounded-lg bg-sky-500/15 px-2 text-xs font-semibold text-sky-200 hover:bg-sky-500/25"
+                onClick={() => setShowApplyBreakSchedule(true)}
+                className="mt-2 w-full rounded-xl bg-sky-500/15 px-3 py-2.5 text-xs font-bold text-sky-200 hover:bg-sky-500/25"
               >
-                오전·오후 15분씩 적용
+                기존 기록에 현재 휴게 기준 일괄 적용
               </button>
-            </div>
-          )}
+            )}
+          </section>
           <p className="app-help">
             출근부터 퇴근까지 8시간 이상이면 휴게 합계를 빼요. 4시간 이상 8시간 미만은 최대 30분,
             4시간 미만은 0분을 적용해요.
@@ -1086,6 +1106,19 @@ export function SettingsView({
         </div>
         <div className="text-[11px] text-slate-500">made by 충전실 마스터이</div>
       </div>
+
+      {showApplyBreakSchedule && recordsWithDifferentBreaks.length > 0 && (
+        <ConfirmModal
+          title="기존 기록에 휴게 기준을 일괄 적용할까요?"
+          message={`전체 기간에서 ${recordsWithDifferentBreaks.length}건의 휴게를 ${breakSchedule}분, 하루 정규 기준을 ${formatDurationKorean(getRegularHoursPerDay(s))}으로 적용해요. 직접 입력한 휴게도 바뀌고 실근무·OT·급여가 다시 계산돼요.`}
+          confirmLabel="일괄 적용"
+          onCancel={() => setShowApplyBreakSchedule(false)}
+          onConfirm={() => {
+            onApplyBreakSchedule(new Set(recordsWithDifferentBreaks.map((record) => record.id)), breakSchedule);
+            setShowApplyBreakSchedule(false);
+          }}
+        />
+      )}
 
       {pendingImport && (
         <ConfirmModal

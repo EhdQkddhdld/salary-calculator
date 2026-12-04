@@ -51,7 +51,7 @@ describe('settings and patch history', () => {
   it('separates backup from destructive reset and keeps patch history reachable', () => {
     const html = renderToStaticMarkup(createElement(SettingsView, {
       state: createInitialAppState(), onUpdateSettings: () => {}, onImportState: () => {},
-      onResetAll: () => {}, onOpenPatchNotes: () => {},
+      onResetAll: () => {}, onOpenPatchNotes: () => {}, onApplyBreakSchedule: () => {},
     }));
     expect(html).not.toContain('설정 바로가기');
     const backup = html.indexOf('id="settings-backup"');
@@ -68,7 +68,7 @@ describe('settings and patch history', () => {
     } });
     const html = renderToStaticMarkup(createElement(SettingsView, {
       state: createInitialAppState(), onUpdateSettings: () => {}, onImportState: () => {},
-      onResetAll: () => {}, onOpenPatchNotes: () => {},
+      onResetAll: () => {}, onOpenPatchNotes: () => {}, onApplyBreakSchedule: () => {},
     }));
     const setup = html.slice(html.indexOf('id="location-settings-panel"'), html.indexOf('id="settings-notifications"'));
     const steps = ['1. 권한 허용', '2. 회사 위치 등록', '3. 동작 방식 선택', '자동 출퇴근 켜기']
@@ -81,10 +81,25 @@ describe('settings and patch history', () => {
     expect(html).toContain('decimal-suffix-preview');
   });
 
+  it('offers bulk application in unpaid break settings when saved breaks differ', () => {
+    const state = createInitialAppState();
+    state.settings.defaultBreakMinutes = 90;
+    state.records = [{
+      id: 'saved', rawStartEpochMillis: 1000, recognizedStartEpochMillis: 1000,
+      endEpochMillis: 2000, isHoliday: false, breakMinutes: 60, memo: '',
+    }];
+    const html = renderToStaticMarkup(createElement(SettingsView, {
+      state, onUpdateSettings: () => {}, onImportState: () => {},
+      onResetAll: () => {}, onOpenPatchNotes: () => {}, onApplyBreakSchedule: () => {},
+    }));
+    const section = html.match(/<section aria-labelledby="unpaid-break-settings-title".*?<\/section>/)?.[0];
+    expect(section).toContain('기존 기록에 현재 휴게 기준 일괄 적용');
+  });
+
   it('records every release since v2.2.12 in descending order', () => {
-    expect(WEB_VERSION).toBe('2.2.26');
+    expect(WEB_VERSION).toBe('2.2.27');
     expect(PATCH_HISTORY.map((v) => v.version)).toEqual([
-      '2.2.26', '2.2.25', '2.2.24', '2.2.23', '2.2.22', '2.2.21', '2.2.20', '2.2.19', '2.2.18', '2.2.17', '2.2.16', '2.2.15', '2.2.14', '2.2.13',
+      '2.2.27', '2.2.26', '2.2.25', '2.2.24', '2.2.23', '2.2.22', '2.2.21', '2.2.20', '2.2.19', '2.2.18', '2.2.17', '2.2.16', '2.2.15', '2.2.14', '2.2.13',
     ]);
   });
 });

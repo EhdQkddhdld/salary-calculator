@@ -42,7 +42,6 @@ interface HistoryViewProps {
   onAddRecord: (record: WorkRecord) => void;
   onUpdateRecord: (record: WorkRecord) => void;
   onDeleteRecord: (id: string) => void;
-  onApplyBreakSchedule: (recordIds: ReadonlySet<string>, breakMinutes: number) => void;
 }
 
 export function HistoryView({
@@ -53,7 +52,6 @@ export function HistoryView({
   onAddRecord,
   onUpdateRecord,
   onDeleteRecord,
-  onApplyBreakSchedule,
 }: HistoryViewProps) {
   const [periodOffset, setPeriodOffset] = useState(0);
   const [calendarOpen, setCalendarOpen] = useState(false);
@@ -61,14 +59,6 @@ export function HistoryView({
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
   const [modalMode, setModalMode] = useState<null | { editing: WorkRecord | null }>(null);
   const [deleteTargetId, setDeleteTargetId] = useState<string | null>(null);
-  const [showApplyBreakSchedule, setShowApplyBreakSchedule] = useState(false);
-  const breakSchedule = settings.defaultBreakMinutes;
-  const recordsWithDifferentBreaks = useMemo(
-    () => records.filter(
-      (record) => record.breakMinutes !== breakSchedule || getRecordedBreakSchedule(record) !== breakSchedule,
-    ),
-    [records, breakSchedule],
-  );
 
   const todayStr = todayLocalDateStr();
   const period = useMemo(
@@ -351,15 +341,6 @@ export function HistoryView({
             {calendarOpen ? '달력 접기' : '달력 보기'}
           </button>
         </div>
-        {recordsWithDifferentBreaks.length > 0 && (
-          <button
-            type="button"
-            onClick={() => setShowApplyBreakSchedule(true)}
-            className="mt-2 w-full rounded-xl bg-sky-500/15 px-3 py-2.5 text-xs font-bold text-sky-200 hover:bg-sky-500/25"
-          >
-            기존 기록에 현재 휴게 기준 일괄 적용
-          </button>
-        )}
       </section>
 
       {calendarOpen && (
@@ -503,19 +484,6 @@ export function HistoryView({
               onAddRecord(rec);
             }
             setModalMode(null);
-          }}
-        />
-      )}
-
-      {showApplyBreakSchedule && recordsWithDifferentBreaks.length > 0 && (
-        <ConfirmModal
-          title="기존 기록에 휴게 기준을 일괄 적용할까요?"
-          message={`전체 기간에서 ${recordsWithDifferentBreaks.length}건의 휴게를 ${breakSchedule}분, 하루 정규 기준을 ${formatDurationKorean(getRegularHoursPerDay(settings))}으로 적용해요. 직접 입력한 휴게도 바뀌고 실근무·OT·급여가 다시 계산돼요.`}
-          confirmLabel="일괄 적용"
-          onCancel={() => setShowApplyBreakSchedule(false)}
-          onConfirm={() => {
-            onApplyBreakSchedule(new Set(recordsWithDifferentBreaks.map((record) => record.id)), breakSchedule);
-            setShowApplyBreakSchedule(false);
           }}
         />
       )}
