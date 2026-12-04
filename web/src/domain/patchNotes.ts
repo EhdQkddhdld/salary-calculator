@@ -1,8 +1,16 @@
-export const WEB_VERSION = '2.2.25';
+export const WEB_VERSION = '2.2.26';
 
 export const PATCH_HISTORY = [
   {
     version: WEB_VERSION,
+    title: '기존 기록에 현재 휴게 기준 적용',
+    items: [
+      '기록 탭에서 전체 기간의 기존 기록에 현재 휴게 기준을 일괄 적용할 수 있어요.',
+      '개별 기록을 수정할 때도 현재 휴게 기준으로 실근무, 정규·OT 시간, 예상 급여를 확인하고 저장할 수 있어요.',
+    ],
+  },
+  {
+    version: '2.2.25',
     title: '무급 휴게와 실근무·OT 연동',
     items: [
       '무급 휴게에 따라 정규시간, 실근무, OT, 급여가 함께 계산돼요.',

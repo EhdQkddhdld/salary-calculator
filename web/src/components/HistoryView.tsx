@@ -42,6 +42,7 @@ interface HistoryViewProps {
   onAddRecord: (record: WorkRecord) => void;
   onUpdateRecord: (record: WorkRecord) => void;
   onDeleteRecord: (id: string) => void;
+  onApplyBreakSchedule: (recordIds: ReadonlySet<string>, breakMinutes: number) => void;
 }
 
 export function HistoryView({
@@ -52,6 +53,7 @@ export function HistoryView({
   onAddRecord,
   onUpdateRecord,
   onDeleteRecord,
+  onApplyBreakSchedule,
 }: HistoryViewProps) {
   const [periodOffset, setPeriodOffset] = useState(0);
   const [calendarOpen, setCalendarOpen] = useState(false);
@@ -59,6 +61,14 @@ export function HistoryView({
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
   const [modalMode, setModalMode] = useState<null | { editing: WorkRecord | null }>(null);
   const [deleteTargetId, setDeleteTargetId] = useState<string | null>(null);
+  const [showApplyBreakSchedule, setShowApplyBreakSchedule] = useState(false);
+  const breakSchedule = settings.defaultBreakMinutes;
+  const recordsWithDifferentBreaks = useMemo(
+    () => records.filter(
+      (record) => record.breakMinutes !== breakSchedule || getRecordedBreakSchedule(record) !== breakSchedule,
+    ),
+    [records, breakSchedule],
+  );
 
   const todayStr = todayLocalDateStr();
   const period = useMemo(
@@ -341,6 +351,15 @@ export function HistoryView({
             {calendarOpen ? '달력 접기' : '달력 보기'}
           </button>
         </div>
+        {recordsWithDifferentBreaks.length > 0 && (
+          <button
+            type="button"
+            onClick={() => setShowApplyBreakSchedule(true)}
+            className="mt-2 w-full rounded-xl bg-sky-500/15 px-3 py-2.5 text-xs font-bold text-sky-200 hover:bg-sky-500/25"
+          >
+            기존 기록에 현재 휴게 기준 일괄 적용
+          </button>
+        )}
       </section>
 
       {calendarOpen && (
@@ -484,6 +503,19 @@ export function HistoryView({
               onAddRecord(rec);
             }
             setModalMode(null);
+          }}
+        />
+      )}
+
+      {showApplyBreakSchedule && recordsWithDifferentBreaks.length > 0 && (
+        <ConfirmModal
+          title="기존 기록에 휴게 기준을 일괄 적용할까요?"
+          message={`전체 기간에서 ${recordsWithDifferentBreaks.length}건의 휴게를 ${breakSchedule}분, 하루 정규 기준을 ${formatDurationKorean(getRegularHoursPerDay(settings))}으로 적용해요. 직접 입력한 휴게도 바뀌고 실근무·OT·급여가 다시 계산돼요.`}
+          confirmLabel="일괄 적용"
+          onCancel={() => setShowApplyBreakSchedule(false)}
+          onConfirm={() => {
+            onApplyBreakSchedule(new Set(recordsWithDifferentBreaks.map((record) => record.id)), breakSchedule);
+            setShowApplyBreakSchedule(false);
           }}
         />
       )}
@@ -656,20 +688,37 @@ function RecordFormModal({
   const [breakMinutes, setBreakMinutes] = useState(() =>
     initial ? initial.breakMinutes : settings.defaultBreakMinutes,
   );
-  const scheduledBreakMinutes = initial ? getRecordedBreakSchedule(initial) : settings.defaultBreakMinutes;
+  const [scheduledBreakMinutes, setScheduledBreakMinutes] = useState(() =>
+    initial ? getRecordedBreakSchedule(initial) : settings.defaultBreakMinutes,
+  );
   const [memo, setMemo] = useState(() => initial?.memo ?? '');
+  const currentBreakMinutes = settings.defaultBreakMinutes;
+  const draftBreakMinutes = Math.max(0, Math.trunc(breakMinutes));
+  const canApplyCurrentBreak =
+    draftBreakMinutes !== currentBreakMinutes || scheduledBreakMinutes !== currentBreakMinutes;
 
-  const previewShift = useMemo(() => {
+  const { startMs, endMs } = useMemo(() => {
+    if (
+      initial && dateStr === recordDate(initial)
+      && startTime === formatTime(initial.recognizedStartEpochMillis)
+      && endTime === formatTime(initial.endEpochMillis)
+    ) {
+      return { startMs: initial.recognizedStartEpochMillis, endMs: initial.endEpochMillis };
+    }
     const [sh, sm] = startTime.split(':').map(Number);
     const [eh, em] = endTime.split(':').map(Number);
     const startMs = localDateTimeToMillis(dateStr, sh || 0, sm || 0);
     let endMs = localDateTimeToMillis(dateStr, eh || 0, em || 0);
     if (endMs <= startMs) endMs += 24 * 60 * 60 * 1000;
+    return { startMs, endMs };
+  }, [initial, dateStr, startTime, endTime]);
+
+  const previewShift = useMemo(() => {
     const b = calculateShift(
       startMs,
       endMs,
       isHoliday,
-      Math.max(0, Math.trunc(breakMinutes)),
+      draftBreakMinutes,
       settings,
       scheduledBreakMinutes,
     );
@@ -677,24 +726,17 @@ function RecordFormModal({
     const gross = regPay + b.totalExtraPay;
     const net = Math.floor(gross * netFactor);
     return { b, gross, net };
-  }, [dateStr, startTime, endTime, isHoliday, breakMinutes, settings, scheduledBreakMinutes, netFactor]);
+  }, [startMs, endMs, isHoliday, draftBreakMinutes, settings, scheduledBreakMinutes, netFactor]);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    const [sh, sm] = startTime.split(':').map(Number);
-    const [eh, em] = endTime.split(':').map(Number);
-    const startMs = localDateTimeToMillis(dateStr, sh || 0, sm || 0);
-    let endMs = localDateTimeToMillis(dateStr, eh || 0, em || 0);
-    if (endMs <= startMs) {
-      endMs += 24 * 60 * 60 * 1000;
-    }
     onSave({
       id: initial?.id ?? generateId(),
       rawStartEpochMillis: initial ? initial.rawStartEpochMillis : startMs,
       recognizedStartEpochMillis: startMs,
       endEpochMillis: endMs,
       isHoliday,
-      breakMinutes: Math.max(0, Math.trunc(breakMinutes)),
+      breakMinutes: draftBreakMinutes,
       scheduledBreakMinutes,
       memo: memo.trim(),
     });
@@ -703,14 +745,17 @@ function RecordFormModal({
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/75 p-4 sm:items-center">
       <form
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="record-form-title"
         onSubmit={handleSubmit}
         className="max-h-[85dvh] w-full max-w-md overflow-y-auto rounded-2xl bg-[#111827] p-5 ring-1 ring-white/10"
       >
         <div className="flex items-center justify-between">
-          <h3 className="text-base font-bold text-white">
+          <h3 id="record-form-title" className="text-base font-bold text-white">
             {initial ? '근무 기록 수정' : '근무 기록 수동 추가'}
           </h3>
-          <button type="button" onClick={onClose} className="rounded-lg p-1 text-slate-400">
+          <button type="button" aria-label="닫기" onClick={onClose} className="rounded-lg p-1 text-slate-400">
             <X className="h-5 w-5" />
           </button>
         </div>
@@ -760,9 +805,28 @@ function RecordFormModal({
             suffix="분"
           />
 
+          {initial && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[#0b1120] px-3 py-2 ring-1 ring-white/8">
+              <span className="text-[11px] text-slate-300">
+                설정 휴게 {currentBreakMinutes}분 · 정규 기준 {formatDurationKorean(getRegularHoursPerDay(settings))}
+              </span>
+              <button
+                type="button"
+                disabled={!canApplyCurrentBreak}
+                onClick={() => {
+                  setBreakMinutes(currentBreakMinutes);
+                  setScheduledBreakMinutes(currentBreakMinutes);
+                }}
+                className="rounded-lg bg-sky-500/15 px-2.5 py-2 text-xs font-semibold text-sky-300 disabled:bg-slate-800 disabled:text-slate-400"
+              >
+                {canApplyCurrentBreak ? '현재 휴게 기준 적용' : '현재 휴게 기준 적용됨'}
+              </button>
+            </div>
+          )}
+
           <ToggleSwitch
             label="휴일 근무 적용"
-            description="주말·공휴일 1.5배 / 8h 초과 2.0배"
+            description={`휴일 ${settings.holidayMultiplier}배 / ${formatHours(getRegularHoursPerDay(settings, scheduledBreakMinutes))} 초과 ${settings.holidayOvertimeMultiplier}배`}
             checked={isHoliday}
             onChange={setIsHoliday}
           />
@@ -777,6 +841,11 @@ function RecordFormModal({
               className="mt-1 w-full rounded-xl bg-[#0b1120] px-3 py-2.5 text-sm text-white ring-1 ring-white/10"
             />
           </div>
+          <p aria-live="polite" className="text-xs tabular-nums text-slate-300">
+            {isHoliday
+              ? `휴일 ${formatHours(previewShift.b.holidayHours)} · 휴일 연장 ${formatHours(previewShift.b.holidayOvertimeHours)}`
+              : `정규 ${formatHours(previewShift.b.regularHours)} · OT ${formatHours(previewShift.b.earlyOvertimeHours + previewShift.b.weekdayOvertimeHours)}`}
+          </p>
 
           {/* 실시간 계산 미리보기 (세후 총급여) */}
           <div className="flex items-center justify-between rounded-xl bg-[#0b1120] px-3.5 py-2.5 text-xs ring-1 ring-white/8 tabular-nums">

@@ -277,6 +277,16 @@ export function App() {
     showToast('근무 기록을 삭제했습니다.');
   };
 
+  const handleApplyBreakSchedule = (recordIds: ReadonlySet<string>, breakMinutes: number) => {
+    commit((prev) => ({
+      ...prev,
+      records: prev.records.map((record) => recordIds.has(record.id)
+        ? { ...record, breakMinutes, scheduledBreakMinutes: breakMinutes }
+        : record),
+    }));
+    showToast('기존 기록에 현재 휴게 기준을 적용했습니다.');
+  };
+
   const handleAddAdjustment = (adj: PeriodAdjustment) => {
     commit((prev) => ({
       ...prev,
@@ -412,6 +422,7 @@ export function App() {
               onAddRecord={handleAddRecord}
               onUpdateRecord={handleUpdateRecord}
               onDeleteRecord={handleDeleteRecord}
+              onApplyBreakSchedule={handleApplyBreakSchedule}
             />
           )}
 

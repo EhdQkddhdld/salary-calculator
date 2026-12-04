@@ -37,7 +37,7 @@ describe('pay amounts in Home and History', () => {
       onAddAdjustment: noop, onDeleteAdjustment: noop, onOpenWizard: noop,
     }));
     const history = renderToStaticMarkup(createElement(HistoryView, {
-      ...shared, onAddRecord: noop, onUpdateRecord: noop, onDeleteRecord: noop,
+      ...shared, onAddRecord: noop, onUpdateRecord: noop, onDeleteRecord: noop, onApplyBreakSchedule: noop,
     }));
 
     expect(home).toContain('정산 누적 예상 실수령액');
@@ -49,6 +49,7 @@ describe('pay amounts in Home and History', () => {
     expect(history).toContain('실근무 환산액 합계 (세후)');
     expect(history).toContain('>실근무<');
     expect(history).toContain('>OT<');
+    expect(history).toContain('기존 기록에 현재 휴게 기준 일괄 적용');
     expect(history).not.toMatch(/기간 실근무|가산 근무|세후 추정/);
     expect(history).toContain('예상 공제액을 뺀 금액');
     expect(home).toContain('기록 탭의 실근무 환산액과는 계산 기준이 달라요.');
