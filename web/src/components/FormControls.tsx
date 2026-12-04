@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { formatKoreanWonReadable } from '../domain/formatters';
 
 const commaFmt = new Intl.NumberFormat('ko-KR');
@@ -78,6 +78,7 @@ export function DecimalInput({
   compact?: boolean;
   maxDecimals?: number;
 }) {
+  const inputId = useId();
   const formatProp = (n: number) => {
     if (!Number.isFinite(n) || n === 0) return '';
     if (maxDecimals !== undefined) {
@@ -97,9 +98,10 @@ export function DecimalInput({
 
   return (
     <div>
-      <label className="block text-[11px] font-medium text-slate-400">{label}</label>
+      <label htmlFor={inputId} className="block text-[11px] font-medium text-slate-400">{label}</label>
       <div className="relative mt-1">
         <input
+          id={inputId}
           type="text"
           inputMode={integerOnly ? 'numeric' : 'decimal'}
           value={text}
@@ -129,12 +131,18 @@ export function DecimalInput({
             }
           }}
           className={`w-full rounded-xl bg-[#0b1120] px-3 tabular-nums text-white ring-1 ring-white/10 placeholder:text-slate-600 focus:outline-none focus:ring-sky-400 ${
-            suffix ? 'pr-8' : ''
+            suffix ? 'pr-10' : ''
           } ${compact ? 'py-2 text-xs' : 'py-2.5 text-sm'}`}
         />
         {suffix && (
-          <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs text-slate-400">
-            {suffix}
+          <span
+            aria-hidden="true"
+            className={`decimal-suffix-preview pointer-events-none absolute inset-x-3 top-1/2 flex -translate-y-1/2 items-baseline gap-1 ${compact ? 'text-xs' : 'text-sm'}`}
+          >
+            <span className="invisible max-w-[calc(100%-1.75rem)] overflow-hidden whitespace-pre tabular-nums">
+              {text || placeholder}
+            </span>
+            <span className="shrink-0 text-xs text-slate-400">{suffix}</span>
           </span>
         )}
       </div>

@@ -94,3 +94,8 @@ input[type='number'] {
     grid-template-rows: subgrid;
   }
 }
+
+/* Mirror the settings input's font so its unit follows the typed value. */
+.settings-view .decimal-suffix-preview {
+  font-size: 0.875rem;
+}

@@ -38,15 +38,6 @@ interface SettingsViewProps {
   onOpenPatchNotes: () => void;
 }
 
-const SETTINGS_JUMPS = [
-  ['settings-location', '자동 출퇴근'],
-  ['settings-notifications', '출퇴근 알림 기록'],
-  ['settings-worktime', '정산일 · 출퇴근 시간'],
-  ['settings-allowance', '수당 배율'],
-  ['settings-tax', '세금 · 4대보험'],
-  ['settings-backup', '백업 · 복원'],
-] as const;
-
 const CLOCK_IN_UNITS = [10, 15, 30, 60] as const;
 const CLOCK_OUT_UNITS = [10, 15, 30] as const;
 const CLOCK_OUT_RANGES = [30, 45, 60, 90] as const;
@@ -224,25 +215,6 @@ export function SettingsView({
 
   return (
     <div className="settings-view space-y-4">
-      <nav aria-label="설정 항목 바로가기" className="rounded-2xl bg-[#111827] p-4 ring-1 ring-white/10">
-        <h2 className="text-base font-bold text-slate-100">설정 바로가기</h2>
-        <div className="mt-3 grid grid-cols-2 gap-2">
-          {SETTINGS_JUMPS.map(([id, label]) => (
-            <button
-              key={id}
-              type="button"
-              onClick={() => {
-                const heading = document.getElementById(`${id}-title`);
-                heading?.focus({ preventScroll: true });
-                document.getElementById(id)?.scrollIntoView({ block: 'start' });
-              }}
-              className="min-h-10 rounded-xl bg-slate-800 px-3 py-2 text-left text-sm font-semibold text-slate-100 hover:bg-slate-700"
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-      </nav>
       {feedback && (
         <div className="flex items-center gap-2 rounded-xl bg-emerald-500/20 px-3.5 py-2.5 text-xs font-semibold text-emerald-200 ring-1 ring-emerald-500/40">
           <Check className="h-4 w-4 shrink-0" />
@@ -254,7 +226,7 @@ export function SettingsView({
       <SectionCard
         id="settings-location"
         title="자동 출퇴근"
-        description="회사에 도착하면 출근을 체크하고, 퇴근할 땐 알림으로 시간을 물어봐 줘요."
+        description="회사에 도착하거나 나갈 때 위치를 감지해 출퇴근을 기록하거나 알림으로 물어봐요."
       >
         {!locationSupported ? (
           <div
@@ -278,9 +250,187 @@ export function SettingsView({
           </div>
         ) : locStatus ? (
           <div id="location-settings-panel" className="space-y-3">
+            <div className="rounded-xl bg-sky-500/10 p-3 ring-1 ring-sky-400/25">
+              <p className="text-sm font-bold text-sky-200">
+                {locStatus.enabled && locStatus.hasWorkplace && locStatus.fineGranted && locStatus.backgroundGranted && locStatus.notificationGranted
+                  ? '자동 출퇴근 켜짐'
+                  : '처음이라면 아래 순서대로'}
+              </p>
+              <p className="app-help mt-1">권한을 허용하고, 회사에 있을 때 위치를 등록하세요. 동작 방식을 고른 뒤 켜면 돼요.</p>
+            </div>
+
+            {locNotice && (
+              <div role="status" className="rounded-xl bg-sky-500/15 px-3 py-2 text-xs font-medium text-sky-200 ring-1 ring-sky-400/30">
+                {locNotice}
+              </div>
+            )}
+
+            <div className="space-y-2 rounded-xl bg-[#0b1120] p-3 ring-1 ring-white/8">
+              <h3 className="text-sm font-bold text-slate-100">1. 권한 허용</h3>
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-bold">
+                  <PermBadge label="정밀 위치" ok={locStatus.fineGranted} />
+                  <PermBadge label="항상 허용" ok={locStatus.backgroundGranted} />
+                  <PermBadge label="알림" ok={locStatus.notificationGranted} />
+                </div>
+                <button
+                  id="btn-req-location-perms"
+                  type="button"
+                  onClick={() => window.SalaryNativeBridge?.requestLocationPermissions?.()}
+                  className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-sky-500/20 px-2.5 py-1.5 text-xs font-bold text-sky-300 ring-1 ring-sky-400/40 hover:bg-sky-500/30"
+                >
+                  <ShieldCheck className="h-3.5 w-3.5" />
+                  <span>권한 허용</span>
+                </button>
+              </div>
+              {(!locStatus.fineGranted ||
+                !locStatus.backgroundGranted ||
+                !locStatus.notificationGranted) && (
+                <p className="app-help mt-2">
+                  화면이 꺼져 있어도 감지하려면 정밀 위치를 켜고 위치 접근을 <strong className="text-slate-200">항상 허용</strong>으로 바꿔 주세요. 출퇴근 질문을 받으려면 알림도 허용하세요.
+                </p>
+              )}
+            </div>
+
+            {/* 회사 위치 등록 & 감지 반경 */}
+            <div className="space-y-2.5 rounded-xl bg-[#0b1120] p-3 ring-1 ring-white/8">
+              <h3 className="text-sm font-bold text-slate-100">2. 회사 위치 등록</h3>
+              <div className="flex items-start gap-2 text-xs">
+                <MapPin
+                  className={`h-4 w-4 shrink-0 ${
+                    locStatus.hasWorkplace ? 'text-emerald-400' : 'text-slate-500'
+                  }`}
+                />
+                <div>
+                  <div className="font-bold text-slate-100">
+                    {locStatus.hasWorkplace
+                      ? `회사 위치 등록됨 · 감지 범위 ${locStatus.radiusMeters}m`
+                      : '회사 위치가 아직 등록되지 않았어요'}
+                  </div>
+                  <div className="app-help mt-1">
+                    회사에서 아래 버튼을 누르면 현재 위치가 등록돼요.
+                  </div>
+                </div>
+              </div>
+
+              <button
+                id="btn-capture-workplace"
+                type="button"
+                onClick={() => window.SalaryNativeBridge?.captureCurrentLocationAsWorkplace?.()}
+                className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-emerald-500/20 py-2.5 text-xs font-bold text-emerald-300 ring-1 ring-emerald-400/50 transition hover:bg-emerald-500/30"
+              >
+                <Crosshair className="h-3.5 w-3.5" />
+                <span>
+                  {locStatus.hasWorkplace ? '현재 위치로 회사 재등록' : '현재 위치로 회사 등록'}
+                </span>
+              </button>
+
+              <details className="rounded-lg bg-[#111827] px-3 py-2 text-xs text-slate-300">
+                <summary className="cursor-pointer font-semibold">감지 범위 조정 · {locStatus.radiusMeters}m</summary>
+                <p className="app-help my-2">회사로 인식할 반경이에요. 필요한 경우에만 바꿔 주세요 (50~1000m).</p>
+                <div className="grid grid-cols-5 gap-1.5">
+                  {RADIUS_PRESETS.map((r) => (
+                    <button
+                      key={r}
+                      type="button"
+                      onClick={() => patchLocation({ radiusMeters: r })}
+                      className={`rounded-lg py-1.5 text-xs font-bold tabular-nums transition ${
+                        locStatus.radiusMeters === r
+                          ? 'bg-sky-500/20 text-sky-300 ring-1 ring-sky-400/60'
+                          : 'bg-[#111827] text-slate-400 ring-1 ring-white/8'
+                      }`}
+                    >
+                      {r}m
+                    </button>
+                  ))}
+                </div>
+                <div className="mt-2">
+                  <DecimalInput
+                    label="직접 거리 입력"
+                    value={locStatus.radiusMeters}
+                    onChange={(v) =>
+                      patchLocation({
+                        radiusMeters: Math.min(1000, Math.max(50, Math.trunc(v) || 200)),
+                      })
+                    }
+                    integerOnly
+                    suffix="m"
+                    compact
+                  />
+                </div>
+              </details>
+              {locStatus.hasWorkplace && (
+                <details className="rounded-lg bg-[#111827] px-3 py-2 text-xs text-slate-300">
+                  <summary className="cursor-pointer font-semibold">등록된 회사 위치 확인</summary>
+                  <p className="mt-2 tabular-nums">
+                    위도 {locStatus.latitude.toFixed(6)} · 경도 {locStatus.longitude.toFixed(6)}
+                  </p>
+                  {workplaceCheckSupported && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setLocStatus({
+                            ...locStatus,
+                            workplaceCheckMessage: '현재 위치를 확인하는 중이에요…',
+                          });
+                          window.SalaryNativeBridge?.checkWorkplaceDistance?.();
+                        }}
+                        className="mt-3 rounded-lg bg-sky-500/20 px-3 py-2 font-semibold text-sky-300"
+                      >
+                        현재 위치에서 거리 확인
+                      </button>
+                      <p role="status" className="mt-2 text-xs text-slate-300">
+                        {locStatus.workplaceCheckMessage}
+                      </p>
+                    </>
+                  )}
+                </details>
+              )}
+            </div>
+
+            {/* 동작 모드 2종 선택 */}
+            <div>
+              <h3 className="mb-1.5 text-sm font-bold text-slate-100">3. 동작 방식 선택</h3>
+              <div className="grid grid-cols-2 gap-x-2 gap-y-1">
+                {(
+                  [
+                    [
+                      'AUTO_IN_PROMPT_OUT',
+                      '출근 자동 + 퇴근 질문',
+                      `도착하면 ${s.clockInUnitMinutes}분 단위로 자동 출근. 퇴근 시각은 두 옵션 중 직접 선택해요.`,
+                    ],
+                    [
+                      'PROMPT_BOTH',
+                      '출근 · 퇴근 모두 물어보기',
+                      '도착하거나 나갈 때 알림 버튼을 눌러 출퇴근을 직접 확인해요.',
+                    ],
+                  ] as [LocationMode, string, string][]
+                ).map(([modeKey, title, desc]) => {
+                  const active = locStatus.mode === modeKey;
+                  return (
+                    <button
+                      key={modeKey}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => patchLocation({ mode: modeKey })}
+                      className={`location-mode-card rounded-xl p-2.5 text-left transition ${
+                        active
+                          ? 'bg-emerald-500/20 text-emerald-200 ring-1 ring-emerald-400/60'
+                          : 'bg-[#0b1120] text-slate-300 ring-1 ring-white/8'
+                      }`}
+                    >
+                      <span className="location-mode-title text-xs font-bold">{title}</span>
+                      <span className="app-help">{desc}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
             <ToggleSwitch
-              label="회사 위치 자동 감지 켜기"
-              description="기본 꺼짐 · 원할 때만 켜고, 회사 좌표는 내 폰에만 저장돼요"
+              label="자동 출퇴근 켜기"
+              description="위 설정을 끝낸 뒤 켜 주세요. 회사 위치는 이 기기에만 저장돼요."
               checked={locStatus.enabled}
               onChange={(next) => {
                 if (next && !locStatus.hasWorkplace) {
@@ -290,11 +440,43 @@ export function SettingsView({
               }}
             />
 
-            {locNotice && (
-              <div className="rounded-xl bg-sky-500/15 px-3 py-2 text-xs font-medium text-sky-200 ring-1 ring-sky-400/30">
-                {locNotice}
-              </div>
-            )}
+            <button
+              id="btn-test-exit-notif"
+              type="button"
+              onClick={() => {
+                const ok = window.SalaryNativeBridge?.sendTestExitNotification?.();
+                if (ok) {
+                  setNotificationRevision((next) => next + 1);
+                  notify('상단 알림창에 퇴근 시각 선택 테스트 알림을 보냈습니다.');
+                }
+              }}
+              className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-slate-800 py-2.5 text-xs font-bold text-slate-100 transition hover:bg-slate-700"
+            >
+              <Bell className="h-3.5 w-3.5 text-amber-300" />
+              <span>퇴근 선택 알림 미리 테스트하기</span>
+            </button>
+
+            <details className="space-y-2 rounded-xl bg-[#0b1120] p-3 ring-1 ring-white/8">
+              <summary className="cursor-pointer text-xs font-semibold text-slate-100">알림 · 점심시간 세부 설정</summary>
+              <ToggleSwitch
+                label="자동 출근 알림 받기"
+                description="자동 출근될 때 알려주고, 잘못 눌렸으면 바로 취소할 수 있어요"
+                checked={locStatus.notifyOnAutoClockIn}
+                onChange={(next) => patchLocation({ notifyOnAutoClockIn: next })}
+              />
+              <ToggleSwitch
+                label="회사 벗어날 때 퇴근 시간 물어보기"
+                description={`자동 퇴근 대신 ${s.clockOutUnitMinutes}분 간격 시간 2개 + 직접 선택 알림을 띄워요`}
+                checked={locStatus.notifyOnExit}
+                onChange={(next) => patchLocation({ notifyOnExit: next })}
+              />
+              <ToggleSwitch
+                label="점심시간(11:30~13:30) 외출 무시"
+                description="점심 먹으러 나갔을 때 퇴근 알림이 울리지 않게 막아줘요"
+                checked={locStatus.skipLunchExit}
+                onChange={(next) => patchLocation({ skipLunchExit: next })}
+              />
+            </details>
 
             {locStatus.geofenceRegistrationAt !== undefined && (
               <details className="rounded-xl bg-[#0b1120] p-3 text-xs text-slate-300 ring-1 ring-white/8">
@@ -327,212 +509,10 @@ export function SettingsView({
                 </dl>
               </details>
             )}
-
-            {/* 권한 상태 배지 + 요청 버튼 */}
-            <div className="rounded-xl bg-[#0b1120] p-3 ring-1 ring-white/8">
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-bold">
-                  <PermBadge label="정밀 위치" ok={locStatus.fineGranted} />
-                  <PermBadge label="항상 허용" ok={locStatus.backgroundGranted} />
-                  <PermBadge label="알림" ok={locStatus.notificationGranted} />
-                </div>
-                <button
-                  id="btn-req-location-perms"
-                  type="button"
-                  onClick={() => window.SalaryNativeBridge?.requestLocationPermissions?.()}
-                  className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-sky-500/20 px-2.5 py-1.5 text-xs font-bold text-sky-300 ring-1 ring-sky-400/40 hover:bg-sky-500/30"
-                >
-                  <ShieldCheck className="h-3.5 w-3.5" />
-                  <span>권한 허용</span>
-                </button>
-              </div>
-              {(!locStatus.fineGranted ||
-                !locStatus.backgroundGranted ||
-                !locStatus.notificationGranted) && (
-                <p className="app-help mt-2">
-                  화면이 꺼져 있어도 감지하려면 위치 권한을{' '}
-                  <strong className="text-slate-200">항상 허용</strong>으로 켜 주세요.
-                </p>
-              )}
-            </div>
-
-            {/* 회사 위치 등록 & 감지 반경 */}
-            <div className="space-y-2.5 rounded-xl bg-[#0b1120] p-3 ring-1 ring-white/8">
-              <div className="flex items-center gap-2 text-xs">
-                <MapPin
-                  className={`h-4 w-4 ${
-                    locStatus.hasWorkplace ? 'text-emerald-400' : 'text-slate-500'
-                  }`}
-                />
-                <div>
-                  <div className="font-bold text-slate-100">
-                    {locStatus.hasWorkplace
-                      ? `회사 위치 등록됨 · 감지 범위 ${locStatus.radiusMeters}m`
-                      : '회사 위치가 아직 등록되지 않았어요'}
-                  </div>
-                  <div className="app-help mt-1">
-                    회사에서 아래 버튼을 누르면 현재 위치가 등록돼요.
-                  </div>
-                </div>
-              </div>
-
-              {locStatus.hasWorkplace && (
-                <details className="rounded-lg bg-[#111827] px-3 py-2 text-xs text-slate-300">
-                  <summary className="cursor-pointer font-semibold">등록된 회사 위치 확인</summary>
-                  <p className="mt-2 tabular-nums">
-                    위도 {locStatus.latitude.toFixed(6)} · 경도 {locStatus.longitude.toFixed(6)}
-                  </p>
-                  {workplaceCheckSupported && (
-                    <>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setLocStatus({
-                            ...locStatus,
-                            workplaceCheckMessage: '현재 위치를 확인하는 중이에요…',
-                          });
-                          window.SalaryNativeBridge?.checkWorkplaceDistance?.();
-                        }}
-                        className="mt-3 rounded-lg bg-sky-500/20 px-3 py-2 font-semibold text-sky-300"
-                      >
-                        현재 위치에서 거리 확인
-                      </button>
-                      <p role="status" className="mt-2 text-xs text-slate-300">
-                        {locStatus.workplaceCheckMessage}
-                      </p>
-                    </>
-                  )}
-                </details>
-              )}
-
-              <button
-                id="btn-capture-workplace"
-                type="button"
-                onClick={() => window.SalaryNativeBridge?.captureCurrentLocationAsWorkplace?.()}
-                className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-emerald-500/20 py-2.5 text-xs font-bold text-emerald-300 ring-1 ring-emerald-400/50 transition hover:bg-emerald-500/30"
-              >
-                <Crosshair className="h-3.5 w-3.5" />
-                <span>
-                  {locStatus.hasWorkplace ? '현재 위치로 회사 재등록' : '현재 위치로 회사 등록'}
-                </span>
-              </button>
-
-              <div>
-                <div className="mb-1.5 text-xs font-medium text-slate-400">
-                  회사로 인식할 반경 (50~1000m)
-                </div>
-                <div className="grid grid-cols-5 gap-1.5">
-                  {RADIUS_PRESETS.map((r) => (
-                    <button
-                      key={r}
-                      type="button"
-                      onClick={() => patchLocation({ radiusMeters: r })}
-                      className={`rounded-lg py-1.5 text-xs font-bold tabular-nums transition ${
-                        locStatus.radiusMeters === r
-                          ? 'bg-sky-500/20 text-sky-300 ring-1 ring-sky-400/60'
-                          : 'bg-[#111827] text-slate-400 ring-1 ring-white/8'
-                      }`}
-                    >
-                      {r}m
-                    </button>
-                  ))}
-                </div>
-                <div className="mt-2">
-                  <DecimalInput
-                    label="직접 거리 입력"
-                    value={locStatus.radiusMeters}
-                    onChange={(v) =>
-                      patchLocation({
-                        radiusMeters: Math.min(1000, Math.max(50, Math.trunc(v) || 200)),
-                      })
-                    }
-                    integerOnly
-                    suffix="m"
-                    compact
-                  />
-                </div>
-              </div>
-            </div>
-
-            {/* 동작 모드 2종 선택 */}
-            <div>
-              <div className="mb-1.5 text-xs font-medium text-slate-400">
-                도착 · 퇴근 시 동작 방식
-              </div>
-              <div className="grid grid-cols-2 gap-x-2 gap-y-1">
-                {(
-                  [
-                    [
-                      'AUTO_IN_PROMPT_OUT',
-                      '출근 자동 + 퇴근 질문',
-                      `도착하면 ${s.clockInUnitMinutes}분 단위로 자동 출근. 퇴근 시각은 두 옵션 중 직접 선택해요.`,
-                    ],
-                    [
-                      'PROMPT_BOTH',
-                      '출근 · 퇴근 모두 물어보기',
-                      '도착하거나 나갈 때 알림 버튼을 눌러 출퇴근을 직접 확인해요.',
-                    ],
-                  ] as [LocationMode, string, string][]
-                ).map(([modeKey, title, desc]) => {
-                  const active = locStatus.mode === modeKey;
-                  return (
-                    <button
-                      key={modeKey}
-                      type="button"
-                      onClick={() => patchLocation({ mode: modeKey })}
-                      className={`location-mode-card rounded-xl p-2.5 text-left transition ${
-                        active
-                          ? 'bg-emerald-500/20 text-emerald-200 ring-1 ring-emerald-400/60'
-                          : 'bg-[#0b1120] text-slate-300 ring-1 ring-white/8'
-                      }`}
-                    >
-                      <span className="location-mode-title text-xs font-bold">{title}</span>
-                      <span className="app-help">{desc}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* 알림 세부 옵션 */}
-            <div className="space-y-2 rounded-xl bg-[#0b1120] p-3 ring-1 ring-white/8">
-              <ToggleSwitch
-                label="자동 출근 알림 받기"
-                description="자동 출근될 때 알려주고, 잘못 눌렸으면 바로 취소할 수 있어요"
-                checked={locStatus.notifyOnAutoClockIn}
-                onChange={(next) => patchLocation({ notifyOnAutoClockIn: next })}
-              />
-              <ToggleSwitch
-                label="회사 벗어날 때 퇴근 시간 물어보기"
-                description={`자동 퇴근 대신 ${s.clockOutUnitMinutes}분 간격 시간 2개 + 직접 선택 알림을 띄워요`}
-                checked={locStatus.notifyOnExit}
-                onChange={(next) => patchLocation({ notifyOnExit: next })}
-              />
-              <ToggleSwitch
-                label="점심시간(11:30~13:30) 외출 무시"
-                description="점심 먹으러 나갔을 때 퇴근 알림이 울리지 않게 막아줘요"
-                checked={locStatus.skipLunchExit}
-                onChange={(next) => patchLocation({ skipLunchExit: next })}
-              />
-            </div>
-
-            <button
-              id="btn-test-exit-notif"
-              type="button"
-              onClick={() => {
-                const ok = window.SalaryNativeBridge?.sendTestExitNotification?.();
-                if (ok) {
-                  setNotificationRevision((next) => next + 1);
-                  notify('상단 알림창에 퇴근 시각 선택 테스트 알림을 보냈습니다.');
-                }
-              }}
-              className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-slate-800 py-2.5 text-xs font-bold text-slate-100 transition hover:bg-slate-700"
-            >
-              <Bell className="h-3.5 w-3.5 text-amber-300" />
-              <span>퇴근 선택 알림 미리 테스트하기</span>
-            </button>
           </div>
-        ) : null}
+        ) : (
+          <p className="app-help">회사 위치 설정을 불러오지 못했어요. 앱을 닫았다가 다시 열어 주세요.</p>
+        )}
       </SectionCard>
 
       <SectionCard
@@ -691,7 +671,7 @@ export function SettingsView({
               label="하루 기본 근무시간"
               value={s.regularHoursPerDay}
               onChange={(v) => patch({ regularHoursPerDay: Math.max(1, v || 8) })}
-              suffix="h"
+              suffix="시간"
               compact
               maxDecimals={1}
             />

@@ -53,7 +53,7 @@ describe('settings and patch history', () => {
       state: createInitialAppState(), onUpdateSettings: () => {}, onImportState: () => {},
       onResetAll: () => {}, onOpenPatchNotes: () => {},
     }));
-    expect(html).toContain('aria-label="설정 항목 바로가기"');
+    expect(html).not.toContain('설정 바로가기');
     const backup = html.indexOf('id="settings-backup"');
     const reset = html.indexOf('id="settings-reset"');
     expect(backup).toBeGreaterThan(0);
@@ -62,10 +62,28 @@ describe('settings and patch history', () => {
     expect(html).toContain('패치 내역');
   });
 
+  it('shows the Android setup in order without dropping advanced controls', () => {
+    vi.stubGlobal('window', { SalaryNativeBridge: {
+      getLocationConfig: () => JSON.stringify({ enabled: false, hasWorkplace: false }),
+    } });
+    const html = renderToStaticMarkup(createElement(SettingsView, {
+      state: createInitialAppState(), onUpdateSettings: () => {}, onImportState: () => {},
+      onResetAll: () => {}, onOpenPatchNotes: () => {},
+    }));
+    const steps = ['1. 권한 허용', '2. 회사 위치 등록', '3. 동작 방식 선택', '자동 출퇴근 켜기']
+      .map((title) => html.indexOf(title));
+    expect(steps[0]).toBeGreaterThan(0);
+    expect(steps).toEqual([...steps].sort((a, b) => a - b));
+    expect(html).toContain('감지 범위 조정');
+    expect(html).toContain('알림 · 점심시간 세부 설정');
+    expect(html).toContain('btn-test-exit-notif');
+    expect(html).toContain('decimal-suffix-preview');
+  });
+
   it('records every release since v2.2.12 in descending order', () => {
-    expect(WEB_VERSION).toBe('2.2.20');
+    expect(WEB_VERSION).toBe('2.2.21');
     expect(PATCH_HISTORY.map((v) => v.version)).toEqual([
-      '2.2.20', '2.2.19', '2.2.18', '2.2.17', '2.2.16', '2.2.15', '2.2.14', '2.2.13',
+      '2.2.21', '2.2.20', '2.2.19', '2.2.18', '2.2.17', '2.2.16', '2.2.15', '2.2.14', '2.2.13',
     ]);
   });
 });
