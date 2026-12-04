@@ -48,7 +48,7 @@ export function NotificationHistoryPanel({ refreshToken }: { refreshToken: numbe
 
   if (state.status === 'unsupported') {
     return (
-      <p className="rounded-xl bg-slate-950/50 p-3 text-sm leading-relaxed text-slate-300">
+      <p className="app-wrap rounded-xl bg-slate-950/50 p-3 text-sm leading-relaxed text-slate-300">
         알림 기록은 이 기능을 지원하는 Android 앱에서 볼 수 있어요. 웹에서는 표시되지 않아요.
       </p>
     );
@@ -106,13 +106,13 @@ export function NotificationHistoryPanel({ refreshToken }: { refreshToken: numbe
                     {notificationDateTime.format(item.postedAtEpochMillis)}
                   </time>
                 </div>
-                {item.body && <p className="mt-1 whitespace-pre-line break-words text-xs leading-relaxed text-slate-300">{item.body}</p>}
+                {item.body && <p className="mt-1 app-help whitespace-pre-line">{item.body}</p>}
               </div>
             </li>
           ))}
         </ul>
       ) : (
-        <p className="rounded-xl bg-slate-950/50 p-3 text-sm leading-relaxed text-slate-300">
+        <p className="app-wrap rounded-xl bg-slate-950/50 p-3 text-sm leading-relaxed text-slate-300">
           아직 기록된 알림이 없어요. 업데이트 후 이 앱이 보낸 출퇴근 알림부터 여기에 표시돼요.
         </p>
       )}

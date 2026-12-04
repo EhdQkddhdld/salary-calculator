@@ -262,14 +262,17 @@ export function HistoryView({
         </div>
 
         <div className="mt-3 rounded-xl bg-[#0b1120] p-3">
-          <h2 className="text-sm font-bold text-emerald-300">실근무 환산액 합계 (세후 추정)</h2>
+          <h2 className="text-sm font-bold text-emerald-300">실근무 환산액 합계 (세후)</h2>
           <div className="mt-0.5 text-2xl font-black tabular-nums text-white">
             {formatWon(totals.totalNetPay)}
           </div>
-          <p className="mt-1 text-xs leading-relaxed text-slate-300">
-            실제 근무시간의 기본급과 해당 수당을 더하고 공제를 추정해요. 홈의 정산 누적 예상액과는 달라요.
-            {periodOffset < 0 && ' 지난 정산은 현재 급여 설정으로 다시 계산한 추정치예요.'}
-          </p>
+          <div className="app-help mt-1.5 space-y-1">
+            <p>실근무 기본급에 수당을 더하고 예상 공제액을 뺀 금액이에요.</p>
+            <p>홈의 정산 누적 예상액과는 계산 기준이 달라요.</p>
+            {periodOffset < 0 && (
+              <p>지난 정산은 현재 급여 설정으로 다시 계산한 추정치예요.</p>
+            )}
+          </div>
         </div>
 
         <div className="mt-3 grid grid-cols-3 gap-1.5 text-center">
@@ -280,13 +283,13 @@ export function HistoryView({
             </div>
           </div>
           <div className="rounded-xl bg-[#0b1120] p-2">
-            <div className="text-xs text-slate-300">기간 실근무</div>
+            <div className="text-xs text-slate-300">실근무</div>
             <div className="mt-0.5 tabular-nums text-sm font-bold text-sky-300">
               {formatDurationKorean(totals.totalHours)}
             </div>
           </div>
           <div className="rounded-xl bg-[#0b1120] p-2">
-            <div className="text-xs text-slate-300">가산 근무</div>
+            <div className="text-xs text-slate-300">OT</div>
             <div className="mt-0.5 tabular-nums text-sm font-bold text-amber-300">
               {formatDurationKorean(totals.totalOvertimeHours)}
             </div>

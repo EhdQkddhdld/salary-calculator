@@ -270,7 +270,7 @@ export function SettingsView({
                 Android 앱 전용
               </span>
             </div>
-            <p className="mt-2 text-xs leading-relaxed text-slate-300">
+            <p className="app-help mt-2">
               아이폰(iOS) 및 웹 브라우저에서는 백그라운드 위치 감지가 제한되어 자동 출퇴근이 꺼져
               있어요. 아래 <strong className="text-slate-200">수동 퇴근 시간 물어보기</strong>는
               모든 기기에서 사용할 수 있어요.
@@ -349,7 +349,7 @@ export function SettingsView({
               {(!locStatus.fineGranted ||
                 !locStatus.backgroundGranted ||
                 !locStatus.notificationGranted) && (
-                <p className="mt-2 text-[11px] leading-relaxed text-slate-300">
+                <p className="app-help mt-2">
                   화면이 꺼져 있어도 감지하려면 위치 권한을{' '}
                   <strong className="text-slate-200">항상 허용</strong>으로 켜 주세요.
                 </p>
@@ -370,8 +370,8 @@ export function SettingsView({
                       ? `회사 위치 등록됨 · 감지 범위 ${locStatus.radiusMeters}m`
                       : '회사 위치가 아직 등록되지 않았어요'}
                   </div>
-                  <div className="text-[11px] text-slate-400">
-                    회사에 있을 때 아래 버튼을 누르면 현재 자리가 등록돼요.
+                  <div className="app-help mt-1">
+                    회사에서 아래 버튼을 누르면 현재 위치가 등록돼요.
                   </div>
                 </div>
               </div>
@@ -459,18 +459,18 @@ export function SettingsView({
               <div className="mb-1.5 text-xs font-medium text-slate-400">
                 도착 · 퇴근 시 동작 방식
               </div>
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-2 gap-x-2 gap-y-1">
                 {(
                   [
                     [
                       'AUTO_IN_PROMPT_OUT',
                       '출근 자동 + 퇴근 질문',
-                      `도착하면 ${s.clockInUnitMinutes}분 단위로 자동 출근, 나가면 퇴근 시간 2개 물어보기`,
+                      `도착하면 ${s.clockInUnitMinutes}분 단위로 자동 출근. 퇴근 시각은 두 옵션 중 직접 선택해요.`,
                     ],
                     [
                       'PROMPT_BOTH',
                       '출근 · 퇴근 모두 물어보기',
-                      '도착할 때도, 나갈 때도 알림 버튼을 눌러 직접 확인',
+                      '도착하거나 나갈 때 알림 버튼을 눌러 출퇴근을 직접 확인해요.',
                     ],
                   ] as [LocationMode, string, string][]
                 ).map(([modeKey, title, desc]) => {
@@ -480,14 +480,14 @@ export function SettingsView({
                       key={modeKey}
                       type="button"
                       onClick={() => patchLocation({ mode: modeKey })}
-                      className={`rounded-xl p-2.5 text-left transition ${
+                      className={`location-mode-card rounded-xl p-2.5 text-left transition ${
                         active
                           ? 'bg-emerald-500/20 text-emerald-200 ring-1 ring-emerald-400/60'
                           : 'bg-[#0b1120] text-slate-300 ring-1 ring-white/8'
                       }`}
                     >
-                      <div className="text-xs font-bold">{title}</div>
-                      <div className="mt-1 text-[11px] leading-snug text-slate-400">{desc}</div>
+                      <span className="location-mode-title text-xs font-bold">{title}</span>
+                      <span className="app-help">{desc}</span>
                     </button>
                   );
                 })}
@@ -560,7 +560,7 @@ export function SettingsView({
             suffix="일"
             compact
           />
-          <p className="mt-1 text-[11px] text-slate-400">
+          <p className="app-help mt-1">
             매월 {s.periodStartDay}일 ~ {periodEndPreview}까지 근무를 한 달로 묶어서 누적해요.
           </p>
         </div>
@@ -720,7 +720,7 @@ export function SettingsView({
               compact
             />
           </div>
-          <p className="text-[11px] text-slate-400">
+          <p className="app-help">
             4시간 미만 근무 시 휴게 0분, 4~8시간 미만은 최대 30분으로 자동 적용돼요.
           </p>
         </div>
@@ -1093,7 +1093,7 @@ function SectionCard({
           className={`text-base font-bold ${danger ? 'text-rose-200' : 'text-slate-100'}`}
         >{title}</h2>
         {description && (
-          <p className="mt-0.5 text-xs leading-relaxed text-slate-300">{description}</p>
+          <p className="app-help mt-1">{description}</p>
         )}
       </div>
       {children}

@@ -166,7 +166,7 @@ export function ToggleSwitch({
     >
       <div className="min-w-0 flex-1">
         <div className="text-xs font-semibold text-slate-200">{label}</div>
-        {description && <div className="mt-0.5 text-[11px] text-slate-400">{description}</div>}
+        {description && <div className="app-help mt-1">{description}</div>}
       </div>
       <span
         className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${
@@ -207,7 +207,7 @@ export function ConfirmModal({
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-5">
       <div className="w-full max-w-sm rounded-2xl bg-[#111827] p-5 shadow-2xl ring-1 ring-white/12">
         <h3 className="text-base font-bold text-white">{title}</h3>
-        <p className="mt-2 text-xs leading-relaxed text-slate-300">{message}</p>
+        <p className="app-help mt-2">{message}</p>
         <div className="mt-5 grid grid-cols-2 gap-2.5">
           <button
             type="button"

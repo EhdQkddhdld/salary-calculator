@@ -297,7 +297,7 @@ export function WizardView({
             </button>
           </div>
         </div>
-        <p className="mt-2 text-xs leading-relaxed text-slate-300">
+        <p className="app-help mt-2">
           연봉만으로 예상액을 볼 수 있어요. 직전 월급명세서가 있으면 계산값과 비교할 수 있어요.
           입력 내용은 이 기기에 임시 저장돼요.
         </p>
@@ -608,7 +608,7 @@ function CalibrationReport({
         </h3>
       </div>
       {!comparison && (
-        <p className="mt-2 text-xs leading-relaxed text-slate-300">
+        <p className="app-help mt-2">
           {invalidDeduction
             ? '공제총액이 지급총액보다 커요. 명세서의 두 금액을 확인해 주세요.'
             : mode === 'quick'
@@ -722,7 +722,7 @@ function WizardCard({
     <section className="space-y-3 rounded-2xl bg-[#111827] p-4 ring-1 ring-white/8">
       <div>
         <h3 className="text-sm font-bold text-sky-300">{title}</h3>
-        <p className="mt-0.5 text-xs leading-relaxed text-slate-300">{subtitle}</p>
+        <p className="app-help mt-1">{subtitle}</p>
       </div>
       {children}
     </section>
@@ -741,9 +741,9 @@ function ReportRow({
   valueClass?: string;
 }) {
   return (
-    <div className="flex items-center justify-between gap-2">
-      <span className={bold ? 'font-bold text-white' : 'text-slate-300'}>{label}</span>
-      <span className={`text-right tabular-nums ${bold ? 'font-bold' : 'font-medium'} ${valueClass}`}>
+    <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] items-baseline gap-2">
+      <span className={`app-wrap ${bold ? 'font-bold text-white' : 'text-slate-300'}`}>{label}</span>
+      <span className={`app-wrap text-right tabular-nums ${bold ? 'font-bold' : 'font-medium'} ${valueClass}`}>
         {value}
       </span>
     </div>

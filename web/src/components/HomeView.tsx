@@ -306,7 +306,7 @@ export function HomeView({
             <Sparkles className="h-4 w-4 shrink-0" />
             <span>내 급여 정보를 먼저 설정해 주세요 (0원 시작)</span>
           </div>
-          <p className="mt-1 text-xs leading-relaxed text-slate-300">
+          <p className="app-help mt-1">
             근로계약서 연봉이나 직전 월급명세서를 넣으면 통상시급(1.0배)과 2026 간이세액표를
             자동으로 맞춰 드립니다.
           </p>
@@ -624,7 +624,7 @@ export function HomeView({
               );
             })()}
           </div>
-          <p className="mt-2 text-xs leading-relaxed text-slate-300">
+          <p className="app-help mt-2">
             조출은 인정 출근 시각을 지정해요. 평일 조출 수당은 실근무가 정규 시간을 넘긴 경우에만 그 초과분에 반영돼요.
           </p>
         </div>
@@ -772,13 +772,16 @@ export function HomeView({
                   </span>
                 )}
               </div>
-              <p className="mt-1 tabular-nums text-xs text-slate-300">
-                근무 {periodSummary.workDays}일 · {formatDurationKorean(periodSummary.totalWorkedHours)}
-              </p>
-              <p className="mt-1 text-xs leading-relaxed text-slate-300">
-                근무일의 기본급과 수당을 합산한 세후 추정액이에요. 기록 탭의 실근무 환산액과는 계산 기준이 달라요.
-                {periodOffset < 0 && ' 지난 정산은 현재 급여 설정으로 다시 계산한 추정치예요.'}
-              </p>
+              <div className="app-help mt-1.5 space-y-1">
+                <p className="tabular-nums">
+                  근무 {periodSummary.workDays}일 · {formatDurationKorean(periodSummary.totalWorkedHours)}
+                </p>
+                <p>근무일의 기본급과 수당을 더한 예상 실수령액이에요.</p>
+                <p>기록 탭의 실근무 환산액과는 계산 기준이 달라요.</p>
+                {periodOffset < 0 && (
+                  <p>지난 정산은 현재 급여 설정으로 다시 계산한 추정치예요.</p>
+                )}
+              </div>
             </div>
 
             {/* 누적 세전 지급 vs 누적 비례 공제 요약 & 비율 바 */}
@@ -1087,7 +1090,7 @@ function CustomStartTimeModal({
         <div className="flex items-center justify-between">
           <div>
             <h3 className="text-base font-bold text-white">새벽 · 야간 출근 시각 직접 지정</h3>
-            <p className="mt-0.5 text-[11px] text-slate-400">
+            <p className="app-help mt-1">
               새벽 5시 조출(야간 중첩 자동 적용)이나 야간 교대 출근 시각을 자유롭게 지정하세요.
             </p>
           </div>

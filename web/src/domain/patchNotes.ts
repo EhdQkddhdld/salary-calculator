@@ -1,8 +1,16 @@
-export const WEB_VERSION = '2.2.19';
+export const WEB_VERSION = '2.2.20';
 
 export const PATCH_HISTORY = [
   {
     version: WEB_VERSION,
+    title: '문구와 설명 정렬',
+    items: [
+      '기록 탭에서 ‘가산 근무’를 ‘OT’로, ‘기간 실근무’를 ‘실근무’로, ‘세후 추정’을 ‘세후’로 줄였어요. 계산은 그대로예요.',
+      '금액 아래 설명을 문장별로 정리하고, 설정의 출퇴근 옵션 카드와 탭 안내문의 줄을 맞췄어요.',
+    ],
+  },
+  {
+    version: '2.2.19',
     title: '설정 정리 · 출퇴근 알림 기록',
     items: [
       '홈과 출근 시각 직접 지정에서 ‘이른 출근’을 ‘조출’로 통일했어요.',

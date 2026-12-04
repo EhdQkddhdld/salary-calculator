@@ -66,8 +66,31 @@ input[type='number'] {
   line-height: 1.35;
 }
 
-.settings-view [role='switch'] > div:first-child > div:nth-child(2) {
+/* Prefer Korean word boundaries; still wrap exceptional long words on narrow screens. */
+.app-wrap,
+.app-help,
+.location-mode-title {
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+.app-help {
   color: #cbd5e1;
   font-size: 0.75rem;
-  line-height: 1.45;
+  line-height: 1.5;
+  text-align: start;
+}
+
+/* Share the title row so both option descriptions start at the same height. */
+.location-mode-card {
+  display: grid;
+  grid-template-rows: minmax(2rem, auto) 1fr;
+  row-gap: 0.25rem;
+}
+
+@supports (grid-template-rows: subgrid) {
+  .location-mode-card {
+    grid-row: span 2;
+    grid-template-rows: subgrid;
+  }
 }

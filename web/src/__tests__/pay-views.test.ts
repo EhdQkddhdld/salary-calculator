@@ -46,7 +46,12 @@ describe('pay amounts in Home and History', () => {
     expect(home).toContain('조출은 인정 출근 시각을 지정해요.');
     expect(home.match(/>조출<\/div>/g)).toHaveLength(3);
     expect(home).not.toMatch(/이른\s*출근/);
-    expect(history).toContain('실근무 환산액 합계 (세후 추정)');
+    expect(history).toContain('실근무 환산액 합계 (세후)');
+    expect(history).toContain('>실근무<');
+    expect(history).toContain('>OT<');
+    expect(history).not.toMatch(/기간 실근무|가산 근무|세후 추정/);
+    expect(history).toContain('예상 공제액을 뺀 금액');
+    expect(home).toContain('기록 탭의 실근무 환산액과는 계산 기준이 달라요.');
     expect(history).toContain('22,191원');
     expect(history).toContain('1시간 45분');
     expect(home).toContain('지난 정산');
