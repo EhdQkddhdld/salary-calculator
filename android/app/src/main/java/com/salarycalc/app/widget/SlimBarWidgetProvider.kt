@@ -5,8 +5,10 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
+import android.util.SizeF
 import android.view.View
 import android.widget.RemoteViews
 import android.widget.Toast
@@ -87,17 +89,37 @@ class SlimBarWidgetProvider : AppWidgetProvider() {
             }
         }
 
+        /** 이 폭(dp) 이상이면 큰 레이아웃, 미만이면 컴팩트 레이아웃 */
+        private const val WIDE_MIN_WIDTH_DP = 440f
+
         private fun updateWidget(
             context: Context,
             appWidgetManager: AppWidgetManager,
             appWidgetId: Int,
             snap: WidgetDisplaySnapshot
         ) {
-            appWidgetManager.updateAppWidget(appWidgetId, buildViews(context, snap))
+            val views = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                RemoteViews(
+                    mapOf(
+                        SizeF(200f, 40f) to buildViews(context, snap, compact = true),
+                        SizeF(WIDE_MIN_WIDTH_DP, 40f) to buildViews(context, snap, compact = false)
+                    )
+                )
+            } else {
+                buildViews(context, snap, compact = false)
+            }
+            appWidgetManager.updateAppWidget(appWidgetId, views)
         }
 
-        private fun buildViews(context: Context, snap: WidgetDisplaySnapshot): RemoteViews {
-            val views = RemoteViews(context.packageName, R.layout.widget_slim_bar)
+        private fun buildViews(
+            context: Context,
+            snap: WidgetDisplaySnapshot,
+            compact: Boolean
+        ): RemoteViews {
+            val views = RemoteViews(
+                context.packageName,
+                if (compact) R.layout.widget_slim_bar_compact else R.layout.widget_slim_bar
+            )
             views.setOnClickPendingIntent(
                 R.id.slim_body_area,
                 WidgetDataHelper.openAppPendingIntent(context, 2230)
@@ -153,7 +175,7 @@ class SlimBarWidgetProvider : AppWidgetProvider() {
             views.setViewVisibility(R.id.slim_timer_idle, if (started) View.INVISIBLE else View.VISIBLE)
             views.setTextViewText(R.id.slim_rate, String.format(Locale.KOREA, "+%.2f원/초", snap.perSecNetRate))
             // Keep the measured slot even if no live rate is shown after clock-out.
-            views.setViewVisibility(R.id.slim_rate, if (started) View.VISIBLE else View.INVISIBLE)
+            views.setViewVisibility(R.id.slim_rate, if (compact) View.GONE else if (started) View.VISIBLE else View.INVISIBLE)
             return views
         }
     }
