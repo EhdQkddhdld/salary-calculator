@@ -1,4 +1,4 @@
-const CACHE_NAME = 'salary-calc-pwa-v2.2.22';
+const CACHE_NAME = 'salary-calc-pwa-v2.2.23';
 const PRECACHE_URLS = ['./', './index.html', './manifest.webmanifest', './icons/icon.svg', './icons/icon-192.png'];
 
 self.addEventListener('install', (event) => {

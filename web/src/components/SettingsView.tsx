@@ -29,6 +29,7 @@ import {
 } from '../storage/stateStore';
 import { ConfirmModal, DecimalInput, MoneyInput, ToggleSwitch } from './FormControls';
 import { NotificationHistoryPanel } from './NotificationHistoryPanel';
+import { UsageGuide } from './UsageGuide';
 import { WEB_VERSION } from '../domain/patchNotes';
 
 interface SettingsViewProps {
@@ -216,6 +217,7 @@ export function SettingsView({
 
   return (
     <div className="settings-view space-y-4">
+      <UsageGuide locationSupported={locationSupported} />
       {feedback && (
         <div className="flex items-center gap-2 rounded-xl bg-emerald-500/20 px-3.5 py-2.5 text-xs font-semibold text-emerald-200 ring-1 ring-emerald-500/40">
           <Check className="h-4 w-4 shrink-0" />

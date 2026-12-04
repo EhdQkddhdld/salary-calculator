@@ -70,9 +70,10 @@ describe('settings and patch history', () => {
       state: createInitialAppState(), onUpdateSettings: () => {}, onImportState: () => {},
       onResetAll: () => {}, onOpenPatchNotes: () => {},
     }));
+    const setup = html.slice(html.indexOf('id="location-settings-panel"'), html.indexOf('id="settings-notifications"'));
     const steps = ['1. 권한 허용', '2. 회사 위치 등록', '3. 동작 방식 선택', '자동 출퇴근 켜기']
-      .map((title) => html.indexOf(title));
-    expect(steps[0]).toBeGreaterThan(0);
+      .map((title) => setup.indexOf(title));
+    expect(steps.every((step) => step > 0)).toBe(true);
     expect(steps).toEqual([...steps].sort((a, b) => a - b));
     expect(html).toContain('감지 범위 조정');
     expect(html).toContain('알림 · 점심시간 세부 설정');
@@ -81,9 +82,9 @@ describe('settings and patch history', () => {
   });
 
   it('records every release since v2.2.12 in descending order', () => {
-    expect(WEB_VERSION).toBe('2.2.22');
+    expect(WEB_VERSION).toBe('2.2.23');
     expect(PATCH_HISTORY.map((v) => v.version)).toEqual([
-      '2.2.22', '2.2.21', '2.2.20', '2.2.19', '2.2.18', '2.2.17', '2.2.16', '2.2.15', '2.2.14', '2.2.13',
+      '2.2.23', '2.2.22', '2.2.21', '2.2.20', '2.2.19', '2.2.18', '2.2.17', '2.2.16', '2.2.15', '2.2.14', '2.2.13',
     ]);
   });
 });

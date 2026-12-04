@@ -1,8 +1,13 @@
-export const WEB_VERSION = '2.2.22';
+export const WEB_VERSION = '2.2.23';
 
 export const PATCH_HISTORY = [
   {
     version: WEB_VERSION,
+    title: '앱 안에 사용 가이드 추가',
+    items: ['설정 맨 위에서 급여 설정, 출퇴근 기록, 금액 보는 법을 확인할 수 있어요.', 'Android 자동 출퇴근(GPS), 위젯, 백업 안내는 필요할 때 펼쳐서 볼 수 있어요.'],
+  },
+  {
+    version: '2.2.22',
     title: '알림 세부 설정 정렬',
     items: ['알림 · 점심시간 세부 설정의 제목, 설명, 스위치 위치를 맞췄어요. 알림 동작은 그대로예요.'],
   },
