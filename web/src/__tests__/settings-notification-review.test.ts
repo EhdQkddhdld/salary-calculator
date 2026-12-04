@@ -81,9 +81,9 @@ describe('settings and patch history', () => {
   });
 
   it('records every release since v2.2.12 in descending order', () => {
-    expect(WEB_VERSION).toBe('2.2.21');
+    expect(WEB_VERSION).toBe('2.2.22');
     expect(PATCH_HISTORY.map((v) => v.version)).toEqual([
-      '2.2.21', '2.2.20', '2.2.19', '2.2.18', '2.2.17', '2.2.16', '2.2.15', '2.2.14', '2.2.13',
+      '2.2.22', '2.2.21', '2.2.20', '2.2.19', '2.2.18', '2.2.17', '2.2.16', '2.2.15', '2.2.14', '2.2.13',
     ]);
   });
 });

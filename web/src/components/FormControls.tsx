@@ -158,11 +158,13 @@ export function ToggleSwitch({
   description,
   checked,
   onChange,
+  inList = false,
 }: {
   label: string;
   description?: string;
   checked: boolean;
   onChange: (next: boolean) => void;
+  inList?: boolean;
 }) {
   return (
     <button
@@ -170,10 +172,10 @@ export function ToggleSwitch({
       role="switch"
       aria-checked={checked}
       onClick={() => onChange(!checked)}
-      className="flex w-full items-center justify-between gap-3 rounded-xl bg-[#0b1120] px-3.5 py-3 text-left transition active:scale-[0.995]"
+      className={`flex w-full items-center justify-between gap-3 py-3 text-left transition active:scale-[0.995] ${inList ? 'min-h-12 px-3' : 'rounded-xl bg-[#0b1120] px-3.5'}`}
     >
       <div className="min-w-0 flex-1">
-        <div className="text-xs font-semibold text-slate-200">{label}</div>
+        <div className={`text-xs font-semibold text-slate-200 ${inList ? 'app-wrap' : ''}`}>{label}</div>
         {description && <div className="app-help mt-1">{description}</div>}
       </div>
       <span

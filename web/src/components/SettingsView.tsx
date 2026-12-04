@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Bell,
   Check,
+  ChevronDown,
   Copy,
   Crosshair,
   Download,
@@ -456,26 +457,34 @@ export function SettingsView({
               <span>퇴근 선택 알림 미리 테스트하기</span>
             </button>
 
-            <details className="space-y-2 rounded-xl bg-[#0b1120] p-3 ring-1 ring-white/8">
-              <summary className="cursor-pointer text-xs font-semibold text-slate-100">알림 · 점심시간 세부 설정</summary>
-              <ToggleSwitch
-                label="자동 출근 알림 받기"
-                description="자동 출근될 때 알려주고, 잘못 눌렸으면 바로 취소할 수 있어요"
-                checked={locStatus.notifyOnAutoClockIn}
-                onChange={(next) => patchLocation({ notifyOnAutoClockIn: next })}
-              />
-              <ToggleSwitch
-                label="회사 벗어날 때 퇴근 시간 물어보기"
-                description={`자동 퇴근 대신 ${s.clockOutUnitMinutes}분 간격 시간 2개 + 직접 선택 알림을 띄워요`}
-                checked={locStatus.notifyOnExit}
-                onChange={(next) => patchLocation({ notifyOnExit: next })}
-              />
-              <ToggleSwitch
-                label="점심시간(11:30~13:30) 외출 무시"
-                description="점심 먹으러 나갔을 때 퇴근 알림이 울리지 않게 막아줘요"
-                checked={locStatus.skipLunchExit}
-                onChange={(next) => patchLocation({ skipLunchExit: next })}
-              />
+            <details className="group rounded-xl bg-[#0b1120] ring-1 ring-white/8">
+              <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 rounded-xl px-3 py-2.5 text-xs font-semibold text-slate-100 marker:content-none [&::-webkit-details-marker]:hidden">
+                <span className="app-wrap">알림 · 점심시간 세부 설정</span>
+                <ChevronDown aria-hidden="true" className="h-4 w-4 shrink-0 text-slate-400 transition-transform group-open:rotate-180" />
+              </summary>
+              <div className="divide-y divide-white/8 border-t border-white/8">
+                <ToggleSwitch
+                  inList
+                  label="자동 출근 알림 받기"
+                  description="자동 출근될 때 알려주고, 잘못 눌렸으면 바로 취소할 수 있어요"
+                  checked={locStatus.notifyOnAutoClockIn}
+                  onChange={(next) => patchLocation({ notifyOnAutoClockIn: next })}
+                />
+                <ToggleSwitch
+                  inList
+                  label="회사 벗어날 때 퇴근 시간 물어보기"
+                  description={`자동 퇴근 대신 ${s.clockOutUnitMinutes}분 간격 시간 2개 + 직접 선택 알림을 띄워요`}
+                  checked={locStatus.notifyOnExit}
+                  onChange={(next) => patchLocation({ notifyOnExit: next })}
+                />
+                <ToggleSwitch
+                  inList
+                  label="점심시간(11:30~13:30) 외출 무시"
+                  description="점심 먹으러 나갔을 때 퇴근 알림이 울리지 않게 막아줘요"
+                  checked={locStatus.skipLunchExit}
+                  onChange={(next) => patchLocation({ skipLunchExit: next })}
+                />
+              </div>
             </details>
 
             {locStatus.geofenceRegistrationAt !== undefined && (

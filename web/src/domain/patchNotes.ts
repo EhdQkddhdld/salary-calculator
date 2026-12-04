@@ -1,8 +1,13 @@
-export const WEB_VERSION = '2.2.21';
+export const WEB_VERSION = '2.2.22';
 
 export const PATCH_HISTORY = [
   {
     version: WEB_VERSION,
+    title: '알림 세부 설정 정렬',
+    items: ['알림 · 점심시간 세부 설정의 제목, 설명, 스위치 위치를 맞췄어요. 알림 동작은 그대로예요.'],
+  },
+  {
+    version: '2.2.21',
     title: '자동 출퇴근 설정 안내',
     items: [
       '설정 상단의 바로가기를 빼고, 자동 출퇴근을 권한 허용 → 회사 위치 등록 → 동작 방식 선택 순서로 안내해요.',
