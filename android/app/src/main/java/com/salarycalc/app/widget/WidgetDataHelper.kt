@@ -7,10 +7,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.os.SystemClock
-import android.view.View
-import android.widget.RemoteViews
 import com.salarycalc.app.MainActivity
-import com.salarycalc.app.R
 import com.salarycalc.app.data.ActiveSession
 import com.salarycalc.app.data.BillingPeriod
 import com.salarycalc.app.data.LiveEarningsSnapshot
@@ -205,58 +202,6 @@ object WidgetDataHelper {
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-    }
-
-    fun bindMiniCommon(
-        context: Context,
-        views: RemoteViews,
-        snap: WidgetDisplaySnapshot,
-        openReqCode: Int,
-        refreshReqCode: Int
-    ) {
-        views.setOnClickPendingIntent(R.id.mini_body_area, openAppPendingIntent(context, openReqCode))
-        views.setOnClickPendingIntent(R.id.mini_refresh_btn, refreshPendingIntent(context, refreshReqCode))
-
-        views.setTextViewText(R.id.mini_amount, "${wonFormat.format(snap.todayNetWon)}원")
-
-        val active = snap.active
-        val live = snap.live
-        if (active != null && live != null) {
-            val holidayTag = if (active.isHoliday) " 휴일" else ""
-            views.setTextViewText(R.id.mini_status_badge, "근무 중$holidayTag")
-            views.setInt(R.id.mini_status_badge, "setBackgroundResource", R.drawable.widget_badge_working)
-
-            if (live.isPendingStart) {
-                val recStr = Instant.ofEpochMilli(active.recognizedStartEpochMillis)
-                    .atZone(ZoneId.systemDefault())
-                    .format(timeFormat)
-                views.setViewVisibility(R.id.mini_chronometer, View.GONE)
-                views.setViewVisibility(R.id.mini_timer_idle, View.VISIBLE)
-                views.setTextViewText(R.id.mini_timer_idle, "$recStr 인정 대기")
-                views.setTextViewText(R.id.mini_sub, "누적 ${wonFormat.format(snap.accruedNetPay)}원")
-            } else {
-                val elapsedMs = (snap.nowMillis - active.recognizedStartEpochMillis).coerceAtLeast(0L)
-                val baseElapsed = SystemClock.elapsedRealtime() - elapsedMs
-                views.setViewVisibility(R.id.mini_timer_idle, View.GONE)
-                views.setViewVisibility(R.id.mini_chronometer, View.VISIBLE)
-                views.setChronometer(R.id.mini_chronometer, baseElapsed, null, true)
-                views.setTextViewText(
-                    R.id.mini_sub,
-                    String.format(Locale.KOREA, "+%.2f원/초 · 세후", snap.perSecNetRate)
-                )
-            }
-        } else {
-            views.setTextViewText(R.id.mini_status_badge, "퇴근 상태")
-            views.setInt(R.id.mini_status_badge, "setBackgroundResource", R.drawable.widget_badge_idle)
-            views.setChronometer(R.id.mini_chronometer, SystemClock.elapsedRealtime(), null, false)
-            views.setViewVisibility(R.id.mini_chronometer, View.GONE)
-            views.setViewVisibility(R.id.mini_timer_idle, View.VISIBLE)
-            views.setTextViewText(
-                R.id.mini_timer_idle,
-                if (snap.todayGrossWon > 0L) "오늘 세후 정산" else "오늘 세후 실수령"
-            )
-            views.setTextViewText(R.id.mini_sub, "누적 ${wonFormat.format(snap.accruedNetPay)}원")
-        }
     }
 
     /**
