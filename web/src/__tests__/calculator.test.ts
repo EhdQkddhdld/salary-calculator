@@ -6,6 +6,7 @@ import {
   calculateLiveEarnings,
   calculateNtsSimplifiedIncomeTax,
   calculatePeriodSummary,
+  calculateRecordShift,
   calculateShift,
   calculateWeeklySummary,
   calibrateFromContractAndPayslip,
@@ -166,9 +167,37 @@ describe('SalaryCalculator v1.3.0 Core Engine Parity', () => {
     const nightEnd = localDateTimeToMillis('2026-12-03', 7, 0);
     expect(calculateShift(start, localDateTimeToMillis(day, 17, 30), false, 90, settings).totalWorkedHours).toBe(7.5);
     expect(calculateShift(nightStart, nightEnd, false, 90, settings).totalWorkedHours).toBe(7.5);
-    expect(calculateLiveEarnings(nightStart, nightEnd, false, settings).progressFraction).toBe(7.5 / 8);
+    expect(calculateLiveEarnings(nightStart, nightEnd, false, settings).progressFraction).toBe(1);
     expect(calculateShift(start, localDateTimeToMillis(day, 14, 30), false, 90, settings).totalWorkedHours).toBe(5.5);
     expect(calculateShift(start, localDateTimeToMillis(day, 17, 30), false, 60, settings).totalWorkedHours).toBe(8);
+  });
+
+  it('uses the saved break schedule for regular pay, OT and period pay', () => {
+    const settings = { ...sampleSettings, hourlyWage: 10_000, defaultBreakMinutes: 90 };
+    const day = '2026-12-02';
+    const start = localDateTimeToMillis(day, 8, 30);
+    const record: WorkRecord = {
+      id: 'full-shift',
+      rawStartEpochMillis: start,
+      recognizedStartEpochMillis: start,
+      endEpochMillis: localDateTimeToMillis(day, 18, 30),
+      isHoliday: false,
+      breakMinutes: 90,
+      memo: '',
+    };
+    expect(calculateRecordShift(record, settings)).toMatchObject({
+      totalWorkedHours: 8.5, regularHours: 7.5, weekdayOvertimeHours: 1, overtimePay: 15_000,
+    });
+    expect(calculateRecordShift({ ...record, breakMinutes: 60 }, settings).regularHours).toBe(8);
+    expect(calculateRecordShift({ ...record, breakMinutes: 120, scheduledBreakMinutes: 90 }, settings))
+      .toMatchObject({ totalWorkedHours: 8, regularHours: 7.5, weekdayOvertimeHours: 0.5 });
+    const savedDay = calculateDailySummary(day, [record], settings);
+    expect(savedDay).toMatchObject({ dailyBasePay: 75_000, totalDailyPay: 90_000 });
+    const live = calculateLiveEarnings(start, record.endEpochMillis, false, settings);
+    expect(live).toMatchObject({ baseAccrued: 75_000, extraAccrued: 15_000, totalLiveWon: 90_000 });
+    const period = calculatePeriodSummary([record], getBillingPeriod(day, 16), settings);
+    expect(period).toMatchObject({ totalWorkedHours: 8.5, overtimePay: 15_000 });
+    expect(period.grossPay).toBe(settings.baseSalary + settings.preservationAllowance + 15_000);
   });
 
   it('derives annual salary (÷12/÷13) and reverse hourly wage', () => {

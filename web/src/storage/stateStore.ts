@@ -218,6 +218,9 @@ export function parseRecordsArray(arr: unknown): WorkRecord[] {
       endEpochMillis,
       isHoliday: toBool(o.isHoliday, false),
       breakMinutes: Math.max(0, Math.trunc(toNum(o.breakMinutes, 60))),
+      scheduledBreakMinutes: o.scheduledBreakMinutes == null
+        ? undefined
+        : Math.max(0, Math.trunc(toNum(o.scheduledBreakMinutes, toNum(o.breakMinutes, 60)))),
       memo: typeof o.memo === 'string' ? o.memo : '',
     });
   }

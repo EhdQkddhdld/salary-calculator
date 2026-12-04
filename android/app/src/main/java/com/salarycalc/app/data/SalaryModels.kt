@@ -2,7 +2,6 @@ package com.salarycalc.app.data
 
 import java.time.LocalDate
 import java.util.UUID
-import kotlin.math.round
 
 /**
  * 사용자 급여 및 근무 기준 설정값 (배포용 기본값은 개인 수치 없이 0원으로 시작)
@@ -54,8 +53,9 @@ data class SalarySettings(
     val fixedBaseTotal: Long
         get() = baseSalary + preservationAllowance
 
-    val dailyBasePay: Long
-        get() = round(hourlyWage * regularHoursPerDay).toLong()
+    // 하루 기본 근무시간은 점심 휴게 60분을 기준으로 입력합니다.
+    fun regularHours(scheduledBreakMinutes: Int = defaultBreakMinutes): Double =
+        (regularHoursPerDay + (60.0 - scheduledBreakMinutes) / 60.0).coerceAtLeast(0.0)
 }
 
 data class PayslipCalibrationInput(
@@ -133,7 +133,8 @@ data class WorkRecord(
     val endEpochMillis: Long,
     val isHoliday: Boolean = false,
     val breakMinutes: Int = 60,
-    val memo: String = ""
+    val memo: String = "",
+    val scheduledBreakMinutes: Int? = null
 )
 
 data class ActiveSession(
@@ -152,7 +153,8 @@ data class ShiftBreakdown(
     val holidayOvertimeHours: Double,
     val equivalentOvertimeHours: Double,
     val overtimePay: Long,
-    val holidayAndNightPay: Long
+    val holidayAndNightPay: Long,
+    val scheduledRegularHours: Double
 ) {
     val totalExtraPay: Long
         get() = overtimePay + holidayAndNightPay

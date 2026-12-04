@@ -14,8 +14,8 @@ import {
   Upload,
 } from 'lucide-react';
 import { computeClockOutOptions } from '../domain/calculator';
-import { formatTime } from '../domain/formatters';
-import { type AppStateSnapshot, type SalarySettings } from '../domain/models';
+import { formatHours, formatTime } from '../domain/formatters';
+import { getRegularHoursPerDay, type AppStateSnapshot, type SalarySettings } from '../domain/models';
 import {
   type LocationBridgeStatus,
   type LocationMode,
@@ -693,7 +693,7 @@ export function SettingsView({
               compact
             />
             <DecimalInput
-              label="하루 기본 근무시간"
+              label="하루 기본 근무 (휴게 60분 기준)"
               value={s.regularHoursPerDay}
               onChange={(v) => patch({ regularHoursPerDay: Math.max(1, v || 8) })}
               suffix="시간"
@@ -727,6 +727,9 @@ export function SettingsView({
               compact
             />
           </div>
+          <p className="text-xs text-slate-300">
+            하루 기준 실근무 <strong className="tabular-nums text-sky-300">{formatHours(getRegularHoursPerDay(s))}</strong>
+          </p>
           {breakBreakdownSupported && (
             <div className="space-y-2.5 rounded-xl bg-[#0b1120] p-3 ring-1 ring-white/8">
               <div className="flex items-center justify-between gap-2">

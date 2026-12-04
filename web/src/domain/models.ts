@@ -15,6 +15,7 @@ export interface SalarySettings {
   regularStartMinute: number;
   earlyDeadlineHour: number;
   earlyDeadlineMinute: number;
+  // 점심 휴게 60분을 기준으로 입력한 하루 기본 근무시간.
   regularHoursPerDay: number;
   // 점심·오전·오후 무급 휴게 합계. 저장된 기록은 각자의 breakMinutes를 사용합니다.
   defaultBreakMinutes: number;
@@ -95,8 +96,11 @@ export function getFixedBaseTotal(settings: SalarySettings): number {
   return settings.baseSalary + settings.preservationAllowance;
 }
 
-export function getDailyBasePay(settings: SalarySettings): number {
-  return Math.round(settings.hourlyWage * settings.regularHoursPerDay);
+export function getRegularHoursPerDay(
+  settings: SalarySettings,
+  scheduledBreakMinutes = settings.defaultBreakMinutes,
+): number {
+  return Math.max(0, settings.regularHoursPerDay + (60 - scheduledBreakMinutes) / 60);
 }
 
 export interface PayslipCalibrationInput {
@@ -201,7 +205,13 @@ export interface WorkRecord {
   endEpochMillis: number;
   isHoliday: boolean;
   breakMinutes: number;
+  scheduledBreakMinutes?: number;
   memo: string;
+}
+
+export function getRecordedBreakSchedule(record: WorkRecord): number {
+  // Older manual records may have less than an hour of actual break time.
+  return record.scheduledBreakMinutes ?? Math.max(60, record.breakMinutes);
 }
 
 export interface ActiveSession {
@@ -211,6 +221,7 @@ export interface ActiveSession {
 }
 
 export interface ShiftBreakdown {
+  scheduledRegularHours: number;
   totalWorkedHours: number;
   regularHours: number;
   earlyOvertimeHours: number;

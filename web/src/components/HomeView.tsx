@@ -19,6 +19,7 @@ import {
   calculateDailySummary,
   calculateLiveEarnings,
   calculatePeriodSummary,
+  calculateRecordShift,
   calculateShift,
   computeClockOutOptions,
   floorToTen,
@@ -42,6 +43,7 @@ import {
   type SalarySettings,
   type WorkRecord,
   getFixedBaseTotal,
+  getRegularHoursPerDay,
 } from '../domain/models';
 import { generateId } from '../storage/stateStore';
 import { ConfirmModal, MoneyInput, ToggleSwitch } from './FormControls';
@@ -189,32 +191,29 @@ export function HomeView({
 
   // 정산 기간(16~15) 실제 누적 급여 + 누적액 비례 세금/4대보험 공제 (월급날 고정 예상액 제거)
   const periodAccrued = useMemo(() => {
-    const dayBaseUnit = Math.round(settings.hourlyWage * settings.regularHoursPerDay);
-    const weekdayDates = new Set<string>();
-    let completedExtra = 0;
+    const regularHoursByDate = new Map<string, number>();
+    let extraAccrued = 0;
 
     for (const r of records) {
       const d = todayLocalDateStr(r.recognizedStartEpochMillis);
       if (d < period.startDate || d > period.endDate) continue;
-      const b = calculateShift(
-        r.recognizedStartEpochMillis,
-        r.endEpochMillis,
-        r.isHoliday,
-        r.breakMinutes,
-        settings,
-      );
-      if (b.regularHours > 0) weekdayDates.add(d);
-      completedExtra += b.totalExtraPay;
+      const b = calculateRecordShift(r, settings);
+      if (b.regularHours > 0) {
+        regularHoursByDate.set(d, Math.max(regularHoursByDate.get(d) ?? 0, b.scheduledRegularHours));
+      }
+      extraAccrued += b.totalExtraPay;
     }
 
-    let baseAccrued = weekdayDates.size * dayBaseUnit;
-    let extraAccrued = completedExtra;
+    let baseAccrued = 0;
+    for (const hours of regularHoursByDate.values()) {
+      baseAccrued += Math.round(hours * settings.hourlyWage);
+    }
     let liveCarry = 0;
 
     if (activeSession && liveSnapshot && !liveSnapshot.isPendingStart) {
       const activeDate = todayLocalDateStr(activeSession.recognizedStartEpochMillis);
       if (activeDate >= period.startDate && activeDate <= period.endDate) {
-        if (!weekdayDates.has(activeDate)) {
+        if (!regularHoursByDate.has(activeDate)) {
           baseAccrued += liveSnapshot.baseAccrued;
           liveCarry =
             liveSnapshot.totalLiveWon - (liveSnapshot.baseAccrued + liveSnapshot.extraAccrued);
@@ -464,7 +463,7 @@ export function HomeView({
                     </span>
                   )}
                   <span>
-                    정규 {settings.regularHoursPerDay}h{' '}
+                    정규 {formatHours(getRegularHoursPerDay(settings))}{' '}
                     {Math.round(liveSnapshot.progressFraction * 100)}%
                   </span>
                 </div>

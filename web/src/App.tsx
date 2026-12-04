@@ -212,6 +212,7 @@ export function App() {
         endEpochMillis: targetEnd,
         isHoliday: prev.activeSession.isHoliday,
         breakMinutes: prev.settings.defaultBreakMinutes,
+        scheduledBreakMinutes: prev.settings.defaultBreakMinutes,
         memo: '',
       };
       return {

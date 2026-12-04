@@ -490,11 +490,12 @@ object SalaryCalculator {
         endEpochMillis: Long,
         isHoliday: Boolean,
         breakMinutes: Int,
-        settings: SalarySettings
+        settings: SalarySettings,
+        scheduledBreakMinutes: Int = breakMinutes
     ): ShiftBreakdown {
         val rawMinutes = ((endEpochMillis - recognizedStartMillis) / 60_000L).toInt().coerceAtLeast(0)
         if (rawMinutes == 0) {
-            return ShiftBreakdown(0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0L, 0L)
+            return ShiftBreakdown(0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0L, 0L, 0.0)
         }
 
         val effectiveBreak = when {
@@ -529,7 +530,7 @@ object SalaryCalculator {
         val effNightMin = max(0, nightMinutes - max(0, effectiveBreak - (rawMinutes - nightMinutes)))
         val totalHours = effTotalMin / 60.0
         val nightHolidayHours = effNightMin / 60.0
-        val regularCap = settings.regularHoursPerDay
+        val regularCap = settings.regularHours(scheduledBreakMinutes)
 
         val regularHours: Double
         val earlyOvertimeHours: Double
@@ -579,9 +580,20 @@ object SalaryCalculator {
             holidayOvertimeHours = holidayOvertimeHours,
             equivalentOvertimeHours = equivHours,
             overtimePay = overtimePay,
-            holidayAndNightPay = holidayAndNightPay
+            holidayAndNightPay = holidayAndNightPay,
+            scheduledRegularHours = regularCap
         )
     }
+
+    fun calculateRecordShift(record: WorkRecord, settings: SalarySettings): ShiftBreakdown =
+        calculateShift(
+            record.recognizedStartEpochMillis,
+            record.endEpochMillis,
+            record.isHoliday,
+            record.breakMinutes,
+            settings,
+            record.scheduledBreakMinutes ?: max(60, record.breakMinutes)
+        )
 
     fun calculateLiveEarnings(
         recognizedStartMillis: Long,
@@ -624,7 +636,8 @@ object SalaryCalculator {
             settings = settings
         )
 
-        val regularCapSec = max(1.0, settings.regularHoursPerDay * 3600.0)
+        val regularCap = settings.regularHours()
+        val regularCapSec = regularCap * 3600.0
         val rawMin = max(0.0, (nowMillis - recognizedStartMillis) / 60_000.0)
         val effBreakMin = when {
             rawMin <= settings.defaultBreakMinutes -> 0
@@ -646,7 +659,7 @@ object SalaryCalculator {
         val modeLabel: String
 
         if (isHoliday) {
-            if (workedHoursNow > settings.regularHoursPerDay) {
+            if (workedHoursNow > regularCap) {
                 currentMult = settings.holidayOvertimeMultiplier + (if (isNightNow) nightAdd else 0.0)
                 modeLabel = if (isNightNow) {
                     String.format(Locale.US, "휴일연장+야간 (%.1f배)", currentMult)
@@ -661,7 +674,7 @@ object SalaryCalculator {
                     String.format(Locale.US, "휴일 근무 (%.1f배)", currentMult)
                 }
             }
-        } else if (isEarlyBeforeRegular || workedHoursNow > settings.regularHoursPerDay) {
+        } else if (isEarlyBeforeRegular || workedHoursNow > regularCap) {
             currentMult = settings.overtimeMultiplier + (if (isNightNow) nightAdd else 0.0)
             val prefix = if (isEarlyBeforeRegular) "조출 연장" else "평일 연장"
             modeLabel = if (isNightNow) {
@@ -685,12 +698,14 @@ object SalaryCalculator {
         val subMinSec = elapsedSec % 60.0
         val extraMultNow = when {
             isHoliday -> currentMult
-            workedHoursNow > settings.regularHoursPerDay -> currentMult
+            workedHoursNow > regularCap -> currentMult
             else -> if (isNightNow) nightAdd else 0.0
         }
         val extraAccrued = b.totalExtraPay.toDouble() + subMinSec * ((settings.hourlyWage * extraMultNow) / 3600.0)
         val totalLiveWon = floor(baseAccrued + extraAccrued).toLong()
-        val progressFraction = (effWorkedSec / regularCapSec).toFloat().coerceIn(0f, 1f)
+        val progressFraction = if (regularCapSec > 0.0) {
+            (effWorkedSec / regularCapSec).toFloat().coerceIn(0f, 1f)
+        } else 1f
 
         val totalSecInt = elapsedSec.toLong()
         val hh = totalSecInt / 3600L
@@ -727,7 +742,7 @@ object SalaryCalculator {
     ): DailyPaySummary {
         val dayRecords = records.filter { recordDate(it) == date }
         val breakdowns = dayRecords.map {
-            calculateShift(it.recognizedStartEpochMillis, it.endEpochMillis, it.isHoliday, it.breakMinutes, settings)
+            calculateRecordShift(it, settings)
         }.toMutableList()
 
         if (activeStartMillis != null && nowMillis > activeStartMillis) {
@@ -745,8 +760,9 @@ object SalaryCalculator {
         val otHours = breakdowns.sumOf { it.weekdayOvertimeHours }
         val holNightHours = breakdowns.sumOf { it.nightHolidayHours + it.holidayHours + it.holidayOvertimeHours }
         val extraPay = floorToTen(breakdowns.sumOf { it.totalExtraPay }.toDouble())
-        val hasWeekday = breakdowns.any { it.regularHours > 0.0 }
-        val baseForDay = if (hasWeekday) (settings.hourlyWage * settings.regularHoursPerDay).roundToLong() else 0L
+        val dayRegularHours = breakdowns.filter { it.regularHours > 0.0 }
+            .maxOfOrNull { it.scheduledRegularHours } ?: 0.0
+        val baseForDay = (settings.hourlyWage * dayRegularHours).roundToLong()
 
         return DailyPaySummary(
             date = date,
@@ -813,7 +829,7 @@ object SalaryCalculator {
     ): PeriodSummary {
         val filtered = records.filter { isInPeriod(it, period) }
         val breakdowns = filtered.map {
-            calculateShift(it.recognizedStartEpochMillis, it.endEpochMillis, it.isHoliday, it.breakMinutes, settings)
+            calculateRecordShift(it, settings)
         }.toMutableList()
 
         val activeDateInPeriod: LocalDate? = if (activeStartMillis != null && nowMillis > activeStartMillis) {

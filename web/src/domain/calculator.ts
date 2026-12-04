@@ -12,6 +12,8 @@ import {
   type WorkRecord,
   createDefaultSalarySettings,
   getFixedBaseTotal,
+  getRegularHoursPerDay,
+  getRecordedBreakSchedule,
 } from './models';
 
 function clamp(val: number, minVal: number, maxVal: number): number {
@@ -601,10 +603,12 @@ export function calculateShift(
   isHoliday: boolean,
   breakMinutes: number,
   settings: SalarySettings,
+  scheduledBreakMinutes = breakMinutes,
 ): ShiftBreakdown {
   const rawMinutes = Math.max(0, Math.trunc((endEpochMillis - recognizedStartMillis) / 60_000));
   if (rawMinutes === 0) {
     return {
+      scheduledRegularHours: 0,
       totalWorkedHours: 0,
       regularHours: 0,
       earlyOvertimeHours: 0,
@@ -653,7 +657,7 @@ export function calculateShift(
   );
   const totalHours = effTotalMin / 60.0;
   const nightHolidayHours = effNightMin / 60.0;
-  const regularCap = settings.regularHoursPerDay;
+  const regularCap = getRegularHoursPerDay(settings, scheduledBreakMinutes);
 
   let regularHours: number;
   let earlyOvertimeHours: number;
@@ -701,6 +705,7 @@ export function calculateShift(
       : 0;
 
   return {
+    scheduledRegularHours: regularCap,
     totalWorkedHours: totalHours,
     regularHours,
     earlyOvertimeHours,
@@ -713,6 +718,17 @@ export function calculateShift(
     holidayAndNightPay,
     totalExtraPay,
   };
+}
+
+export function calculateRecordShift(record: WorkRecord, settings: SalarySettings): ShiftBreakdown {
+  return calculateShift(
+    record.recognizedStartEpochMillis,
+    record.endEpochMillis,
+    record.isHoliday,
+    record.breakMinutes,
+    settings,
+    getRecordedBreakSchedule(record),
+  );
 }
 
 export function calculateLiveEarnings(
@@ -751,7 +767,8 @@ export function calculateLiveEarnings(
     settings,
   );
 
-  const regularCapSec = Math.max(1.0, settings.regularHoursPerDay * 3600.0);
+  const regularCap = getRegularHoursPerDay(settings);
+  const regularCapSec = regularCap * 3600;
   const rawMin = Math.max(0, (nowMillis - recognizedStartMillis) / 60_000.0);
   let effBreakMin: number;
   if (rawMin <= settings.defaultBreakMinutes) effBreakMin = 0;
@@ -774,7 +791,7 @@ export function calculateLiveEarnings(
   let modeLabel: string;
 
   if (isHoliday) {
-    if (workedHoursNow > settings.regularHoursPerDay) {
+    if (workedHoursNow > regularCap) {
       currentMult = settings.holidayOvertimeMultiplier + (isNightNow ? nightAdd : 0);
       modeLabel = isNightNow
         ? `휴일연장+야간 (${currentMult.toFixed(1)}배)`
@@ -785,7 +802,7 @@ export function calculateLiveEarnings(
         ? `휴일+야간 (${currentMult.toFixed(1)}배)`
         : `휴일 근무 (${currentMult.toFixed(1)}배)`;
     }
-  } else if (isEarlyBeforeRegular || workedHoursNow > settings.regularHoursPerDay) {
+  } else if (isEarlyBeforeRegular || workedHoursNow > regularCap) {
     currentMult = settings.overtimeMultiplier + (isNightNow ? nightAdd : 0);
     const prefix = isEarlyBeforeRegular ? '조출 연장' : '평일 연장';
     modeLabel = isNightNow
@@ -805,12 +822,12 @@ export function calculateLiveEarnings(
   const subMinSec = elapsedSec % 60.0;
   let extraMultNow: number;
   if (isHoliday) extraMultNow = currentMult;
-  else if (workedHoursNow > settings.regularHoursPerDay) extraMultNow = currentMult;
+  else if (workedHoursNow > regularCap) extraMultNow = currentMult;
   else extraMultNow = isNightNow ? nightAdd : 0;
 
   const extraAccrued = b.totalExtraPay + subMinSec * ((settings.hourlyWage * extraMultNow) / 3600.0);
   const totalLiveWon = Math.floor(baseAccrued + extraAccrued);
-  const progressFraction = clamp(effWorkedSec / regularCapSec, 0, 1);
+  const progressFraction = regularCapSec > 0 ? clamp(effWorkedSec / regularCapSec, 0, 1) : 1;
 
   const totalSecInt = Math.floor(elapsedSec);
   const hh = Math.floor(totalSecInt / 3600);
@@ -850,15 +867,7 @@ export function calculateDailySummary(
   const nowMillis = options.nowMillis ?? Date.now();
 
   const dayRecords = records.filter((r) => recordDate(r) === dateStr);
-  const breakdowns = dayRecords.map((r) =>
-    calculateShift(
-      r.recognizedStartEpochMillis,
-      r.endEpochMillis,
-      r.isHoliday,
-      r.breakMinutes,
-      settings,
-    ),
-  );
+  const breakdowns = dayRecords.map((record) => calculateRecordShift(record, settings));
 
   if (activeStartMillis !== null && nowMillis > activeStartMillis) {
     if (localDateFromMillis(activeStartMillis) === dateStr) {
@@ -883,9 +892,11 @@ export function calculateDailySummary(
     0,
   );
   const extraPay = floorToTen(breakdowns.reduce((sum, b) => sum + b.totalExtraPay, 0));
-  const hasWeekday = breakdowns.some((b) => b.regularHours > 0);
-  // A안: 일/주 급여 기본급을 round(통상시급 × 정규시간)으로 통일
-  const baseForDay = hasWeekday ? Math.round(settings.hourlyWage * settings.regularHoursPerDay) : 0;
+  const dayRegularHours = breakdowns.reduce(
+    (hours, b) => b.regularHours > 0 ? Math.max(hours, b.scheduledRegularHours) : hours,
+    0,
+  );
+  const baseForDay = Math.round(settings.hourlyWage * dayRegularHours);
 
   return {
     date: dateStr,
@@ -955,15 +966,7 @@ export function calculatePeriodSummary(
   const adjustments = options.adjustments ?? [];
 
   const filtered = records.filter((r) => isInPeriod(r, period));
-  const breakdowns = filtered.map((r) =>
-    calculateShift(
-      r.recognizedStartEpochMillis,
-      r.endEpochMillis,
-      r.isHoliday,
-      r.breakMinutes,
-      settings,
-    ),
-  );
+  const breakdowns = filtered.map((record) => calculateRecordShift(record, settings));
 
   let activeDateInPeriod: string | null = null;
   if (activeStartMillis !== null && nowMillis > activeStartMillis) {

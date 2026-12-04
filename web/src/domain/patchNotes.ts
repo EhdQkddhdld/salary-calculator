@@ -1,8 +1,16 @@
-export const WEB_VERSION = '2.2.24';
+export const WEB_VERSION = '2.2.25';
 
 export const PATCH_HISTORY = [
   {
     version: WEB_VERSION,
+    title: '무급 휴게와 실근무·OT 연동',
+    items: [
+      '무급 휴게에 따라 정규시간, 실근무, OT, 급여가 함께 계산돼요.',
+      '기록 탭의 이번 주 OT는 주 5일 기본 근무를 기준으로 표시해요. 하루 7.5시간이면 주 52시간 기준 OT는 14.5시간이에요.',
+    ],
+  },
+  {
+    version: '2.2.24',
     title: '무급 휴게시간 설정',
     items: [
       '점심·오전·오후 휴게시간을 각각 설정할 수 있어요.',

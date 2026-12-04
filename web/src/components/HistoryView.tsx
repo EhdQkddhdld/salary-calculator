@@ -4,6 +4,7 @@ import {
   addDays,
   addMonths,
   calculatePeriodSummary,
+  calculateRecordShift,
   calculateShift,
   getBillingPeriod,
   isInPeriod,
@@ -27,6 +28,8 @@ import {
   type PeriodAdjustment,
   type SalarySettings,
   type WorkRecord,
+  getRegularHoursPerDay,
+  getRecordedBreakSchedule,
 } from '../domain/models';
 import { generateId } from '../storage/stateStore';
 import { ConfirmModal, DecimalInput, ToggleSwitch } from './FormControls';
@@ -105,7 +108,7 @@ export function HistoryView({
     return 1 - rate;
   }, [records, period, settings, activeSession, adjustments]);
 
-  // 이번 주(월~일) 기본 40시간 제외한 잔업·특근 시간 / 주 12시간 한도 계산
+  // 이번 주(월~일) 연장·휴일 실근무 합계
   const weeklyOvertime = useMemo(() => {
     const refDate = parseLocalDate(todayStr);
     const dow = refDate.getDay();
@@ -117,13 +120,7 @@ export function HistoryView({
     for (const r of records) {
       const d = recordDate(r);
       if (d < weekStart || d > weekEnd) continue;
-      const b = calculateShift(
-        r.recognizedStartEpochMillis,
-        r.endEpochMillis,
-        r.isHoliday,
-        r.breakMinutes,
-        settings,
-      );
+      const b = calculateRecordShift(r, settings);
       overtimeHours += Math.max(0, b.totalWorkedHours - b.regularHours);
     }
 
@@ -146,20 +143,22 @@ export function HistoryView({
   }, [todayStr, records, activeSession, settings]);
 
   const weeklyOtHours = weeklyOvertime.overtimeHours;
-  const weeklyOtLimit = 12;
-  const weeklyOtPct = Math.min(100, Math.round((weeklyOtHours / weeklyOtLimit) * 100));
+  const weeklyBaseHours = getRegularHoursPerDay(settings) * 5;
+  const weeklyOtLimit = Math.max(0, 52 - weeklyBaseHours);
+  const weeklyOtRatio = weeklyOtLimit > 0 ? weeklyOtHours / weeklyOtLimit : Number(weeklyOtHours > 0);
+  const weeklyOtPct = Math.min(100, Math.round(weeklyOtRatio * 100));
   const weeklyOtRemaining = Math.max(0, weeklyOtLimit - weeklyOtHours);
   const weeklyOtOver = Math.max(0, weeklyOtHours - weeklyOtLimit);
   const weeklyBarColor =
-    weeklyOtHours >= 10.5
+    weeklyOtRatio >= 10.5 / 12
       ? 'bg-rose-500'
-      : weeklyOtHours >= 8
+      : weeklyOtRatio >= 8 / 12
         ? 'bg-amber-400'
         : 'bg-emerald-500';
   const weeklyTextColor =
-    weeklyOtHours >= 10.5
+    weeklyOtRatio >= 10.5 / 12
       ? 'text-rose-400'
-      : weeklyOtHours >= 8
+      : weeklyOtRatio >= 8 / 12
         ? 'text-amber-300'
         : 'text-emerald-400';
 
@@ -180,13 +179,7 @@ export function HistoryView({
     let totalGrossPay = 0;
     let totalNetPay = 0;
     for (const r of periodRecords) {
-      const b = calculateShift(
-        r.recognizedStartEpochMillis,
-        r.endEpochMillis,
-        r.isHoliday,
-        r.breakMinutes,
-        settings,
-      );
+      const b = calculateRecordShift(r, settings);
       const regPay = b.regularHours > 0 ? Math.round(b.regularHours * settings.hourlyWage) : 0;
       const shiftGross = regPay + b.totalExtraPay;
       const shiftNet = Math.floor(shiftGross * netFactor);
@@ -296,17 +289,16 @@ export function HistoryView({
           </div>
         </div>
 
-        {/* 주 잔업·특근 한도 트래커 (기본 40시간 제외 · 12시간 기준) */}
         <div
           id="weekly-overtime-card"
           className="mt-2.5 rounded-xl bg-[#0b1120] p-3 ring-1 ring-white/6"
         >
           <div className="flex items-center justify-between gap-2 text-xs">
             <span className="font-semibold text-slate-300">
-              이번 주 잔업 ({weeklyOvertime.weekStart.slice(5)}~{weeklyOvertime.weekEnd.slice(5)})
+              이번 주 OT ({weeklyOvertime.weekStart.slice(5)}~{weeklyOvertime.weekEnd.slice(5)})
             </span>
             <span className={`tabular-nums font-extrabold ${weeklyTextColor}`}>
-              {formatHours(weeklyOtHours)} / {weeklyOtLimit}h
+              {formatHours(weeklyOtHours)} / {+weeklyOtLimit.toFixed(2)}h
             </span>
           </div>
           <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-slate-800">
@@ -316,11 +308,11 @@ export function HistoryView({
             />
           </div>
           <div className="mt-1.5 flex items-center justify-between tabular-nums text-[10px] text-slate-400">
-            <span>기본 40h 제외 · 잔업 한도 12h</span>
+            <span>주 52h 기준 · 기본 {+weeklyBaseHours.toFixed(2)}h</span>
             <span className={weeklyOtOver > 0 ? 'font-bold text-rose-400' : 'text-slate-300'}>
               {weeklyOtOver > 0
-                ? `잔업 한도 ${formatHours(weeklyOtOver)} 초과`
-                : `남은 잔업 ${formatHours(weeklyOtRemaining)}`}
+                ? `OT 기준 ${formatHours(weeklyOtOver)} 초과`
+                : `남은 OT ${formatHours(weeklyOtRemaining)}`}
             </span>
           </div>
         </div>
@@ -379,13 +371,7 @@ export function HistoryView({
       ) : (
         <ul className="space-y-2.5">
           {visibleRecords.map((rec) => {
-            const b = calculateShift(
-              rec.recognizedStartEpochMillis,
-              rec.endEpochMillis,
-              rec.isHoliday,
-              rec.breakMinutes,
-              settings,
-            );
+            const b = calculateRecordShift(rec, settings);
             const dateStr = recordDate(rec);
             const endDateStr = localDateFromMillis(rec.endEpochMillis);
             const regPay = b.regularHours > 0 ? Math.round(b.regularHours * settings.hourlyWage) : 0;
@@ -542,13 +528,7 @@ function HistoryCalendar({
   for (const record of records) {
     const date = recordDate(record);
     if (date < monthStart || date >= nextMonthStart) continue;
-    const shift = calculateShift(
-      record.recognizedStartEpochMillis,
-      record.endEpochMillis,
-      record.isHoliday,
-      record.breakMinutes,
-      settings,
-    );
+    const shift = calculateRecordShift(record, settings);
     const day = recordsByDate.get(date) ?? { count: 0, workedHours: 0, overtimeHours: 0 };
     day.count++;
     day.workedHours += shift.totalWorkedHours;
@@ -676,6 +656,7 @@ function RecordFormModal({
   const [breakMinutes, setBreakMinutes] = useState(() =>
     initial ? initial.breakMinutes : settings.defaultBreakMinutes,
   );
+  const scheduledBreakMinutes = initial ? getRecordedBreakSchedule(initial) : settings.defaultBreakMinutes;
   const [memo, setMemo] = useState(() => initial?.memo ?? '');
 
   const previewShift = useMemo(() => {
@@ -690,12 +671,13 @@ function RecordFormModal({
       isHoliday,
       Math.max(0, Math.trunc(breakMinutes)),
       settings,
+      scheduledBreakMinutes,
     );
     const regPay = b.regularHours > 0 ? Math.round(b.regularHours * settings.hourlyWage) : 0;
     const gross = regPay + b.totalExtraPay;
     const net = Math.floor(gross * netFactor);
     return { b, gross, net };
-  }, [dateStr, startTime, endTime, isHoliday, breakMinutes, settings, netFactor]);
+  }, [dateStr, startTime, endTime, isHoliday, breakMinutes, settings, scheduledBreakMinutes, netFactor]);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -713,6 +695,7 @@ function RecordFormModal({
       endEpochMillis: endMs,
       isHoliday,
       breakMinutes: Math.max(0, Math.trunc(breakMinutes)),
+      scheduledBreakMinutes,
       memo: memo.trim(),
     });
   };

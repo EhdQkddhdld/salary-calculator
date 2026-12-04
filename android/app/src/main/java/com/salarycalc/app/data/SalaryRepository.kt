@@ -173,7 +173,8 @@ class SalaryRepository internal constructor(private val prefs: SharedPreferences
             recognizedStartEpochMillis = active.recognizedStartEpochMillis,
             endEpochMillis = endMillis,
             isHoliday = active.isHoliday,
-            breakMinutes = settings.defaultBreakMinutes
+            breakMinutes = settings.defaultBreakMinutes,
+            scheduledBreakMinutes = settings.defaultBreakMinutes
         )
         val saved = prefs.edit()
             .putString(KEY_RECORDS, serializeRecordsJson(loadRecords() + record).toString())
@@ -387,7 +388,9 @@ class SalaryRepository internal constructor(private val prefs: SharedPreferences
                     endEpochMillis = obj.optLong("endEpochMillis"),
                     isHoliday = obj.optBoolean("isHoliday", false),
                     breakMinutes = obj.optInt("breakMinutes", 60),
-                    memo = obj.optString("memo", "")
+                    memo = obj.optString("memo", ""),
+                    scheduledBreakMinutes = if (obj.isNull("scheduledBreakMinutes")) null
+                        else obj.optInt("scheduledBreakMinutes", obj.optInt("breakMinutes", 60)).coerceAtLeast(0)
                 )
             )
         }
@@ -404,6 +407,7 @@ class SalaryRepository internal constructor(private val prefs: SharedPreferences
                 put("endEpochMillis", r.endEpochMillis)
                 put("isHoliday", r.isHoliday)
                 put("breakMinutes", r.breakMinutes)
+                r.scheduledBreakMinutes?.let { put("scheduledBreakMinutes", it) }
                 put("memo", r.memo)
             })
         }

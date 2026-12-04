@@ -133,6 +133,36 @@ class SalaryCalculatorTest {
     }
 
     @Test
+    fun testPaidHoursAndOvertimeFollowSavedBreakSchedule() {
+        val settings = sampleSettings.copy(hourlyWage = 10_000.0, defaultBreakMinutes = 90)
+        val day = LocalDate.of(2026, 12, 2)
+        val start = millis(day, 8, 30)
+        val end = millis(day, 18, 30)
+        val record = WorkRecord(
+            rawStartEpochMillis = start,
+            recognizedStartEpochMillis = start,
+            endEpochMillis = end,
+            breakMinutes = 90,
+            scheduledBreakMinutes = 90
+        )
+        val shift = SalaryCalculator.calculateRecordShift(record, settings)
+        assertEquals(8.5, shift.totalWorkedHours, 0.001)
+        assertEquals(7.5, shift.regularHours, 0.001)
+        assertEquals(1.0, shift.weekdayOvertimeHours, 0.001)
+        assertEquals(15_000L, shift.overtimePay)
+        val edited = SalaryCalculator.calculateRecordShift(record.copy(breakMinutes = 120), settings)
+        assertEquals(0.5, edited.weekdayOvertimeHours, 0.001)
+        val old = SalaryCalculator.calculateRecordShift(record.copy(breakMinutes = 60, scheduledBreakMinutes = null), settings)
+        assertEquals(8.0, old.regularHours, 0.001)
+        val daily = SalaryCalculator.calculateDailySummary(day, listOf(record), settings)
+        val live = SalaryCalculator.calculateLiveEarnings(start, end, false, settings)
+        assertEquals(75_000L, daily.dailyBasePay)
+        assertEquals(90_000L, daily.totalDailyPay)
+        assertEquals(daily.totalDailyPay, live.totalLiveWon)
+        assertEquals(1.0, live.progressFraction.toDouble(), 0.001)
+    }
+
+    @Test
     fun testAnnualSalaryDerivation12And13DivisorsAndReverseHourly() {
         val (m12, h12) = SalaryCalculator.deriveFromAnnualSalary(36_000_000L, 12)
         assertEquals(3_000_000L, m12)

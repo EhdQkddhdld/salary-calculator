@@ -21,6 +21,7 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.math.floor
 import kotlin.math.roundToInt
+import kotlin.math.roundToLong
 
 data class WidgetDisplaySnapshot(
     val period: BillingPeriod,
@@ -83,29 +84,25 @@ object WidgetDataHelper {
         }
 
         // 16~15 정산 기간 실제 일 누적 급여 + 비례 세금/공제
-        val weekdayDates = mutableSetOf<LocalDate>()
-        var completedExtra = 0L
+        val regularHoursByDate = mutableMapOf<LocalDate, Double>()
+        var extraAccrued = 0L
         for (r in records) {
             if (!SalaryCalculator.isInPeriod(r, period)) continue
-            val b = SalaryCalculator.calculateShift(
-                r.recognizedStartEpochMillis,
-                r.endEpochMillis,
-                r.isHoliday,
-                r.breakMinutes,
-                settings
-            )
-            if (b.regularHours > 0.0) weekdayDates.add(SalaryCalculator.recordDate(r))
-            completedExtra += b.totalExtraPay
+            val b = SalaryCalculator.calculateRecordShift(r, settings)
+            if (b.regularHours > 0.0) {
+                val date = SalaryCalculator.recordDate(r)
+                regularHoursByDate[date] = maxOf(regularHoursByDate[date] ?: 0.0, b.scheduledRegularHours)
+            }
+            extraAccrued += b.totalExtraPay
         }
-        var baseAccrued = weekdayDates.size * settings.dailyBasePay
-        var extraAccrued = completedExtra
+        var baseAccrued = regularHoursByDate.values.sumOf { (it * settings.hourlyWage).roundToLong() }
         var liveCarry = 0L
         if (active != null && live != null && !live.isPendingStart) {
             val activeDate = Instant.ofEpochMilli(active.recognizedStartEpochMillis)
                 .atZone(ZoneId.systemDefault())
                 .toLocalDate()
             if (!activeDate.isBefore(period.startDate) && !activeDate.isAfter(period.endDate)) {
-                if (!weekdayDates.contains(activeDate)) {
+                if (!regularHoursByDate.containsKey(activeDate)) {
                     baseAccrued += live.baseAccrued
                     liveCarry = live.totalLiveWon - (live.baseAccrued + live.extraAccrued)
                 }
