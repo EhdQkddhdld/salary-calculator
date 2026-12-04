@@ -1,0 +1,71 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { NotificationHistoryPanel, readAttendanceHistory } from '../components/NotificationHistoryPanel';
+import { SettingsView } from '../components/SettingsView';
+import { parseNotificationHistory } from '../storage/notificationHistory';
+import { createInitialAppState } from '../storage/stateStore';
+import { PATCH_HISTORY, WEB_VERSION } from '../domain/patchNotes';
+
+const make = (id: string, t: number, title = '출근 확인') => ({
+  id, title, body: '테스트 기록', postedAtEpochMillis: t,
+});
+
+afterEach(() => vi.unstubAllGlobals());
+
+describe('attendance notification history', () => {
+  it('filters bad entries, deduplicates, and renders newest first', () => {
+    const raw = JSON.stringify([make('a', 1000), make('b', 1200), make('a', 5000), null, make('bad', 0), make('blank', 1500, ' ')]);
+    expect(parseNotificationHistory(raw)?.map((r) => r.id)).toEqual(['b', 'a']);
+    expect(parseNotificationHistory('{')).toBeNull();
+    expect(parseNotificationHistory('{}')).toBeNull();
+  });
+
+  it('keeps at most 50 recent entries', () => {
+    const entries = Array.from({ length: 53 }, (_, i) => make(String(i), i + 1));
+    const rows = parseNotificationHistory(JSON.stringify(entries))!;
+    expect(rows).toHaveLength(50);
+    expect(rows[0].id).toBe('52');
+    expect(rows[49].id).toBe('3');
+  });
+
+  it('uses the Android bridge and safely displays the notification copy as text', () => {
+    const get = vi.fn(() => JSON.stringify([make('a', 1000, '<확인>')]));
+    vi.stubGlobal('window', { SalaryNativeBridge: { getNotificationHistory: get, clearNotificationHistory: () => true } });
+    const html = renderToStaticMarkup(createElement(NotificationHistoryPanel, { refreshToken: 0 }));
+    expect(get).toHaveBeenCalledTimes(1);
+    expect(html).toContain('&lt;확인&gt;');
+    expect(html).toContain('알림 기록 지우기');
+  });
+
+  it('distinguishes unsupported browsers from a valid empty or failed read', () => {
+    expect(readAttendanceHistory()).toEqual({ status: 'unsupported' });
+    vi.stubGlobal('window', { SalaryNativeBridge: { getNotificationHistory: () => '[]' } });
+    expect(readAttendanceHistory()).toEqual({ status: 'ready', items: [] });
+    vi.stubGlobal('window', { SalaryNativeBridge: { getNotificationHistory: () => { throw Error('offline'); } } });
+    expect(readAttendanceHistory()).toEqual({ status: 'error' });
+  });
+});
+
+describe('settings and patch history', () => {
+  it('separates backup from destructive reset and keeps patch history reachable', () => {
+    const html = renderToStaticMarkup(createElement(SettingsView, {
+      state: createInitialAppState(), onUpdateSettings: () => {}, onImportState: () => {},
+      onResetAll: () => {}, onOpenPatchNotes: () => {},
+    }));
+    expect(html).toContain('aria-label="설정 항목 바로가기"');
+    const backup = html.indexOf('id="settings-backup"');
+    const reset = html.indexOf('id="settings-reset"');
+    expect(backup).toBeGreaterThan(0);
+    expect(reset).toBeGreaterThan(backup);
+    expect(html.indexOf('전체 데이터 0원 초기화')).toBeGreaterThan(reset);
+    expect(html).toContain('패치 내역');
+  });
+
+  it('records every release since v2.2.12 in descending order', () => {
+    expect(WEB_VERSION).toBe('2.2.19');
+    expect(PATCH_HISTORY.map((v) => v.version)).toEqual([
+      '2.2.19', '2.2.18', '2.2.17', '2.2.16', '2.2.15', '2.2.14', '2.2.13',
+    ]);
+  });
+});

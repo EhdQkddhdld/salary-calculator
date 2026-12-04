@@ -43,6 +43,9 @@ describe('pay amounts in Home and History', () => {
     expect(home).toContain('정산 누적 예상 실수령액');
     expect(home).toContain('101,444원');
     expect(home).toContain('평일 조출 수당은 실근무가 정규 시간을 넘긴 경우');
+    expect(home).toContain('조출은 인정 출근 시각을 지정해요.');
+    expect(home.match(/>조출<\/div>/g)).toHaveLength(3);
+    expect(home).not.toMatch(/이른\s*출근/);
     expect(history).toContain('실근무 환산액 합계 (세후 추정)');
     expect(history).toContain('22,191원');
     expect(history).toContain('1시간 45분');

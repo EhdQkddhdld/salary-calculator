@@ -69,9 +69,9 @@ interface HomeViewProps {
 }
 
 const PRESETS = [
-  { label: '06:30', sub: '이른 출근', hour: 6, minute: 30 },
-  { label: '07:00', sub: '이른 출근', hour: 7, minute: 0 },
-  { label: '07:30', sub: '이른 출근', hour: 7, minute: 30 },
+  { label: '06:30', sub: '조출', hour: 6, minute: 30 },
+  { label: '07:00', sub: '조출', hour: 7, minute: 0 },
+  { label: '07:30', sub: '조출', hour: 7, minute: 30 },
   { label: '08:30', sub: '정규', hour: 8, minute: 30 },
 ] as const;
 
@@ -625,7 +625,7 @@ export function HomeView({
             })()}
           </div>
           <p className="mt-2 text-xs leading-relaxed text-slate-300">
-            이른 출근은 인정 출근 시각을 지정해요. 평일 조출 수당은 실근무가 정규 시간을 넘긴 경우에만 그 초과분에 반영돼요.
+            조출은 인정 출근 시각을 지정해요. 평일 조출 수당은 실근무가 정규 시간을 넘긴 경우에만 그 초과분에 반영돼요.
           </p>
         </div>
 
@@ -1049,7 +1049,7 @@ export function HomeView({
 const DAWN_NIGHT_CHIPS = [
   { label: '05:00', sub: '새벽 조출', hour: 5, minute: 0 },
   { label: '05:30', sub: '새벽 조출', hour: 5, minute: 30 },
-  { label: '06:00', sub: '이른 출근', hour: 6, minute: 0 },
+  { label: '06:00', sub: '조출', hour: 6, minute: 0 },
   { label: '20:00', sub: '야간 출근', hour: 20, minute: 0 },
   { label: '21:00', sub: '야간 출근', hour: 21, minute: 0 },
   { label: '22:00', sub: '심야 출근', hour: 22, minute: 0 },

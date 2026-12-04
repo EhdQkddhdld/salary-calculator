@@ -1,5 +1,6 @@
 package com.salarycalc.app.location
 
+import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -37,6 +38,25 @@ object LocationNotificationHelper {
                 }
                 nm.createNotificationChannel(channel)
             }
+        }
+    }
+
+    private fun postAttendanceNotification(context: Context, id: Int, notification: Notification) {
+        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        nm.notify(id, notification)
+
+        // Logging is best-effort and must never interfere with posting the notification.
+        try {
+            if (!nm.areNotificationsEnabled() ||
+                nm.getNotificationChannel(CHANNEL_ID)?.importance == NotificationManager.IMPORTANCE_NONE
+            ) return
+
+            val title = notification.extras.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty()
+            if (title.isBlank()) return
+            val body = notification.extras.getCharSequence(Notification.EXTRA_TEXT)?.toString().orEmpty()
+            AttendanceNotificationHistory.record(context, title, body, System.currentTimeMillis())
+        } catch (_: Exception) {
+            // The post already occurred; a local history error is not a failed notification.
         }
     }
 
@@ -85,8 +105,7 @@ object LocationNotificationHelper {
             .addAction(0, "출근 취소", cancelPending)
             .build()
 
-        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        nm.notify(NOTIF_ID_CLOCK_IN, notif)
+        postAttendanceNotification(context, NOTIF_ID_CLOCK_IN, notif)
     }
 
     /**
@@ -118,8 +137,7 @@ object LocationNotificationHelper {
             .addAction(0, "$recStr 출근하기", clockInPending)
             .build()
 
-        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        nm.notify(NOTIF_ID_CLOCK_IN, notif)
+        postAttendanceNotification(context, NOTIF_ID_CLOCK_IN, notif)
     }
 
     /**
@@ -203,8 +221,7 @@ object LocationNotificationHelper {
             .addAction(0, if (isTest) "앱 열기" else "직접 선택", expandPending)
             .build()
 
-        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        nm.notify(if (isTest) NOTIF_ID_TEST_CLOCK_OUT else NOTIF_ID_CLOCK_OUT, notif)
+        postAttendanceNotification(context, if (isTest) NOTIF_ID_TEST_CLOCK_OUT else NOTIF_ID_CLOCK_OUT, notif)
     }
 
 
@@ -245,8 +262,7 @@ object LocationNotificationHelper {
             builder.addAction(0, "퇴근 취소", cancelPending)
         }
 
-        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        nm.notify(if (isTest) NOTIF_ID_TEST_CLOCK_OUT else NOTIF_ID_CLOCK_OUT, builder.build())
+        postAttendanceNotification(context, if (isTest) NOTIF_ID_TEST_CLOCK_OUT else NOTIF_ID_CLOCK_OUT, builder.build())
     }
 
     fun cancel(context: Context, notifId: Int) {

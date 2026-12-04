@@ -51,6 +51,8 @@ export interface SalaryNativeBridgeApi {
   captureCurrentLocationAsWorkplace?(): void;
   checkWorkplaceDistance?(): void;
   sendTestExitNotification?(): boolean;
+  getNotificationHistory?(): string;
+  clearNotificationHistory?(): boolean;
 }
 
 declare global {

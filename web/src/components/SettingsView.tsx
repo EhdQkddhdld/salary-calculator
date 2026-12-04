@@ -27,13 +27,25 @@ import {
   subscribeLocationStatusUpdates,
 } from '../storage/stateStore';
 import { ConfirmModal, DecimalInput, MoneyInput, ToggleSwitch } from './FormControls';
+import { NotificationHistoryPanel } from './NotificationHistoryPanel';
+import { WEB_VERSION } from '../domain/patchNotes';
 
 interface SettingsViewProps {
   state: AppStateSnapshot;
   onUpdateSettings: (next: SalarySettings) => void;
   onImportState: (next: AppStateSnapshot) => void;
   onResetAll: () => void;
+  onOpenPatchNotes: () => void;
 }
+
+const SETTINGS_JUMPS = [
+  ['settings-location', '자동 출퇴근'],
+  ['settings-notifications', '출퇴근 알림 기록'],
+  ['settings-worktime', '정산일 · 출퇴근 시간'],
+  ['settings-allowance', '수당 배율'],
+  ['settings-tax', '세금 · 4대보험'],
+  ['settings-backup', '백업 · 복원'],
+] as const;
 
 const CLOCK_IN_UNITS = [10, 15, 30, 60] as const;
 const CLOCK_OUT_UNITS = [10, 15, 30] as const;
@@ -52,6 +64,7 @@ export function SettingsView({
   onUpdateSettings,
   onImportState,
   onResetAll,
+  onOpenPatchNotes,
 }: SettingsViewProps) {
   const s = state.settings;
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -65,11 +78,12 @@ export function SettingsView({
     loadLocationStatus(),
   );
   const [locNotice, setLocNotice] = useState<string | null>(null);
+  const [notificationRevision, setNotificationRevision] = useState(0);
 
   const bridgeActive = isAndroidBridgeAvailable();
   const locationSupported = isLocationBridgeSupported();
   const workplaceCheckSupported =
-    typeof window.SalaryNativeBridge?.checkWorkplaceDistance === 'function';
+    typeof window !== 'undefined' && typeof window.SalaryNativeBridge?.checkWorkplaceDistance === 'function';
 
   const notify = (msg: string) => {
     setFeedback(msg);
@@ -209,7 +223,26 @@ export function SettingsView({
   const periodEndPreview = s.periodStartDay === 1 ? '말일' : `다음달 ${s.periodStartDay - 1}일`;
 
   return (
-    <div className="space-y-4">
+    <div className="settings-view space-y-4">
+      <nav aria-label="설정 항목 바로가기" className="rounded-2xl bg-[#111827] p-4 ring-1 ring-white/10">
+        <h2 className="text-base font-bold text-slate-100">설정 바로가기</h2>
+        <div className="mt-3 grid grid-cols-2 gap-2">
+          {SETTINGS_JUMPS.map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              onClick={() => {
+                const heading = document.getElementById(`${id}-title`);
+                heading?.focus({ preventScroll: true });
+                document.getElementById(id)?.scrollIntoView({ block: 'start' });
+              }}
+              className="min-h-10 rounded-xl bg-slate-800 px-3 py-2 text-left text-sm font-semibold text-slate-100 hover:bg-slate-700"
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      </nav>
       {feedback && (
         <div className="flex items-center gap-2 rounded-xl bg-emerald-500/20 px-3.5 py-2.5 text-xs font-semibold text-emerald-200 ring-1 ring-emerald-500/40">
           <Check className="h-4 w-4 shrink-0" />
@@ -219,7 +252,8 @@ export function SettingsView({
 
       {/* 1. 자동 출퇴근 (회사 위치 연동) */}
       <SectionCard
-        title="자동 출퇴근 (회사 위치 연동)"
+        id="settings-location"
+        title="자동 출퇴근"
         description="회사에 도착하면 출근을 체크하고, 퇴근할 땐 알림으로 시간을 물어봐 줘요."
       >
         {!locationSupported ? (
@@ -232,11 +266,11 @@ export function SettingsView({
                 <MapPinOff className="h-4 w-4 text-slate-400" />
                 <span>자동 출퇴근 비활성화</span>
               </div>
-              <span className="rounded-md bg-slate-800 px-2 py-0.5 text-[10px] font-semibold text-slate-400">
+              <span className="rounded-md bg-slate-800 px-2 py-0.5 text-[11px] font-semibold text-slate-400">
                 Android 앱 전용
               </span>
             </div>
-            <p className="mt-2 text-[11px] leading-relaxed text-slate-400">
+            <p className="mt-2 text-xs leading-relaxed text-slate-300">
               아이폰(iOS) 및 웹 브라우저에서는 백그라운드 위치 감지가 제한되어 자동 출퇴근이 꺼져
               있어요. 아래 <strong className="text-slate-200">수동 퇴근 시간 물어보기</strong>는
               모든 기기에서 사용할 수 있어요.
@@ -257,7 +291,7 @@ export function SettingsView({
             />
 
             {locNotice && (
-              <div className="rounded-xl bg-sky-500/15 px-3 py-2 text-[11px] font-medium text-sky-200 ring-1 ring-sky-400/30">
+              <div className="rounded-xl bg-sky-500/15 px-3 py-2 text-xs font-medium text-sky-200 ring-1 ring-sky-400/30">
                 {locNotice}
               </div>
             )}
@@ -297,7 +331,7 @@ export function SettingsView({
             {/* 권한 상태 배지 + 요청 버튼 */}
             <div className="rounded-xl bg-[#0b1120] p-3 ring-1 ring-white/8">
               <div className="flex items-center justify-between gap-2">
-                <div className="flex flex-wrap items-center gap-1.5 text-[10px] font-bold">
+                <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-bold">
                   <PermBadge label="정밀 위치" ok={locStatus.fineGranted} />
                   <PermBadge label="항상 허용" ok={locStatus.backgroundGranted} />
                   <PermBadge label="알림" ok={locStatus.notificationGranted} />
@@ -306,7 +340,7 @@ export function SettingsView({
                   id="btn-req-location-perms"
                   type="button"
                   onClick={() => window.SalaryNativeBridge?.requestLocationPermissions?.()}
-                  className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-sky-500/20 px-2.5 py-1.5 text-[11px] font-bold text-sky-300 ring-1 ring-sky-400/40 hover:bg-sky-500/30"
+                  className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-sky-500/20 px-2.5 py-1.5 text-xs font-bold text-sky-300 ring-1 ring-sky-400/40 hover:bg-sky-500/30"
                 >
                   <ShieldCheck className="h-3.5 w-3.5" />
                   <span>권한 허용</span>
@@ -315,7 +349,7 @@ export function SettingsView({
               {(!locStatus.fineGranted ||
                 !locStatus.backgroundGranted ||
                 !locStatus.notificationGranted) && (
-                <p className="mt-2 text-[10px] leading-relaxed text-slate-400">
+                <p className="mt-2 text-[11px] leading-relaxed text-slate-300">
                   화면이 꺼져 있어도 감지하려면 위치 권한을{' '}
                   <strong className="text-slate-200">항상 허용</strong>으로 켜 주세요.
                 </p>
@@ -336,7 +370,7 @@ export function SettingsView({
                       ? `회사 위치 등록됨 · 감지 범위 ${locStatus.radiusMeters}m`
                       : '회사 위치가 아직 등록되지 않았어요'}
                   </div>
-                  <div className="text-[10px] text-slate-400">
+                  <div className="text-[11px] text-slate-400">
                     회사에 있을 때 아래 버튼을 누르면 현재 자리가 등록돼요.
                   </div>
                 </div>
@@ -363,7 +397,7 @@ export function SettingsView({
                       >
                         현재 위치에서 거리 확인
                       </button>
-                      <p role="status" className="mt-2 text-[11px] text-slate-300">
+                      <p role="status" className="mt-2 text-xs text-slate-300">
                         {locStatus.workplaceCheckMessage}
                       </p>
                     </>
@@ -384,7 +418,7 @@ export function SettingsView({
               </button>
 
               <div>
-                <div className="mb-1.5 text-[11px] font-medium text-slate-400">
+                <div className="mb-1.5 text-xs font-medium text-slate-400">
                   회사로 인식할 반경 (50~1000m)
                 </div>
                 <div className="grid grid-cols-5 gap-1.5">
@@ -393,7 +427,7 @@ export function SettingsView({
                       key={r}
                       type="button"
                       onClick={() => patchLocation({ radiusMeters: r })}
-                      className={`rounded-lg py-1.5 text-[11px] font-bold tabular-nums transition ${
+                      className={`rounded-lg py-1.5 text-xs font-bold tabular-nums transition ${
                         locStatus.radiusMeters === r
                           ? 'bg-sky-500/20 text-sky-300 ring-1 ring-sky-400/60'
                           : 'bg-[#111827] text-slate-400 ring-1 ring-white/8'
@@ -422,7 +456,7 @@ export function SettingsView({
 
             {/* 동작 모드 2종 선택 */}
             <div>
-              <div className="mb-1.5 text-[11px] font-medium text-slate-400">
+              <div className="mb-1.5 text-xs font-medium text-slate-400">
                 도착 · 퇴근 시 동작 방식
               </div>
               <div className="grid grid-cols-2 gap-2">
@@ -453,7 +487,7 @@ export function SettingsView({
                       }`}
                     >
                       <div className="text-xs font-bold">{title}</div>
-                      <div className="mt-1 text-[10px] leading-snug text-slate-400">{desc}</div>
+                      <div className="mt-1 text-[11px] leading-snug text-slate-400">{desc}</div>
                     </button>
                   );
                 })}
@@ -488,6 +522,7 @@ export function SettingsView({
               onClick={() => {
                 const ok = window.SalaryNativeBridge?.sendTestExitNotification?.();
                 if (ok) {
+                  setNotificationRevision((next) => next + 1);
                   notify('상단 알림창에 퇴근 시각 선택 테스트 알림을 보냈습니다.');
                 }
               }}
@@ -500,9 +535,18 @@ export function SettingsView({
         ) : null}
       </SectionCard>
 
+      <SectionCard
+        id="settings-notifications"
+        title="출퇴근 알림 기록"
+        description="이 앱이 보낸 알림과 시각을 다시 확인할 수 있어요. 기록은 기기에만 저장되고 급여 백업에 포함되지 않아요."
+      >
+        <NotificationHistoryPanel refreshToken={notificationRevision} />
+      </SectionCard>
+
       {/* 2. 월급 정산일 · 출퇴근 시간 규칙 */}
       <SectionCard
-        title="월급 정산일 · 출퇴근 시간 규칙"
+        id="settings-worktime"
+        title="정산일 · 출퇴근 시간"
         description="내 회사의 급여 정산 기간과 출퇴근 시간 기준을 맞춰 주세요."
       >
         <div>
@@ -516,7 +560,7 @@ export function SettingsView({
             suffix="일"
             compact
           />
-          <p className="mt-1 text-[10px] text-slate-400">
+          <p className="mt-1 text-[11px] text-slate-400">
             매월 {s.periodStartDay}일 ~ {periodEndPreview}까지 근무를 한 달로 묶어서 누적해요.
           </p>
         </div>
@@ -531,9 +575,9 @@ export function SettingsView({
         {/* 출근 체크 단위 + 수동/자동 퇴근 질문 단위 & 범위 */}
         <div className="space-y-3 rounded-xl bg-[#0b1120] p-3 ring-1 ring-white/8">
           <div>
-            <div className="flex items-center justify-between text-[11px]">
+            <div className="flex items-center justify-between text-xs">
               <span className="font-semibold text-slate-200">출근 시간 올림 단위</span>
-              <span className="tabular-nums text-[10px] text-slate-400">
+              <span className="tabular-nums text-[11px] text-slate-400">
                 예: 07:01~07:{String(Math.min(59, s.clockInUnitMinutes)).padStart(2, '0')} →{' '}
                 {s.clockInUnitMinutes === 60
                   ? '08:00'
@@ -566,7 +610,7 @@ export function SettingsView({
           />
 
           <div>
-            <div className="mb-1.5 text-[11px] font-semibold text-slate-200">
+            <div className="mb-1.5 text-xs font-semibold text-slate-200">
               퇴근 후보 시간 간격
             </div>
             <div className="grid grid-cols-3 gap-1.5">
@@ -593,7 +637,7 @@ export function SettingsView({
           </div>
 
           <div className={s.promptOnManualClockOut ? '' : 'opacity-45'}>
-            <div className="mb-1.5 text-[11px] font-semibold text-slate-200">
+            <div className="mb-1.5 text-xs font-semibold text-slate-200">
               퇴근 질문에 기본으로 보여줄 범위
             </div>
             <div className="grid grid-cols-4 gap-1.5">
@@ -614,7 +658,7 @@ export function SettingsView({
                 </button>
               ))}
             </div>
-            <div className="mt-2 rounded-lg bg-[#111827] px-2.5 py-1.5 tabular-nums text-[10px] text-slate-300">
+            <div className="mt-2 rounded-lg bg-[#111827] px-2.5 py-1.5 tabular-nums text-[11px] text-slate-300">
               예시 (20:19 퇴근): <strong className="text-rose-300">{clockOutPreview}</strong> 먼저
               제시 → 펼치면 더 이전·직접 입력
             </div>
@@ -676,7 +720,7 @@ export function SettingsView({
               compact
             />
           </div>
-          <p className="text-[10px] text-slate-400">
+          <p className="text-[11px] text-slate-400">
             4시간 미만 근무 시 휴게 0분, 4~8시간 미만은 최대 30분으로 자동 적용돼요.
           </p>
         </div>
@@ -684,6 +728,7 @@ export function SettingsView({
 
       {/* 3. 연장 · 휴일 · 야간 수당 배율 */}
       <SectionCard
+        id="settings-allowance"
         title="연장 · 휴일 · 야간 수당 배율"
         description="근로기준법 기본값으로 맞춰져 있어요. 회사 규정이 다를 때만 수정하세요."
       >
@@ -725,7 +770,8 @@ export function SettingsView({
 
       {/* 4. 세금 · 4대보험 계산 방식 */}
       <SectionCard
-        title="세금 · 4대보험 계산"
+        id="settings-tax"
+        title="세금 · 4대보험"
         description="월급에서 공제되는 소득세와 4대보험을 계산하는 기준이에요."
       >
         <ToggleSwitch
@@ -738,7 +784,7 @@ export function SettingsView({
         {s.useSimplifiedTaxTable ? (
           <>
             <div>
-              <div className="mb-1.5 text-[11px] font-medium text-slate-400">
+              <div className="mb-1.5 text-xs font-medium text-slate-400">
                 매달 떼는 세금 비율 (회사에 신청한 비율, 보통 100%)
               </div>
               <div className="grid grid-cols-3 gap-1.5">
@@ -794,7 +840,7 @@ export function SettingsView({
             </div>
 
             {Math.abs(s.taxCalibrationFactor - 1.0) >= 0.001 && (
-              <div className="flex items-center justify-between rounded-xl bg-[#0b1120] px-3 py-2 text-[11px]">
+              <div className="flex items-center justify-between rounded-xl bg-[#0b1120] px-3 py-2 text-xs">
                 <span className="text-sky-300 tabular-nums">
                   명세서 기준 세금 미세 보정 적용 중 (×{s.taxCalibrationFactor.toFixed(4)})
                 </span>
@@ -875,7 +921,8 @@ export function SettingsView({
 
       {/* 5. 데이터 백업 · 기기 옮기기 */}
       <SectionCard
-        title="데이터 백업 · 기기 옮기기"
+        id="settings-backup"
+        title="백업 · 기기 옮기기"
         description="모든 기록은 서버가 아닌 내 폰에만 저장돼요. 기기를 바꾸거나 백업할 때 사용하세요."
       >
         <div className="grid grid-cols-2 gap-2">
@@ -932,7 +979,7 @@ export function SettingsView({
               value={pasteJson}
               onChange={(e) => setPasteJson(e.target.value)}
               placeholder='복사한 백업 텍스트를 여기에 붙여넣으세요'
-              className="w-full rounded-xl bg-[#0b1120] p-2.5 font-mono text-[11px] text-slate-200 ring-1 ring-white/10"
+              className="w-full rounded-xl bg-[#0b1120] p-2.5 font-mono text-xs text-slate-200 ring-1 ring-white/10"
             />
             <button
               type="button"
@@ -944,6 +991,14 @@ export function SettingsView({
           </div>
         )}
 
+      </SectionCard>
+
+      <SectionCard
+        id="settings-reset"
+        title="데이터 초기화"
+        description="급여 설정과 근무 기록 등을 지워요. 필요한 기록은 먼저 백업해 주세요."
+        danger
+      >
         <button
           type="button"
           onClick={() => setShowResetConfirm(true)}
@@ -954,19 +1009,28 @@ export function SettingsView({
         </button>
       </SectionCard>
 
+      <button
+        type="button"
+        onClick={onOpenPatchNotes}
+        className="flex min-h-11 w-full items-center justify-between rounded-xl bg-slate-800 px-4 text-sm font-semibold text-slate-100 hover:bg-slate-700"
+      >
+        <span>패치 내역</span>
+        <span className="text-xs text-slate-300">v2.2.12 이후 보기</span>
+      </button>
+
       {/* 앱 환경 정보 & 비영리 저작권 푸터 */}
-      <div className="space-y-1 px-1 pb-2 text-[11px] text-slate-500">
+      <div className="space-y-1 px-1 pb-2 text-xs text-slate-500">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-1.5">
             <Smartphone className="h-3.5 w-3.5" />
             <span>{bridgeActive ? 'Android 위젯 · 위치 연동 지원' : '웹 PWA 로컬 전용 모드'}</span>
           </div>
-          <span>v2.2.13</span>
+          <span>웹 v{WEB_VERSION}</span>
         </div>
-        <div className="text-[10px] text-slate-600">
+        <div className="text-[11px] text-slate-600">
           © 2026 EhdQkddhdld · 비영리 개인 사용 전용 (상업적 이용 금지)
         </div>
-        <div className="text-[10px] text-slate-500">made by 충전실 마스터이</div>
+        <div className="text-[11px] text-slate-500">made by 충전실 마스터이</div>
       </div>
 
       {pendingImport && (
@@ -1004,20 +1068,32 @@ export function SettingsView({
 }
 
 function SectionCard({
+  id,
   title,
+  danger = false,
   description,
   children,
 }: {
+  id: string;
   title: string;
+  danger?: boolean;
   description?: string;
   children: React.ReactNode;
 }) {
   return (
-    <section className="space-y-3 rounded-2xl bg-[#111827] p-4 ring-1 ring-white/8">
+    <section
+      id={id}
+      aria-labelledby={`${id}-title`}
+      className={`scroll-mt-24 space-y-3.5 rounded-2xl bg-[#111827] p-4 ring-1 ${danger ? 'ring-rose-500/35' : 'ring-white/10'}`}
+    >
       <div>
-        <h2 className="text-sm font-bold text-slate-100">{title}</h2>
+        <h2
+          id={`${id}-title`}
+          tabIndex={-1}
+          className={`text-base font-bold ${danger ? 'text-rose-200' : 'text-slate-100'}`}
+        >{title}</h2>
         {description && (
-          <p className="mt-0.5 text-[11px] leading-relaxed text-slate-400">{description}</p>
+          <p className="mt-0.5 text-xs leading-relaxed text-slate-300">{description}</p>
         )}
       </div>
       {children}

@@ -7,6 +7,7 @@ import androidx.core.content.FileProvider
 import com.salarycalc.app.BuildConfig
 import com.salarycalc.app.data.SalaryRepository
 import com.salarycalc.app.domain.SalaryCalculator
+import com.salarycalc.app.location.AttendanceNotificationHistory
 import com.salarycalc.app.location.LocationConfig
 import com.salarycalc.app.location.LocationConfigStore
 import com.salarycalc.app.location.LocationNotificationHelper
@@ -85,6 +86,14 @@ class SalaryJsBridge(
             false
         }
     }
+
+    @JavascriptInterface
+    fun getNotificationHistory(): String =
+        AttendanceNotificationHistory.readJson(context)
+
+    @JavascriptInterface
+    fun clearNotificationHistory(): Boolean =
+        AttendanceNotificationHistory.clear(context)
 
     @JavascriptInterface
     fun getLocationConfig(): String {

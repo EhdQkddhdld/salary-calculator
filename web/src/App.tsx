@@ -4,6 +4,7 @@ import { HistoryView } from './components/HistoryView';
 import { HomeView, type ClockOutPromptRequest } from './components/HomeView';
 import { SettingsView } from './components/SettingsView';
 import { WizardView } from './components/WizardView';
+import { PATCH_HISTORY, WEB_VERSION } from './domain/patchNotes';
 import {
   addDays,
   calculatePeriodSummary,
@@ -31,7 +32,7 @@ import {
 
 type NavTab = 'home' | 'history' | 'wizard' | 'settings';
 
-const PATCH_NOTE_ID = '2.2.16';
+const PATCH_NOTE_ID = WEB_VERSION;
 const PATCH_SEEN_KEY = 'salarycalc.patchNotesSeen';
 const AFTER_TAX_KEY = 'salarycalc.wizardShowAfterTax';
 
@@ -349,17 +350,26 @@ export function App() {
 
         {showPatchNotes && (
           <div className="fixed inset-0 z-[80] flex items-end justify-center bg-black/70 p-4 sm:items-center">
-            <div className="w-full max-w-sm rounded-2xl bg-[#172033] p-5 ring-1 ring-white/10">
-              <p className="text-[11px] font-semibold text-emerald-300">v{PATCH_NOTE_ID}</p>
-              <h2 className="mt-1 text-lg font-extrabold text-white">패치 내역</h2>
-              <ul className="mt-3 space-y-2 text-sm leading-relaxed text-slate-200">
-                <li>연봉만 넣고 예상액을 볼 수 있고, 명세서 검산 여부는 따로 표시해요.</li>
-                <li>세전·세후 선택을 앱을 닫아도 기억해요.</li>
-                <li>정산 예상액과 근무시간 환산액을 구분하고 백업 검사를 강화했어요.</li>
-              </ul>
-              <p className="mt-3 text-xs leading-relaxed text-slate-300">
-                Android는 한 줄 위젯만 제공해요. 기존 두 줄 위젯을 썼다면 업데이트 후 한 줄 위젯을 다시 추가해 주세요.
-              </p>
+            <section
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="patch-notes-title"
+              className="flex max-h-[85dvh] w-full max-w-md flex-col rounded-2xl bg-[#172033] p-5 ring-1 ring-white/10"
+            >
+              <p className="text-xs font-semibold text-emerald-300">v2.2.12 이후</p>
+              <h2 id="patch-notes-title" className="mt-1 text-xl font-extrabold text-white">패치 내역</h2>
+              <div className="mt-3 min-h-0 flex-1 space-y-3 overflow-y-auto pr-1">
+                {PATCH_HISTORY.map(({ version, title, items }) => (
+                  <section key={version} className="rounded-xl bg-slate-950/40 p-3">
+                    <h3 className="text-sm font-bold text-slate-100">
+                      <span className="mr-2 text-emerald-300">v{version}</span>{title}
+                    </h3>
+                    <ul className="mt-2 list-disc space-y-1 pl-4 text-xs leading-relaxed text-slate-200">
+                      {items.map((note) => <li key={note}>{note}</li>)}
+                    </ul>
+                  </section>
+                ))}
+              </div>
               <button
                 type="button"
                 onClick={dismissPatchNotes}
@@ -367,7 +377,7 @@ export function App() {
               >
                 확인
               </button>
-            </div>
+            </section>
           </div>
         )}
 
@@ -421,6 +431,7 @@ export function App() {
               onUpdateSettings={handleUpdateSettings}
               onImportState={handleImportState}
               onResetAll={handleResetAll}
+              onOpenPatchNotes={() => setShowPatchNotes(true)}
             />
           )}
         </main>
