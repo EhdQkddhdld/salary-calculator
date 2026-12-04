@@ -68,6 +68,15 @@ export function isAndroidBridgeAvailable(): boolean {
   return typeof window !== 'undefined' && typeof window.SalaryNativeBridge !== 'undefined';
 }
 
+export function supportsBreakBreakdown(): boolean {
+  if (!isAndroidBridgeAvailable()) return true;
+  try {
+    return JSON.parse(window.SalaryNativeBridge?.getAppInfo?.() ?? '{}')?.breakBreakdownSupported === true;
+  } catch {
+    return false;
+  }
+}
+
 export function createInitialAppState(): AppStateSnapshot {
   return {
     schemaVersion: 2,
@@ -104,6 +113,13 @@ export function parseSettingsObject(obj: Record<string, unknown> | null | undefi
   const healthBase = Math.max(0, Math.round(toNum(obj.healthInsuranceBase, d.healthInsuranceBase)));
   const pension = Math.max(0, Math.round(toNum(obj.nationalPension, d.nationalPension)));
   const defaultConfigured = baseSalary + preservation > 0;
+  const defaultBreakMinutes = Math.max(0, Math.trunc(toNum(obj.defaultBreakMinutes, d.defaultBreakMinutes)));
+  const morningBreakMinutes = clamp(Math.trunc(toNum(obj.morningBreakMinutes, 0)), 0, defaultBreakMinutes);
+  const afternoonBreakMinutes = clamp(
+    Math.trunc(toNum(obj.afternoonBreakMinutes, 0)),
+    0,
+    defaultBreakMinutes - morningBreakMinutes,
+  );
   const defaultAutoIns =
     typeof obj.useAutoInsurance === 'boolean'
       ? obj.useAutoInsurance
@@ -131,7 +147,9 @@ export function parseSettingsObject(obj: Record<string, unknown> | null | undefi
       59,
     ),
     regularHoursPerDay: Math.max(1, toNum(obj.regularHoursPerDay, d.regularHoursPerDay)),
-    defaultBreakMinutes: Math.max(0, Math.trunc(toNum(obj.defaultBreakMinutes, d.defaultBreakMinutes))),
+    defaultBreakMinutes,
+    morningBreakMinutes,
+    afternoonBreakMinutes,
     workingDaysPerMonthForDailyView: clamp(
       Math.trunc(toNum(obj.workingDaysPerMonthForDailyView, d.workingDaysPerMonthForDailyView)),
       1,

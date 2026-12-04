@@ -26,6 +26,7 @@ import {
   saveLocationConfigToBridge,
   serializeStateJson,
   subscribeLocationStatusUpdates,
+  supportsBreakBreakdown,
 } from '../storage/stateStore';
 import { ConfirmModal, DecimalInput, MoneyInput, ToggleSwitch } from './FormControls';
 import { NotificationHistoryPanel } from './NotificationHistoryPanel';
@@ -72,11 +73,13 @@ export function SettingsView({
   );
   const [locNotice, setLocNotice] = useState<string | null>(null);
   const [notificationRevision, setNotificationRevision] = useState(0);
+  const [breakBreakdownSupported] = useState(supportsBreakBreakdown);
 
   const bridgeActive = isAndroidBridgeAvailable();
   const locationSupported = isLocationBridgeSupported();
   const workplaceCheckSupported =
     typeof window !== 'undefined' && typeof window.SalaryNativeBridge?.checkWorkplaceDistance === 'function';
+  const lunchBreakMinutes = s.defaultBreakMinutes - s.morningBreakMinutes - s.afternoonBreakMinutes;
 
   const notify = (msg: string) => {
     setFeedback(msg);
@@ -120,6 +123,17 @@ export function SettingsView({
           : prev,
       );
     }
+  };
+
+  const patchBreaks = (lunch: number, morning: number, afternoon: number) => {
+    const lunchMinutes = Math.max(0, Math.trunc(lunch));
+    const morningBreakMinutes = Math.max(0, Math.trunc(morning));
+    const afternoonBreakMinutes = Math.max(0, Math.trunc(afternoon));
+    patch({
+      defaultBreakMinutes: lunchMinutes + morningBreakMinutes + afternoonBreakMinutes,
+      morningBreakMinutes,
+      afternoonBreakMinutes,
+    });
   };
 
   const patchLocation = (
@@ -686,14 +700,16 @@ export function SettingsView({
               compact
               maxDecimals={1}
             />
-            <DecimalInput
-              label="점심 · 휴게시간"
-              value={s.defaultBreakMinutes}
-              onChange={(v) => patch({ defaultBreakMinutes: Math.max(0, Math.trunc(v)) })}
-              integerOnly
-              suffix="분"
-              compact
-            />
+            {!breakBreakdownSupported && (
+              <DecimalInput
+                label="점심 · 휴게시간"
+                value={s.defaultBreakMinutes}
+                onChange={(v) => patchBreaks(v, 0, 0)}
+                integerOnly
+                suffix="분"
+                compact
+              />
+            )}
             <DecimalInput
               label="야간 수당 시작 시"
               value={s.nightStartHour}
@@ -711,8 +727,52 @@ export function SettingsView({
               compact
             />
           </div>
+          {breakBreakdownSupported && (
+            <div className="space-y-2.5 rounded-xl bg-[#0b1120] p-3 ring-1 ring-white/8">
+              <div className="flex items-center justify-between gap-2">
+                <h4 className="text-xs font-semibold text-slate-200">무급 휴게시간</h4>
+                <span className="text-xs font-bold tabular-nums text-sky-300">
+                  총 {s.defaultBreakMinutes}분
+                </span>
+              </div>
+              <div className="grid grid-cols-3 gap-2">
+                <DecimalInput
+                  label="점심"
+                  value={lunchBreakMinutes}
+                  onChange={(v) => patchBreaks(v, s.morningBreakMinutes, s.afternoonBreakMinutes)}
+                  integerOnly
+                  suffix="분"
+                  compact
+                />
+                <DecimalInput
+                  label="오전"
+                  value={s.morningBreakMinutes}
+                  onChange={(v) => patchBreaks(lunchBreakMinutes, v, s.afternoonBreakMinutes)}
+                  integerOnly
+                  suffix="분"
+                  compact
+                />
+                <DecimalInput
+                  label="오후"
+                  value={s.afternoonBreakMinutes}
+                  onChange={(v) => patchBreaks(lunchBreakMinutes, s.morningBreakMinutes, v)}
+                  integerOnly
+                  suffix="분"
+                  compact
+                />
+              </div>
+              <button
+                type="button"
+                onClick={() => patchBreaks(lunchBreakMinutes, 15, 15)}
+                className="min-h-10 w-full rounded-lg bg-sky-500/15 px-2 text-xs font-semibold text-sky-200 hover:bg-sky-500/25"
+              >
+                오전·오후 15분씩 적용
+              </button>
+            </div>
+          )}
           <p className="app-help">
-            4시간 미만 근무 시 휴게 0분, 4~8시간 미만은 최대 30분으로 자동 적용돼요.
+            출근부터 퇴근까지 8시간 이상이면 휴게 합계를 빼요. 4시간 이상 8시간 미만은 최대 30분,
+            4시간 미만은 0분을 적용해요.
           </p>
         </div>
       </SectionCard>

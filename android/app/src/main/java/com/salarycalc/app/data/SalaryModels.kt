@@ -24,6 +24,8 @@ data class SalarySettings(
     val earlyDeadlineMinute: Int = 30,
     val regularHoursPerDay: Double = 8.0,
     val defaultBreakMinutes: Int = 60,
+    val morningBreakMinutes: Int = 0,
+    val afternoonBreakMinutes: Int = 0,
     val workingDaysPerMonthForDailyView: Int = 21,
     val enableClockInSnap: Boolean = true,
     val clockInUnitMinutes: Int = 30,

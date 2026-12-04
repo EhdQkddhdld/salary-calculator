@@ -1,8 +1,16 @@
-export const WEB_VERSION = '2.2.23';
+export const WEB_VERSION = '2.2.24';
 
 export const PATCH_HISTORY = [
   {
     version: WEB_VERSION,
+    title: '무급 휴게시간 설정',
+    items: [
+      '점심·오전·오후 휴게시간을 각각 설정할 수 있어요.',
+      '점심 60분에 오전·오후 15분씩을 더하면 9시간 근무 기준 실근무는 7시간 30분이에요.',
+    ],
+  },
+  {
+    version: '2.2.23',
     title: '앱 안에 사용 가이드 추가',
     items: ['설정 맨 위에서 급여 설정, 출퇴근 기록, 금액 보는 법을 확인할 수 있어요.', 'Android 자동 출퇴근(GPS), 위젯, 백업 안내는 필요할 때 펼쳐서 볼 수 있어요.'],
   },

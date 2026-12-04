@@ -276,6 +276,10 @@ class SalaryRepository internal constructor(private val prefs: SharedPreferences
         val preservation = obj.optLong("preservationAllowance", d.preservationAllowance)
         val healthBase = obj.optLong("healthInsuranceBase", d.healthInsuranceBase)
         val pension = obj.optLong("nationalPension", d.nationalPension)
+        val defaultBreakMinutes = obj.optInt("defaultBreakMinutes", d.defaultBreakMinutes).coerceAtLeast(0)
+        val morningBreakMinutes = obj.optInt("morningBreakMinutes", 0).coerceIn(0, defaultBreakMinutes)
+        val afternoonBreakMinutes = obj.optInt("afternoonBreakMinutes", 0)
+            .coerceIn(0, defaultBreakMinutes - morningBreakMinutes)
         val defaultConfigured = (baseSalary + preservation) > 0L
         val defaultAutoIns = if (obj.has("useAutoInsurance")) {
             obj.optBoolean("useAutoInsurance", d.useAutoInsurance)
@@ -296,7 +300,9 @@ class SalaryRepository internal constructor(private val prefs: SharedPreferences
             earlyDeadlineHour = obj.optInt("earlyDeadlineHour", d.earlyDeadlineHour),
             earlyDeadlineMinute = obj.optInt("earlyDeadlineMinute", d.earlyDeadlineMinute),
             regularHoursPerDay = obj.optDouble("regularHoursPerDay", d.regularHoursPerDay),
-            defaultBreakMinutes = obj.optInt("defaultBreakMinutes", d.defaultBreakMinutes),
+            defaultBreakMinutes = defaultBreakMinutes,
+            morningBreakMinutes = morningBreakMinutes,
+            afternoonBreakMinutes = afternoonBreakMinutes,
             workingDaysPerMonthForDailyView = obj.optInt("workingDaysPerMonthForDailyView", d.workingDaysPerMonthForDailyView),
             enableClockInSnap = obj.optBoolean("enableClockInSnap", d.enableClockInSnap),
             clockInUnitMinutes = obj.optInt("clockInUnitMinutes", d.clockInUnitMinutes).coerceIn(5, 60),
@@ -339,6 +345,8 @@ class SalaryRepository internal constructor(private val prefs: SharedPreferences
         put("earlyDeadlineMinute", settings.earlyDeadlineMinute)
         put("regularHoursPerDay", settings.regularHoursPerDay)
         put("defaultBreakMinutes", settings.defaultBreakMinutes)
+        put("morningBreakMinutes", settings.morningBreakMinutes)
+        put("afternoonBreakMinutes", settings.afternoonBreakMinutes)
         put("workingDaysPerMonthForDailyView", settings.workingDaysPerMonthForDailyView)
         put("enableClockInSnap", settings.enableClockInSnap)
         put("clockInUnitMinutes", settings.clockInUnitMinutes)

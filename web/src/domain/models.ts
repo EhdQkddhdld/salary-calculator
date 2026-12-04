@@ -16,7 +16,10 @@ export interface SalarySettings {
   earlyDeadlineHour: number;
   earlyDeadlineMinute: number;
   regularHoursPerDay: number;
+  // 점심·오전·오후 무급 휴게 합계. 저장된 기록은 각자의 breakMinutes를 사용합니다.
   defaultBreakMinutes: number;
+  morningBreakMinutes: number;
+  afternoonBreakMinutes: number;
   workingDaysPerMonthForDailyView: number;
   enableClockInSnap: boolean;
   clockInUnitMinutes: number;
@@ -59,6 +62,8 @@ export function createDefaultSalarySettings(): SalarySettings {
     earlyDeadlineMinute: 30,
     regularHoursPerDay: 8.0,
     defaultBreakMinutes: 60,
+    morningBreakMinutes: 0,
+    afternoonBreakMinutes: 0,
     workingDaysPerMonthForDailyView: 21,
     enableClockInSnap: true,
     clockInUnitMinutes: 30,

@@ -2,6 +2,7 @@ package com.salarycalc.app
 
 import android.content.SharedPreferences
 import com.salarycalc.app.data.SalaryRepository
+import com.salarycalc.app.domain.SalaryCalculator
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -11,6 +12,26 @@ import org.junit.Test
 import java.lang.reflect.Proxy
 
 class SafetyOfClockOutTest {
+    @Test
+    fun savedBreakBreakdownAppliesToNewRecordsAndRoundTrips() {
+        val repository = SalaryRepository(memoryPreferences())
+        assertTrue(repository.importFullStateJson(
+            """{"settings":{"defaultBreakMinutes":90,"morningBreakMinutes":15,"afternoonBreakMinutes":15}}"""
+        ))
+        val settings = repository.loadSettings()
+        val snapshot = JSONObject(repository.exportFullStateJson()).getJSONObject("settings")
+        assertEquals(15, snapshot.getInt("morningBreakMinutes"))
+        assertEquals(15, snapshot.getInt("afternoonBreakMinutes"))
+        assertEquals(90, snapshot.getInt("defaultBreakMinutes"))
+
+        val start = 2_000L
+        val end = start + 9 * 3_600_000L
+        repository.clockIn(false, start, start)
+        val record = checkNotNull(repository.clockOut(endMillis = end))
+        assertEquals(90, record.breakMinutes)
+        assertEquals(7.5, SalaryCalculator.calculateShift(start, end, false, record.breakMinutes, settings).totalWorkedHours, 0.001)
+    }
+
     @Test
     fun backdatedClockOutKeepsTheChosenTimeAndUsesTheSaveTimeForSync() {
         val repository = SalaryRepository(memoryPreferences())

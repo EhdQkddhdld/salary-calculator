@@ -158,6 +158,19 @@ describe('SalaryCalculator v1.3.0 Core Engine Parity', () => {
     ).toBeCloseTo(8.0, 2);
   });
 
+  it('applies 90 minutes of unpaid breaks to full shifts and keeps the short-shift rule', () => {
+    const settings = { ...sampleSettings, defaultBreakMinutes: 90, morningBreakMinutes: 15, afternoonBreakMinutes: 15 };
+    const day = '2026-12-02';
+    const start = localDateTimeToMillis(day, 8, 30);
+    const nightStart = localDateTimeToMillis(day, 22, 0);
+    const nightEnd = localDateTimeToMillis('2026-12-03', 7, 0);
+    expect(calculateShift(start, localDateTimeToMillis(day, 17, 30), false, 90, settings).totalWorkedHours).toBe(7.5);
+    expect(calculateShift(nightStart, nightEnd, false, 90, settings).totalWorkedHours).toBe(7.5);
+    expect(calculateLiveEarnings(nightStart, nightEnd, false, settings).progressFraction).toBe(7.5 / 8);
+    expect(calculateShift(start, localDateTimeToMillis(day, 14, 30), false, 90, settings).totalWorkedHours).toBe(5.5);
+    expect(calculateShift(start, localDateTimeToMillis(day, 17, 30), false, 60, settings).totalWorkedHours).toBe(8);
+  });
+
   it('derives annual salary (÷12/÷13) and reverse hourly wage', () => {
     const d12 = deriveFromAnnualSalary(36_000_000, 12);
     expect(d12.monthlyBase).toBe(3_000_000);

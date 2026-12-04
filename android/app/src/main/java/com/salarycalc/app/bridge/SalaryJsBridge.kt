@@ -183,6 +183,7 @@ class SalaryJsBridge(
             put("versionName", BuildConfig.VERSION_NAME)
             put("widgetSupported", true)
             put("locationSupported", true)
+            put("breakBreakdownSupported", true)
         }.toString()
     }
 
