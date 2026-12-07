@@ -58,6 +58,10 @@ interface HomeViewProps {
   onOpenWizard: () => void;
 }
 
+const PAY_CARD = 'mt-3.5 rounded-2xl bg-[#0b1120] p-4 ring-1 ring-white/10';
+const PAY_AMOUNT = 'whitespace-nowrap tabular-nums text-4xl font-black tracking-tight text-white sm:text-5xl';
+const PAY_CHIP = 'rounded-full bg-emerald-500/15 px-2.5 py-1 tabular-nums text-xs font-bold text-emerald-300';
+
 const PRESETS = [
   { label: '06:30', sub: '조출', hour: 6, minute: 30 },
   { label: '07:00', sub: '조출', hour: 7, minute: 0 },
@@ -243,7 +247,7 @@ export function HomeView({
             const liveTaxPct = liveGross > 0 ? 100 - liveNetPct : 0;
 
             return (
-              <div className="mt-3.5 rounded-2xl bg-[#0b1120] p-4 ring-1 ring-white/10">
+              <div className={PAY_CARD}>
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-1.5">
                     <span className="rounded-md bg-emerald-500/15 px-2 py-0.5 text-xs font-bold text-emerald-300">
@@ -261,10 +265,10 @@ export function HomeView({
                 </div>
 
                 <div className="mt-3 flex flex-wrap items-baseline justify-between gap-2">
-                  <div id="home-live-pay" className="tabular-nums text-4xl font-black tracking-tight text-white sm:text-5xl">
+                  <div id="home-live-pay" className={PAY_AMOUNT}>
                     {formatWon(displayWon)}
                   </div>
-                  <span className="rounded-full bg-emerald-500/15 px-2.5 py-1 tabular-nums text-xs font-bold text-emerald-300">
+                  <span className={PAY_CHIP}>
                     +{displayPerSec.toFixed(2)}원/초
                   </span>
                 </div>
@@ -337,22 +341,22 @@ export function HomeView({
                 ];
 
             return (
-              <section aria-labelledby="home-daily-title" className="mt-3.5 rounded-2xl bg-[#0b1120] px-4 py-3 ring-1 ring-white/10">
-                <div className="flex flex-wrap items-center justify-between gap-x-2">
-                  <h2 id="home-daily-title" className="text-base font-bold text-slate-100">오늘 예상 급여</h2>
+              <section aria-labelledby="home-daily-title" className={PAY_CARD}>
+                <div className="flex flex-wrap items-center gap-x-1.5">
+                  <h2 id="home-daily-title" className="rounded-md bg-emerald-500/15 px-2 py-0.5 text-sm font-bold text-emerald-300">오늘 예상 급여</h2>
                   <PayDisplayToggle
                     idPrefix="btn-home-pay"
                     showAfterTax={showAfterTax}
                     onShowAfterTaxChange={onShowAfterTaxChange}
                   />
                 </div>
-                <div className="mt-1 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-2">
-                  <p id="home-daily-pay" className="whitespace-nowrap tabular-nums text-3xl font-black text-white">
+                <div className="mt-3 flex flex-wrap items-baseline justify-between gap-2">
+                  <p id="home-daily-pay" className={PAY_AMOUNT}>
                     {formatWon(showAfterTax ? dailyNet : dailyGross)}
                   </p>
-                  <p className="inline-flex items-baseline gap-2 whitespace-nowrap rounded-lg bg-slate-800/75 px-2.5 py-1">
-                    <span className="text-caption font-semibold text-slate-300">실근무</span>
-                    <strong id="home-daily-hours" className="tabular-nums text-base font-extrabold text-slate-50">
+                  <p className={`${PAY_CHIP} inline-flex items-baseline gap-2 whitespace-nowrap`}>
+                    <span className="text-caption font-semibold">실근무</span>
+                    <strong id="home-daily-hours" className="tabular-nums text-base font-extrabold">
                       {formatDurationKorean(dailySummary.totalWorkedHours)}
                     </strong>
                   </p>
