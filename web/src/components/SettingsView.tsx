@@ -484,6 +484,10 @@ export function SettingsView({
               />
             </div>
 
+            {typeof window.SalaryNativeBridge?.saveAttendanceNotificationText === 'function' && (
+              <AttendanceTextSettings notify={notify} />
+            )}
+
             <button
               id="btn-test-exit-notif"
               type="button"
@@ -1217,5 +1221,37 @@ function PermBadge({ label, ok }: { label: string; ok: boolean }) {
       <span className={`h-1.5 w-1.5 rounded-full ${ok ? 'bg-emerald-400' : 'bg-slate-500'}`} />
       {label}
     </span>
+  );
+}
+
+
+function AttendanceTextSettings({ notify }: { notify: (message: string) => void }) {
+  const fields = [
+    ['inTitle', '출근 알림 제목', 80], ['inBody', '출근 알림 내용', 240],
+    ['outTitle', '퇴근 알림 제목', 80], ['outBody', '퇴근 알림 내용', 240],
+  ] as const;
+  const [draft, setDraft] = useState<Record<string, string>>(() => {
+    const saved = JSON.parse(window.SalaryNativeBridge?.getAttendanceNotificationText?.() ?? '{}');
+    return Object.fromEntries(fields.map(([key]) => [key, saved[key] ?? '']));
+  });
+
+  return (
+    <details className="rounded-xl bg-[#0b1120] p-3 ring-1 ring-white/8">
+      <summary className="cursor-pointer text-sm font-semibold text-slate-100">출퇴근 알림 문구</summary>
+      <p className="app-help mt-2">비워 두고 저장하면 해당 항목은 기본 문구를 사용해요.</p>
+      {fields.map(([key, label, limit]) => (
+        <label key={key} className="mt-3 block">
+          {label}
+          <input type="text" value={draft[key]} maxLength={limit} placeholder="기본 문구 사용"
+            onChange={(event) => setDraft({ ...draft, [key]: event.target.value })}
+            className="mt-1 w-full rounded-lg bg-slate-800 px-3 py-2 text-white" />
+        </label>
+      ))}
+      <button type="button" className="mt-3 min-h-11 w-full rounded-lg bg-slate-800 font-semibold text-sky-300"
+        onClick={() => notify(window.SalaryNativeBridge?.saveAttendanceNotificationText?.(JSON.stringify(draft))
+          ? '출퇴근 알림 문구를 저장했어요.' : '알림 문구를 저장하지 못했어요.')}>
+        알림 문구 저장
+      </button>
+    </details>
   );
 }

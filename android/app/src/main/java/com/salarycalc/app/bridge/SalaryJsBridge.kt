@@ -151,6 +151,13 @@ class SalaryJsBridge(
     }
 
     @JavascriptInterface
+    fun getAttendanceNotificationText(): String = LocationConfigStore(context).notificationText().toString()
+
+    @JavascriptInterface
+    fun saveAttendanceNotificationText(json: String): Boolean =
+        runCatching { LocationConfigStore(context).saveNotificationText(json) }.getOrDefault(false)
+
+    @JavascriptInterface
     fun sendTestExitNotification(): Boolean {
         val store = LocationConfigStore(context)
         if (!store.hasNotificationPermission()) {

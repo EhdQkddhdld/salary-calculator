@@ -195,7 +195,7 @@ export function HomeView({
             <div className="mt-1.5 text-xs text-slate-400 tabular-nums">
               {activeSession ? (
                 <span>
-                  인정 출근{' '}
+                  출근{' '}
                   <strong className="text-slate-200">
                     {todayLocalDateStr(activeSession.recognizedStartEpochMillis) !== todayStr
                       ? '어제 '
@@ -371,7 +371,7 @@ export function HomeView({
         <div className="mt-3.5">
           <div className="mb-1.5 flex items-center justify-between text-[11px]">
             <span className="text-slate-400">
-              {activeSession ? '인정 출근 시각 변경' : '출근 시각 빠른 지정'}
+              {activeSession ? '출근 시각 변경' : '출근 시각 빠른 지정'}
             </span>
             <span
               className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-caption font-semibold tabular-nums ${
@@ -710,7 +710,7 @@ function CustomStartTimeModal({
           className="mt-4 w-full rounded-xl bg-emerald-500 py-3 text-sm font-bold text-slate-950 transition hover:bg-emerald-400"
         >
           {isWorking
-            ? `${dayOffset < 0 ? '어제 ' : ''}${timeStr}로 인정 시각 변경`
+            ? `${dayOffset < 0 ? '어제 ' : ''}${timeStr}로 출근 시각 변경`
             : `${dayOffset < 0 ? '어제 ' : ''}${timeStr}로 출근 시작`}
         </button>
       </form>
@@ -927,7 +927,7 @@ function ManualClockOutModal({
               </div>
               {customTimeError && (
                 <p role="alert" className="text-[11px] text-rose-300">
-                  퇴근 시각은 인정 출근 이후, 현재 시각 이내로 선택해 주세요.
+                  퇴근 시각은 출근 이후, 현재 시각 이내로 선택해 주세요.
                 </p>
               )}
             </form>

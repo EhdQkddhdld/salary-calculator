@@ -1,8 +1,16 @@
-export const WEB_VERSION = '2.2.38';
+export const WEB_VERSION = '2.2.39';
 
 export const PATCH_HISTORY = [
   {
     version: WEB_VERSION,
+    title: '출퇴근 알림 문구 설정',
+    items: [
+      '설정에서 출근·퇴근 알림의 제목과 내용을 각각 바꿀 수 있어요.',
+      '홈, 근무 기록, 알림의 출근 시각 표시를 간결하게 정리했어요.',
+    ],
+  },
+  {
+    version: '2.2.38',
     title: '위젯 정리와 남은 OT 표시 개선',
     items: [
       '위젯에 오늘 급여, 공제 막대, 누적액을 한 열로 모았어요.',

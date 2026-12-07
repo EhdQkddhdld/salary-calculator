@@ -54,7 +54,7 @@ class SlimBarWidgetProvider : AppWidgetProvider() {
                 if (repo.loadActiveSession() == null) {
                     repo.clockIn()
                 } else if (repo.clockOut() == null) {
-                    Toast.makeText(context, "인정 출근 시각이 지나야 퇴근할 수 있어요.", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, "출근 시각이 지나야 퇴근할 수 있어요.", Toast.LENGTH_SHORT).show()
                     return
                 }
                 refreshAllWidgets(context)

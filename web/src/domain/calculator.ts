@@ -750,7 +750,7 @@ export function calculateLiveEarnings(
 
   if (nowMillis <= recognizedStartMillis) {
     const rec = new Date(recognizedStartMillis);
-    const pendingLabel = `인정 출근(${pad2(rec.getHours())}:${pad2(rec.getMinutes())}) 대기 중`;
+    const pendingLabel = `출근(${pad2(rec.getHours())}:${pad2(rec.getMinutes())}) 대기 중`;
     return {
       isPendingStart: true,
       totalLiveWon: 0,

@@ -51,6 +51,8 @@ export interface SalaryNativeBridgeApi {
   requestLocationPermissions?(): void;
   captureCurrentLocationAsWorkplace?(): void;
   checkWorkplaceDistance?(): void;
+  getAttendanceNotificationText?(): string;
+  saveAttendanceNotificationText?(json: string): boolean;
   sendTestExitNotification?(): boolean;
   getNotificationHistory?(): string;
   clearNotificationHistory?(): boolean;

@@ -204,8 +204,8 @@ export function App() {
     const label = `${dayOffset < 0 ? '어제 ' : ''}${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`;
     showToast(
       state.activeSession
-        ? `인정 출근 시각을 ${label}로 변경했습니다.`
-        : `${label} 인정 출근으로 시작했습니다.`,
+        ? `출근 시각을 ${label}로 변경했습니다.`
+        : `${label}에 출근했습니다.`,
     );
   };
 
@@ -215,7 +215,7 @@ export function App() {
     const requestedSession = state.activeSession;
     if (!requestedSession) return;
     if (!Number.isFinite(targetEnd) || targetEnd <= requestedSession.recognizedStartEpochMillis || targetEnd > rawNow) {
-      showToast('퇴근 시각은 인정 출근 이후, 현재 시각 이내로 선택해 주세요.');
+      showToast('퇴근 시각은 출근 이후, 현재 시각 이내로 선택해 주세요.');
       return;
     }
     commit((prev) => {

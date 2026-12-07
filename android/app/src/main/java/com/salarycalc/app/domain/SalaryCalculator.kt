@@ -616,7 +616,7 @@ object SalaryCalculator {
             val recTime = Instant.ofEpochMilli(recognizedStartMillis).atZone(zoneId).toLocalTime()
             val pendingLabel = String.format(
                 Locale.US,
-                "인정 출근(%02d:%02d) 대기 중",
+                "출근(%02d:%02d) 대기 중",
                 recTime.hour,
                 recTime.minute
             )

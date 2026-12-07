@@ -94,11 +94,12 @@ object LocationNotificationHelper {
             PendingIntent.FLAG_CANCEL_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
+        val text = LocationConfigStore(context).notificationText()
         val recStr = formatTime(recognizedMillis)
         val notif = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_app_launcher)
-            .setContentTitle("자동 출근 완료 · 인정 $recStr")
-            .setContentText("출근완료~")
+            .setContentTitle(text.optString("inTitle").ifBlank { "자동 출근 완료 · $recStr" })
+            .setContentText(text.optString("inBody").ifBlank { "출근완료~" })
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setAutoCancel(true)
             .setContentIntent(openAppPendingIntent(context))
@@ -126,11 +127,12 @@ object LocationNotificationHelper {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
+        val text = LocationConfigStore(context).notificationText()
         val recStr = formatTime(snappedMillis)
         val notif = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_app_launcher)
-            .setContentTitle("출근 했나요?")
-            .setContentText("인정 $recStr")
+            .setContentTitle(text.optString("inTitle").ifBlank { "출근 했나요?" })
+            .setContentText(text.optString("inBody").ifBlank { "출근 $recStr" })
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setAutoCancel(true)
             .setContentIntent(openAppPendingIntent(context))
@@ -202,11 +204,12 @@ object LocationNotificationHelper {
             )
         }
 
+        val text = LocationConfigStore(context).notificationText()
         val prefix = if (isTest) "[테스트] " else ""
         val notif = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_app_launcher)
-            .setContentTitle("${prefix}퇴근 했나요?")
-            .setContentText("$earlierStr or $nearStr?")
+            .setContentTitle(prefix + text.optString("outTitle").ifBlank { "퇴근 했나요?" })
+            .setContentText(text.optString("outBody").ifBlank { "$earlierStr 또는 $nearStr?" })
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setAutoCancel(true)
             .setContentIntent(expandPending)
@@ -237,12 +240,13 @@ object LocationNotificationHelper {
         if (!LocationConfigStore(context).hasNotificationPermission()) return
         ensureChannel(context)
         val endStr = formatTime(endMillis)
+        val text = LocationConfigStore(context).notificationText()
         val prefix = if (isTest) "[테스트] " else ""
 
         val builder = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_app_launcher)
-            .setContentTitle("${prefix}자동 퇴근 완료 · $endStr")
-            .setContentText("퇴근완료~")
+            .setContentTitle(prefix + text.optString("outTitle").ifBlank { "자동 퇴근 완료 · $endStr" })
+            .setContentText(text.optString("outBody").ifBlank { "퇴근완료~" })
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setAutoCancel(true)
             .setContentIntent(openAppPendingIntent(context))

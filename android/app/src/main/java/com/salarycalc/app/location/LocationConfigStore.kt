@@ -81,6 +81,19 @@ class LocationConfigStore(private val context: Context) {
         prefs.edit().putString(KEY_CONFIG, obj.toString()).commit()
     }
 
+    fun notificationText(): JSONObject =
+        JSONObject(prefs.getString("attendance_notification_text", "{}") ?: "{}")
+
+    fun saveNotificationText(json: String): Boolean {
+        val input = JSONObject(json)
+        val text = JSONObject()
+        for (key in listOf("inTitle", "inBody", "outTitle", "outBody")) {
+            val limit = if (key.endsWith("Title")) 80 else 240
+            text.put(key, input.getString(key).trim().take(limit))
+        }
+        return prefs.edit().putString("attendance_notification_text", text.toString()).commit()
+    }
+
     fun markEventTimestamp(nowMillis: Long = System.currentTimeMillis()) {
         save(load().copy(lastEventEpochMillis = nowMillis))
     }

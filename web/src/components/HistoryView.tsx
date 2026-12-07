@@ -523,7 +523,7 @@ export function HistoryView({
                       )}
                     </div>
                     <div className="mt-0.5 tabular-nums text-xs text-slate-300">
-                      인정 {formatTime(rec.recognizedStartEpochMillis)} →{' '}
+                      출근 {formatTime(rec.recognizedStartEpochMillis)} →{' '}
                       {endDateStr !== dateStr && `${formatDateKorean(endDateStr)} `}
                       {formatTime(rec.endEpochMillis)}
                     </div>
@@ -870,7 +870,7 @@ function RecordFormModal({
 
           <div className="grid grid-cols-2 gap-2.5">
             <div>
-              <label className="block text-[11px] font-medium text-slate-400">인정 출근 시각</label>
+              <label className="block text-[11px] font-medium text-slate-400">출근 시각</label>
               <input
                 type="time" required
                 value={startTime}
@@ -962,7 +962,7 @@ function RecordFormModal({
               </span>
             </span>
           </div>
-          </> : <p role="status" className="text-sm text-amber-300">{!dateStr ? '근무 날짜' : !startTime ? '인정 출근 시각' : '퇴근 시각'}을 입력해 주세요.</p>}
+          </> : <p role="status" className="text-sm text-amber-300">{!dateStr ? '근무 날짜' : !startTime ? '출근 시각' : '퇴근 시각'}을 입력해 주세요.</p>}
         </div>
 
         <button
