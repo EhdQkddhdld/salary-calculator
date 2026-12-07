@@ -605,8 +605,10 @@ export function calculateShift(
   breakMinutes: number,
   settings: SalarySettings,
   scheduledBreakMinutes = breakMinutes,
+  precise = false,
 ): ShiftBreakdown {
-  const rawMinutes = Math.max(0, Math.trunc((endEpochMillis - recognizedStartMillis) / 60_000));
+  const elapsedMinutes = Math.max(0, (endEpochMillis - recognizedStartMillis) / 60_000);
+  const rawMinutes = precise ? elapsedMinutes : Math.trunc(elapsedMinutes);
   if (rawMinutes === 0) {
     return {
       scheduledRegularHours: 0,
@@ -642,12 +644,13 @@ export function calculateShift(
 
   for (let offsetMin = 0; offsetMin < rawMinutes; offsetMin++) {
     const curMillis = recognizedStartMillis + offsetMin * 60_000;
+    const fraction = Math.min(1, rawMinutes - offsetMin);
     const h = new Date(curMillis).getHours();
     if (isNightHour(h, settings)) {
-      nightMinutes++;
+      nightMinutes += fraction;
     }
     if (!isHoliday && curMillis < regularStartMillis) {
-      earlyMinutes++;
+      earlyMinutes += fraction;
     }
   }
 
@@ -668,6 +671,7 @@ export function calculateShift(
   let overtimePay: number;
   let holidayAndNightPay: number;
 
+  const roundPay = precise ? Math.floor : Math.round;
   if (isHoliday) {
     regularHours = 0;
     earlyOvertimeHours = 0;
@@ -676,7 +680,7 @@ export function calculateShift(
     holidayOvertimeHours = Math.max(0, totalHours - regularCap);
 
     overtimePay = 0;
-    holidayAndNightPay = Math.round(
+    holidayAndNightPay = roundPay(
       holidayHours * settings.hourlyWage * settings.holidayMultiplier +
         holidayOvertimeHours * settings.hourlyWage * settings.holidayOvertimeMultiplier +
         nightHolidayHours * settings.hourlyWage * settings.nightAddMultiplier,
@@ -689,12 +693,12 @@ export function calculateShift(
     holidayHours = 0;
     holidayOvertimeHours = 0;
 
-    overtimePay = Math.round(
+    overtimePay = roundPay(
       (earlyOvertimeHours + weekdayOvertimeHours) *
         settings.hourlyWage *
         settings.overtimeMultiplier,
     );
-    holidayAndNightPay = Math.round(
+    holidayAndNightPay = roundPay(
       nightHolidayHours * settings.hourlyWage * settings.nightAddMultiplier,
     );
   }
@@ -721,7 +725,7 @@ export function calculateShift(
   };
 }
 
-export function calculateRecordShift(record: WorkRecord, settings: SalarySettings): ShiftBreakdown {
+export function calculateRecordShift(record: WorkRecord, settings: SalarySettings, precise = false): ShiftBreakdown {
   return calculateShift(
     record.recognizedStartEpochMillis,
     record.endEpochMillis,
@@ -729,6 +733,7 @@ export function calculateRecordShift(record: WorkRecord, settings: SalarySetting
     record.breakMinutes,
     settings,
     getRecordedBreakSchedule(record),
+    precise,
   );
 }
 
@@ -737,6 +742,7 @@ export function calculateLiveEarnings(
   nowMillis: number,
   isHoliday: boolean,
   settings: SalarySettings,
+  projectedShift?: ShiftBreakdown,
 ): LiveEarningsSnapshot {
   const nowDate = new Date(nowMillis);
   const isNightNow = isNightHour(nowDate.getHours(), settings);
@@ -760,26 +766,12 @@ export function calculateLiveEarnings(
   }
 
   const elapsedSec = Math.max(0, (nowMillis - recognizedStartMillis) / 1000.0);
-  const b = calculateShift(
-    recognizedStartMillis,
-    nowMillis,
-    isHoliday,
-    settings.defaultBreakMinutes,
-    settings,
+  const b = projectedShift ?? calculateShift(
+    recognizedStartMillis, nowMillis, isHoliday, settings.defaultBreakMinutes, settings,
+    settings.defaultBreakMinutes, true,
   );
-
   const regularCap = getRegularHoursPerDay(settings);
-  const regularCapSec = regularCap * 3600;
-  const rawMin = Math.max(0, (nowMillis - recognizedStartMillis) / 60_000.0);
-  let effBreakMin: number;
-  if (rawMin <= settings.defaultBreakMinutes) effBreakMin = 0;
-  else if (rawMin < 240.0) effBreakMin = 0;
-  else if (rawMin < 480.0) effBreakMin = Math.min(settings.defaultBreakMinutes, 30);
-  else effBreakMin = settings.defaultBreakMinutes;
-
-  const effWorkedSec = Math.max(0, elapsedSec - effBreakMin * 60.0);
-  const workedHoursNow = effWorkedSec / 3600.0;
-
+  const workedHoursNow = b.totalWorkedHours;
   const startDateStr = localDateFromMillis(recognizedStartMillis);
   const regularStartMillis = localDateTimeToMillis(
     startDateStr,
@@ -817,18 +809,10 @@ export function calculateLiveEarnings(
   }
 
   const perSecRate = (settings.hourlyWage * currentMult) / 3600.0;
-  const regWorkedSec = isHoliday ? 0 : Math.min(effWorkedSec, regularCapSec);
-  const baseAccrued = (regWorkedSec / 3600.0) * settings.hourlyWage;
-
-  const subMinSec = elapsedSec % 60.0;
-  let extraMultNow: number;
-  if (isHoliday) extraMultNow = currentMult;
-  else if (workedHoursNow > regularCap) extraMultNow = currentMult;
-  else extraMultNow = isNightNow ? nightAdd : 0;
-
-  const extraAccrued = b.totalExtraPay + subMinSec * ((settings.hourlyWage * extraMultNow) / 3600.0);
-  const totalLiveWon = Math.floor(baseAccrued + extraAccrued);
-  const progressFraction = regularCapSec > 0 ? clamp(effWorkedSec / regularCapSec, 0, 1) : 1;
+  const baseAccrued = Math.floor(b.regularHours * settings.hourlyWage);
+  const extraAccrued = b.totalExtraPay;
+  const totalLiveWon = baseAccrued + extraAccrued;
+  const progressFraction = regularCap > 0 ? clamp(workedHoursNow / regularCap, 0, 1) : 1;
 
   const totalSecInt = Math.floor(elapsedSec);
   const hh = Math.floor(totalSecInt / 3600);
@@ -839,8 +823,8 @@ export function calculateLiveEarnings(
   return {
     isPendingStart: false,
     totalLiveWon,
-    baseAccrued: Math.floor(baseAccrued),
-    extraAccrued: Math.floor(extraAccrued),
+    baseAccrued,
+    extraAccrued,
     perSecRate,
     currentMultiplier: currentMult,
     isNightNow,

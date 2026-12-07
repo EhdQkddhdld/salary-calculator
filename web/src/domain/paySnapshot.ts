@@ -1,0 +1,174 @@
+import {
+  addDays, calculateLiveEarnings, calculatePeriodSummary, calculateRecordShift,
+  floorToTen, getBillingPeriod, localDateFromMillis, parseLocalDate, recordDate,
+} from './calculator';
+import type { ActiveSession, BillingPeriod, PeriodAdjustment, SalarySettings, WorkRecord } from './models';
+
+const contains = (date: string, range: Pick<BillingPeriod, 'startDate' | 'endDate'>) =>
+  date >= range.startDate && date <= range.endDate;
+
+export function projectActiveRecord(active: ActiveSession, endEpochMillis: number, settings: SalarySettings): WorkRecord {
+  return {
+    ...active, id: 'live-preview', endEpochMillis, breakMinutes: settings.defaultBreakMinutes,
+    scheduledBreakMinutes: settings.defaultBreakMinutes, memo: '',
+  };
+}
+
+interface ValuedRecord {
+  workDate: string;
+  shift: ReturnType<typeof calculateRecordShift>;
+  base: number;
+  extra: number;
+  gross: number;
+}
+
+// Records and settings are immutable app state. Do not rescan historical work every tick.
+const valuesBySettings = new WeakMap<SalarySettings, WeakMap<WorkRecord, ValuedRecord>>();
+
+export function valueRecord(record: WorkRecord, settings: SalarySettings): ValuedRecord {
+  let values = valuesBySettings.get(settings);
+  if (!values) {
+    values = new WeakMap();
+    valuesBySettings.set(settings, values);
+  }
+  const cached = values.get(record);
+  if (cached) return cached;
+  const shift = calculateRecordShift(record, settings, true);
+  const base = Math.floor(shift.regularHours * settings.hourlyWage);
+  const value = { workDate: recordDate(record), shift, base, extra: shift.totalExtraPay, gross: base + shift.totalExtraPay };
+  values.set(record, value);
+  return value;
+}
+
+function totalWork(values: ValuedRecord[]) {
+  return values.reduce((a, v) => ({
+    baseAccrued: a.baseAccrued + v.base,
+    extraAccrued: a.extraAccrued + v.extra,
+    hours: a.hours + v.shift.totalWorkedHours,
+    overtime: a.overtime + Math.max(0, v.shift.totalWorkedHours - v.shift.regularHours),
+  }), {baseAccrued: 0, extraAccrued: 0, hours: 0, overtime: 0});
+}
+
+/** Estimate the deductions for the scope shown: one shift, one week slice, or one billing period. */
+function settle(
+  work: ReturnType<typeof totalWork>,
+  reference: ReturnType<typeof calculatePeriodSummary>,
+  settings: SalarySettings,
+  includeAdjustments: boolean,
+) {
+  const bonus = includeAdjustments ? reference.bonusAndExtraAllowance : 0;
+  const extraDeduction = includeAdjustments ? reference.extraDeduction : 0;
+  const gross = Math.floor(work.baseAccrued + work.extraAccrued + bonus);
+  const ratio = gross > 0 ? gross / Math.max(reference.grossPay, gross) : 0;
+  const incomeTax = floorToTen(reference.incomeTax * ratio);
+  const localIncomeTax = floorToTen(incomeTax * 0.1);
+  const healthBase = floorToTen(reference.healthInsuranceBase * ratio);
+  const healthLtc = floorToTen(reference.healthInsuranceLongTerm * ratio);
+  const nationalPension = floorToTen(reference.nationalPension * ratio);
+  const employmentInsurance = floorToTen(gross * settings.employmentInsuranceRate);
+  const unionFee = floorToTen(reference.unionFee * ratio);
+  const detailedDeduction = incomeTax + localIncomeTax + healthBase + healthLtc + nationalPension
+    + employmentInsurance + unionFee + extraDeduction;
+  // Apply the period proportions before flooring the displayed total to one won.
+  // The detail rows retain their legacy ten-won display, with the remainder disclosed.
+  const proportionalDeduction = (reference.incomeTax * 1.1 + reference.healthInsuranceBase +
+    reference.healthInsuranceLongTerm + reference.nationalPension + reference.unionFee) * ratio
+    + gross * settings.employmentInsuranceRate + extraDeduction;
+  const netPay = Math.max(0, Math.floor(gross - proportionalDeduction));
+  const totalDeduction = gross > proportionalDeduction ? gross - netPay : Math.ceil(proportionalDeduction);
+  const detailRemainder = totalDeduction - detailedDeduction;
+  return {...work, bonus, gross, incomeTax, localIncomeTax, healthBase, healthLtc, nationalPension,
+    employmentInsurance, unionFee, extraDeduction, totalDeduction, detailRemainder, netPay};
+}
+
+export function createPaySnapshot(
+  records: WorkRecord[], active: ActiveSession | null, settings: SalarySettings,
+  adjustments: PeriodAdjustment[], nowMillis: number, activeEndMillis = nowMillis,
+) {
+  const today = localDateFromMillis(nowMillis);
+  const currentPeriod = getBillingPeriod(today, settings.periodStartDay);
+  const projected = active && activeEndMillis > active.recognizedStartEpochMillis ? projectActiveRecord(active, activeEndMillis, settings) : null;
+  const actual = records.map(record => valueRecord(record, settings));
+  const projectedValue = projected ? valueRecord(projected, settings) : null;
+  const values = projectedValue ? [...actual, projectedValue] : actual;
+  // Use the same representation for payroll whether the shift is live or has just been saved.
+  const allRecords = [...records, ...(projected ? [projected] : [])].sort((a, b) =>
+    b.recognizedStartEpochMillis - a.recognizedStartEpochMillis || b.endEpochMillis - a.endEpochMillis ||
+    Number(b.isHoliday) - Number(a.isHoliday) || b.breakMinutes - a.breakMinutes ||
+    (b.scheduledBreakMinutes ?? -1) - (a.scheduledBreakMinutes ?? -1));
+  const references = new Map<string, ReturnType<typeof calculatePeriodSummary>>();
+  const referenceFor = (period: BillingPeriod) => {
+    const previous = references.get(period.key);
+    if (previous) return previous;
+    const next = calculatePeriodSummary(allRecords, period, settings, { adjustments, nowMillis });
+    references.set(period.key, next);
+    return next;
+  };
+  const periodAccrued = (period: BillingPeriod) => {
+    const included = values.filter(v => contains(v.workDate, period));
+    return { ...settle(totalWork(included), referenceFor(period), settings, true),
+      days: new Set(included.map(v => v.workDate)).size,
+      count: included.length,
+    };
+  };
+  const shiftNet = (value: ValuedRecord) => {
+    const reference = referenceFor(getBillingPeriod(value.workDate, settings.periodStartDay));
+    return settle(totalWork([value]), reference, settings, false).netPay;
+  };
+  const liveMeta = active ? calculateLiveEarnings(active.recognizedStartEpochMillis, activeEndMillis, active.isHoliday, settings, projectedValue?.shift) : null;
+  const todayLiveSnapshot = active && liveMeta ? {
+    ...liveMeta, workDate: localDateFromMillis(active.recognizedStartEpochMillis),
+    shift: projectedValue?.shift ?? null,
+    net: projectedValue ? shiftNet(projectedValue) : 0,
+  } : null;
+
+  const weekday = (parseLocalDate(today).getDay() + 6) % 7;
+  const startDate = addDays(today, -weekday);
+  const endDate = addDays(startDate, 6);
+  const workInWeek = values.filter(v => contains(v.workDate, { startDate, endDate }));
+  // Weeks can span two payroll periods. Estimate each part with its own period's deductions.
+  const weekGroups = new Map<string, ValuedRecord[]>();
+  for (const value of workInWeek) {
+    const key = getBillingPeriod(value.workDate, settings.periodStartDay).key;
+    const group = weekGroups.get(key) ?? [];
+    group.push(value);
+    weekGroups.set(key, group);
+  }
+  const week = {
+    ...totalWork(workInWeek), startDate, endDate,
+    crossesPeriod: getBillingPeriod(startDate, settings.periodStartDay).key !==
+      getBillingPeriod(endDate, settings.periodStartDay).key,
+  };
+  const weekPay = { gross: 0, netPay: 0 };
+  for (const group of weekGroups.values()) {
+    const result = settle(totalWork(group), referenceFor(getBillingPeriod(group[0].workDate, settings.periodStartDay)), settings, false);
+    weekPay.gross += result.gross;
+    weekPay.netPay += result.netPay;
+  }
+  const dailyValues = actual.filter(v => v.workDate === today);
+  const dailyTotal = totalWork(dailyValues);
+  return {
+    previewClockOut: (end: number): ClockOutPayPreview => {
+      const next = createPaySnapshot(records, active, settings, adjustments, nowMillis, end);
+      return { shift: next.todayLiveSnapshot, week: next.week, month: next.currentAccrued };
+    },
+    today, nowMillis, todayLiveSnapshot, currentPeriod, periodAccrued,
+    currentAccrued: periodAccrued(currentPeriod), week: {...week, ...weekPay},
+    shiftNet,
+    daily: { totalWorkedHours: dailyTotal.hours, dailyBasePay: dailyTotal.baseAccrued,
+      extraPay: dailyTotal.extraAccrued, gross: dailyValues.reduce((a,v) => a + v.gross, 0),
+      net: dailyValues.reduce((a,v) => a + shiftNet(v), 0),
+      hasWork: dailyValues.length > 0 },
+  };
+}
+type ClockOutPayPreview = {
+  shift: (ReturnType<typeof calculateLiveEarnings> & { net: number; shift: ValuedRecord['shift'] | null }) | null;
+  week: { gross: number; netPay: number };
+  month: { gross: number; netPay: number };
+};
+export type PaySnapshot = ReturnType<typeof createPaySnapshot>;
+
+export function daysUntilClose(today: string, period: BillingPeriod) {
+  const dateKey = (s: string) => Date.parse(s + 'T00:00:00Z');
+  return Math.max(0, (dateKey(period.endDate) - dateKey(today)) / 86_400_000);
+}

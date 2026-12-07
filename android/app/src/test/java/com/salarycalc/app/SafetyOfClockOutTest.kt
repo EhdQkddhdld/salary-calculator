@@ -62,10 +62,32 @@ class SafetyOfClockOutTest {
         assertNull(repository.loadActiveSession())
     }
 
+    @Test
+    fun widgetSnapshotSeesLegacyRecordsAndClockOutAsOneCommittedState() {
+        val repository = SalaryRepository(memoryPreferences())
+        assertTrue(repository.importFullStateJson(
+            """{"schemaVersion":1,"settings":{"hourlyWage":10000,"defaultBreakMinutes":90},
+                "records":[{"id":"legacy","startEpochMillis":1000,"endEpochMillis":61000,"breakMinutes":60,"memo":"keep"}]}"""
+        ))
+        val start = 120_000L
+        repository.clockIn(false, start, start)
+        val active = repository.loadPayState()
+        assertEquals(start, active.active?.recognizedStartEpochMillis)
+        assertEquals("keep", active.records.single().memo)
+        assertNull(active.records.single().scheduledBreakMinutes)
+        val result = checkNotNull(repository.clockOut(endMillis = start + 900_000L))
+        val saved = repository.loadPayState()
+        assertNull(saved.active)
+        assertEquals(2, saved.records.size)
+        assertEquals(result.endEpochMillis, saved.records.first { it.id == result.id }.endEpochMillis)
+        assertEquals(active.records.single(), saved.records.first { it.id == "legacy" })
+    }
+
     private fun memoryPreferences(): SharedPreferences {
         val values = mutableMapOf<String, Any?>()
         return proxy(SharedPreferences::class.java) { method, arguments ->
             when (method) {
+                "getAll" -> values.toMap()
                 "getString", "getLong", "getBoolean" -> values[arguments[0]] ?: arguments[1]
                 "edit" -> {
                     val edits = mutableMapOf<String, Any?>()

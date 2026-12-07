@@ -4,6 +4,7 @@ import { HistoryView } from './components/HistoryView';
 import { HomeView, type ClockOutPromptRequest } from './components/HomeView';
 import { SettingsView } from './components/SettingsView';
 import { WizardView } from './components/WizardView';
+import { createPaySnapshot, projectActiveRecord } from './domain/paySnapshot';
 import { PATCH_HISTORY, WEB_VERSION } from './domain/patchNotes';
 import {
   addDays,
@@ -39,6 +40,23 @@ const AFTER_TAX_KEY = 'salarycalc.wizardShowAfterTax';
 export function App() {
   const [state, setState] = useState<AppStateSnapshot>(() => loadInitialState());
   const [tab, setTab] = useState<NavTab>('home');
+  const [nowMillis, setNowMillis] = useState(Date.now);
+  const tracksPay = tab === 'home' || tab === 'history';
+  const isWorking = state.activeSession !== null;
+  useEffect(() => {
+    if (!tracksPay) return;
+    const tick = () => setNowMillis(Date.now());
+    tick();
+    const id = window.setInterval(tick, isWorking ? 1000 : 15_000);
+    window.addEventListener('focus', tick);
+    return () => {
+      window.clearInterval(id);
+      window.removeEventListener('focus', tick);
+    };
+  }, [tracksPay, isWorking]);
+  const pay = useMemo(() => tracksPay
+    ? createPaySnapshot(state.records, state.activeSession, state.settings, state.adjustments, nowMillis)
+    : null, [tracksPay, state, nowMillis]);
   const [showAfterTax, setShowAfterTax] = useState(() => {
     try {
       const nativeChoice = window.SalaryNativeBridge?.getPayDisplayAfterTax?.();
@@ -205,16 +223,7 @@ export function App() {
         prev.activeSession?.rawStartEpochMillis !== requestedSession.rawStartEpochMillis ||
         targetEnd <= prev.activeSession.recognizedStartEpochMillis
       ) return prev;
-      const newRecord: WorkRecord = {
-        id: generateId(),
-        rawStartEpochMillis: prev.activeSession.rawStartEpochMillis,
-        recognizedStartEpochMillis: prev.activeSession.recognizedStartEpochMillis,
-        endEpochMillis: targetEnd,
-        isHoliday: prev.activeSession.isHoliday,
-        breakMinutes: prev.settings.defaultBreakMinutes,
-        scheduledBreakMinutes: prev.settings.defaultBreakMinutes,
-        memo: '',
-      };
+      const newRecord: WorkRecord = {...projectActiveRecord(prev.activeSession, targetEnd, prev.settings), id: generateId()};
       return {
         ...prev,
         records: [newRecord, ...prev.records].sort(
@@ -394,13 +403,16 @@ export function App() {
 
         {/* 본문 */}
         <main className="flex-1 px-4 pb-24 pt-4">
-          {tab === 'home' && (
+          {tab === 'home' && pay && (
             <HomeView
               showAfterTax={showAfterTax}
               onShowAfterTaxChange={handleShowAfterTaxChange}
               settings={state.settings}
-              records={state.records}
-              adjustments={state.adjustments}
+              pay={pay}
+              onOpenCurrentHistory={() => {
+                window.scrollTo(0, 0);
+                setTab('history');
+              }}
               activeSession={state.activeSession}
               clockOutRequest={clockOutRequest}
               onClockOutRequestHandled={clearClockOutRequest}
@@ -409,20 +421,21 @@ export function App() {
               onClockOut={handleClockOut}
               onCancelActiveSession={handleCancelActiveSession}
               onToggleActiveHoliday={handleToggleActiveHoliday}
-              onAddAdjustment={handleAddAdjustment}
-              onDeleteAdjustment={handleDeleteAdjustment}
               onOpenWizard={() => setTab('wizard')}
             />
           )}
 
-          {tab === 'history' && (
+          {tab === 'history' && pay && (
             <HistoryView
               showAfterTax={showAfterTax}
               onShowAfterTaxChange={handleShowAfterTaxChange}
               settings={state.settings}
               records={state.records}
               adjustments={state.adjustments}
-              activeSession={state.activeSession}
+              pay={pay}
+              onAddAdjustment={handleAddAdjustment}
+              onDeleteAdjustment={handleDeleteAdjustment}
+              onOpenWizard={() => setTab('wizard')}
               onAddRecord={handleAddRecord}
               onUpdateRecord={handleUpdateRecord}
               onDeleteRecord={handleDeleteRecord}

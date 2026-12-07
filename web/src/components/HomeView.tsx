@@ -1,52 +1,36 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
-  Calendar,
   ChevronDown,
-  ChevronLeft,
-  ChevronRight,
   ChevronUp,
   Clock,
   Moon,
   Play,
-  Plus,
   RotateCcw,
   Sparkles,
   Square,
-  Trash2,
   X,
 } from 'lucide-react';
 import {
-  calculateDailySummary,
-  calculateLiveEarnings,
-  calculatePeriodSummary,
-  calculateRecordShift,
-  calculateShift,
   computeClockOutOptions,
-  floorToTen,
-  getBillingPeriod,
   isNightHour,
   isWeekend,
   localDateTimeToMillis,
-  parseLocalDate,
   todayLocalDateStr,
 } from '../domain/calculator';
 import {
   formatDurationKorean,
   formatHours,
-  formatPeriodLabel,
   formatTime,
   formatWon,
 } from '../domain/formatters';
 import {
   type ActiveSession,
-  type PeriodAdjustment,
   type SalarySettings,
-  type WorkRecord,
   getFixedBaseTotal,
   getRegularHoursPerDay,
 } from '../domain/models';
-import { generateId } from '../storage/stateStore';
-import { ConfirmModal, MoneyInput, ToggleSwitch } from './FormControls';
+import { daysUntilClose, type PaySnapshot } from '../domain/paySnapshot';
+import { ConfirmModal } from './FormControls';
 import { PayDisplayToggle } from './PayDisplayToggle';
 
 export interface ClockOutPromptRequest {
@@ -58,8 +42,8 @@ interface HomeViewProps {
   showAfterTax: boolean;
   onShowAfterTaxChange: (value: boolean) => void;
   settings: SalarySettings;
-  records: WorkRecord[];
-  adjustments: PeriodAdjustment[];
+  pay: PaySnapshot;
+  onOpenCurrentHistory: () => void;
   activeSession: ActiveSession | null;
   clockOutRequest: ClockOutPromptRequest | null;
   onClockOutRequestHandled: () => void;
@@ -68,8 +52,6 @@ interface HomeViewProps {
   onClockOut: (endEpochMillis?: number) => void;
   onCancelActiveSession: () => void;
   onToggleActiveHoliday: (isHoliday: boolean) => void;
-  onAddAdjustment: (adj: PeriodAdjustment) => void;
-  onDeleteAdjustment: (id: string) => void;
   onOpenWizard: () => void;
 }
 
@@ -84,8 +66,8 @@ export function HomeView({
   showAfterTax,
   onShowAfterTaxChange,
   settings,
-  records,
-  adjustments,
+  pay,
+  onOpenCurrentHistory,
   activeSession,
   clockOutRequest,
   onClockOutRequestHandled,
@@ -94,15 +76,9 @@ export function HomeView({
   onClockOut,
   onCancelActiveSession,
   onToggleActiveHoliday,
-  onAddAdjustment,
-  onDeleteAdjustment,
   onOpenWizard,
 }: HomeViewProps) {
-  const [periodOffset, setPeriodOffset] = useState(0);
-  const [nowMillis, setNowMillis] = useState(() => Date.now());
   const [idleHoliday, setIdleHoliday] = useState(() => isWeekend(todayLocalDateStr()));
-  const [showDetails, setShowDetails] = useState(false);
-  const [showAdjModal, setShowAdjModal] = useState(false);
   const [showCancelModal, setShowCancelModal] = useState(false);
   const [showCustomStartModal, setShowCustomStartModal] = useState(false);
   const [clockOutPrompt, setClockOutPrompt] = useState<{
@@ -125,180 +101,34 @@ export function HomeView({
     onClockOutRequestHandled();
   }, [clockOutRequest, activeSession, onClockOutRequestHandled]);
 
-  // 근무 중 1초마다, 퇴근 상태에서는 15초마다 시계 갱신
-  useEffect(() => {
-    setNowMillis(Date.now());
-    const intervalMs = activeSession ? 1000 : 15_000;
-    const id = window.setInterval(() => {
-      setNowMillis(Date.now());
-    }, intervalMs);
-    return () => window.clearInterval(id);
-  }, [activeSession]);
-
-  const todayStr = todayLocalDateStr(nowMillis);
+  const { today: todayStr, nowMillis, daily: dailySummary, week, currentAccrued, currentPeriod, todayLiveSnapshot: liveSnapshot } = pay;
   const nowDate = new Date(nowMillis);
   const isNightNow = isNightHour(nowDate.getHours(), settings);
-
-  const period = useMemo(
-    () => getBillingPeriod(todayStr, settings.periodStartDay, periodOffset),
-    [todayStr, settings.periodStartDay, periodOffset],
-  );
-  const prevPeriod = useMemo(
-    () => getBillingPeriod(todayStr, settings.periodStartDay, -1),
-    [todayStr, settings.periodStartDay],
-  );
-  const currentPeriod = useMemo(
-    () => getBillingPeriod(todayStr, settings.periodStartDay, 0),
-    [todayStr, settings.periodStartDay],
-  );
-
-  const liveSnapshot = useMemo(() => {
-    if (!activeSession) return null;
-    return calculateLiveEarnings(
-      activeSession.recognizedStartEpochMillis,
-      nowMillis,
-      activeSession.isHoliday,
-      settings,
-    );
-  }, [activeSession, nowMillis, settings]);
-
-  const liveShift = useMemo(() => {
-    if (!activeSession || nowMillis <= activeSession.recognizedStartEpochMillis) return null;
-    return calculateShift(
-      activeSession.recognizedStartEpochMillis,
-      nowMillis,
-      activeSession.isHoliday,
-      settings.defaultBreakMinutes,
-      settings,
-    );
-  }, [activeSession, nowMillis, settings]);
-
-  const summaryOpts = useMemo(
-    () => ({
-      activeStartMillis: activeSession?.recognizedStartEpochMillis ?? null,
-      activeIsHoliday: activeSession?.isHoliday ?? false,
-      nowMillis,
-      adjustments,
-    }),
-    [activeSession, nowMillis, adjustments],
-  );
-
-  const dailySummary = useMemo(
-    () => calculateDailySummary(todayStr, records, settings, summaryOpts),
-    [todayStr, records, settings, summaryOpts],
-  );
-
-  const periodSummary = useMemo(
-    () => calculatePeriodSummary(records, period, settings, summaryOpts),
-    [records, period, settings, summaryOpts],
-  );
-
-  // 정산 기간(16~15) 실제 누적 급여 + 누적액 비례 세금/4대보험 공제 (월급날 고정 예상액 제거)
-  const periodAccrued = useMemo(() => {
-    const regularHoursByDate = new Map<string, number>();
-    let extraAccrued = 0;
-
-    for (const r of records) {
-      const d = todayLocalDateStr(r.recognizedStartEpochMillis);
-      if (d < period.startDate || d > period.endDate) continue;
-      const b = calculateRecordShift(r, settings);
-      if (b.regularHours > 0) {
-        regularHoursByDate.set(d, Math.max(regularHoursByDate.get(d) ?? 0, b.scheduledRegularHours));
-      }
-      extraAccrued += b.totalExtraPay;
-    }
-
-    let baseAccrued = 0;
-    for (const hours of regularHoursByDate.values()) {
-      baseAccrued += Math.round(hours * settings.hourlyWage);
-    }
-    let liveCarry = 0;
-
-    if (activeSession && liveSnapshot && !liveSnapshot.isPendingStart) {
-      const activeDate = todayLocalDateStr(activeSession.recognizedStartEpochMillis);
-      if (activeDate >= period.startDate && activeDate <= period.endDate) {
-        if (!regularHoursByDate.has(activeDate)) {
-          baseAccrued += liveSnapshot.baseAccrued;
-          liveCarry =
-            liveSnapshot.totalLiveWon - (liveSnapshot.baseAccrued + liveSnapshot.extraAccrued);
-        }
-        extraAccrued += liveSnapshot.extraAccrued;
-      }
-    }
-
-    const gross = baseAccrued + extraAccrued + liveCarry + periodSummary.bonusAndExtraAllowance;
-    const refGross = Math.max(periodSummary.grossPay, gross);
-    const ratio = refGross > 0 && gross > 0 ? Math.min(1, gross / refGross) : 0;
-
-    const incomeTax = floorToTen(periodSummary.incomeTax * ratio);
-    const localIncomeTax = floorToTen(incomeTax * 0.1);
-    const healthBase = floorToTen(periodSummary.healthInsuranceBase * ratio);
-    const healthLtc = floorToTen(periodSummary.healthInsuranceLongTerm * ratio);
-    const nationalPension = floorToTen(periodSummary.nationalPension * ratio);
-    const employmentInsurance = floorToTen(gross * settings.employmentInsuranceRate);
-    const unionFee = floorToTen(periodSummary.unionFee * ratio);
-    const extraDeduction = periodSummary.extraDeduction;
-
-    const totalDeduction =
-      gross > 0
-        ? incomeTax +
-          localIncomeTax +
-          healthBase +
-          healthLtc +
-          nationalPension +
-          employmentInsurance +
-          unionFee +
-          extraDeduction
-        : extraDeduction;
-
-    const netPay = Math.max(0, gross - totalDeduction);
-
-    return {
-      baseAccrued,
-      extraAccrued,
-      bonus: periodSummary.bonusAndExtraAllowance,
-      gross,
-      incomeTax,
-      localIncomeTax,
-      healthBase,
-      healthLtc,
-      nationalPension,
-      employmentInsurance,
-      unionFee,
-      extraDeduction,
-      totalDeduction,
-      netPay,
-    };
-  }, [records, period, settings, activeSession, liveSnapshot, periodSummary]);
-
-  const periodAdjustments = useMemo(
-    () => adjustments.filter((a) => a.periodKey === period.key),
-    [adjustments, period.key],
-  );
-
+  const liveShift = liveSnapshot?.shift;
+  const closeDays = daysUntilClose(todayStr, currentPeriod);
   const fixedBaseTotal = getFixedBaseTotal(settings);
   const currentHoliday = activeSession ? activeSession.isHoliday : idleHoliday;
   const activeRecLabel = activeSession ? formatTime(activeSession.recognizedStartEpochMillis) : null;
+  const weeklyOtHours = week.overtime;
+  const weeklyBaseHours = getRegularHoursPerDay(settings) * 5;
+  const weeklyOtLimit = Math.max(0, 52 - weeklyBaseHours);
+  const weeklyOtRatio = weeklyOtLimit > 0 ? weeklyOtHours / weeklyOtLimit : Number(weeklyOtHours > 0);
+  const weeklyOtPct = Math.min(100, Math.round(weeklyOtRatio * 100));
+  const weeklyOtRemaining = Math.max(0, weeklyOtLimit - weeklyOtHours);
+  const weeklyOtOver = Math.max(0, weeklyOtHours - weeklyOtLimit);
+  const weeklyBarColor =
+    weeklyOtRatio >= 10.5 / 12
+      ? 'bg-rose-500'
+      : weeklyOtRatio >= 8 / 12
+        ? 'bg-amber-400'
+        : 'bg-emerald-500';
+  const weeklyTextColor =
+    weeklyOtRatio >= 10.5 / 12
+      ? 'text-rose-400'
+      : weeklyOtRatio >= 8 / 12
+        ? 'text-amber-300'
+        : 'text-emerald-400';
 
-  const netRatioPct =
-    periodAccrued.gross > 0
-      ? Math.min(100, Math.max(0, Math.round((periodAccrued.netPay / periodAccrued.gross) * 100)))
-      : 0;
-  const dedRatioPct = periodAccrued.gross > 0 ? 100 - netRatioPct : 0;
-
-  const handleQuickBonus = (ratio: number, label: string) => {
-    if (fixedBaseTotal <= 0) {
-      onOpenWizard();
-      return;
-    }
-    onAddAdjustment({
-      id: generateId(),
-      periodKey: period.key,
-      label,
-      amount: Math.round(fixedBaseTotal * ratio),
-      isTaxable: true,
-    });
-  };
 
   return (
     <div className="space-y-3.5">
@@ -397,20 +227,13 @@ export function HomeView({
 
         {/* 오늘 대형 실시간 일 급여 티커 (근무 중) OR 오늘 완료된 일 급여 요약 (퇴근 후) */}
         {(() => {
-          const regularDed = Math.max(0, periodSummary.totalDeduction - periodSummary.extraDeduction);
-          const effectiveTaxRate =
-            periodSummary.grossPay > 0
-              ? Math.min(0.6, Math.max(0, regularDed / periodSummary.grossPay))
-              : 0;
-          const netFactor = 1 - effectiveTaxRate;
-
           if (activeSession && liveSnapshot) {
             const liveGross = liveSnapshot.totalLiveWon;
-            const liveNet = Math.floor(liveGross * netFactor);
+            const liveNet = liveSnapshot.net;
             const liveTax = Math.max(0, liveGross - liveNet);
             const displayWon = showAfterTax ? liveNet : liveGross;
             const displayPerSec = showAfterTax
-              ? liveSnapshot.perSecRate * netFactor
+              ? (liveGross > 0 ? liveSnapshot.perSecRate * liveNet / liveGross : liveSnapshot.perSecRate)
               : liveSnapshot.perSecRate;
             const liveNetPct =
               liveGross > 0 ? Math.min(100, Math.max(0, Math.round((liveNet / liveGross) * 100))) : 100;
@@ -435,7 +258,7 @@ export function HomeView({
                 </div>
 
                 <div className="mt-3 flex flex-wrap items-baseline justify-between gap-2">
-                  <div className="tabular-nums text-4xl font-black tracking-tight text-white sm:text-5xl">
+                  <div id="home-live-pay" className="tabular-nums text-4xl font-black tracking-tight text-white sm:text-5xl">
                     {formatWon(displayWon)}
                   </div>
                   <span className="rounded-full bg-emerald-500/15 px-2.5 py-1 tabular-nums text-xs font-bold text-emerald-300">
@@ -497,14 +320,14 @@ export function HomeView({
           }
 
           if (dailySummary.hasWork) {
-            const dailyGross = dailySummary.totalDailyPay;
-            const dailyNet = Math.floor(dailyGross * netFactor);
+            const dailyGross = dailySummary.gross;
+            const dailyNet = dailySummary.net;
             const dailyTax = Math.max(0, dailyGross - dailyNet);
             return (
               <div className="mt-3.5 rounded-2xl bg-[#0b1120] px-4 py-3.5 ring-1 ring-white/10">
                 <div className="flex items-center justify-between gap-2 text-xs text-slate-400">
                   <div className="min-w-0">
-                    <div>오늘 급여 추정 (일 기본급 기준)</div>
+                    <div>오늘 확정 근무 예상액</div>
                     <div className="mt-1 tabular-nums">
                       실근무 {formatDurationKorean(dailySummary.totalWorkedHours)}
                     </div>
@@ -673,330 +496,48 @@ export function HomeView({
         </div>
       </section>
 
-      {/* 정산 기간 (16~15) 누적 합산 & 월급 명세 */}
-      <div className="space-y-3.5">
-          <section className="rounded-2xl bg-[#111827] p-4 ring-1 ring-white/8">
-            <div className="mb-3 grid grid-cols-2 gap-1.5">
-              <button
-                type="button"
-                onClick={() => setPeriodOffset(0)}
-                className={`rounded-xl px-2.5 py-2 text-left transition ${
-                  periodOffset === 0
-                    ? 'bg-emerald-500/20 text-emerald-200 ring-1 ring-emerald-400/60'
-                    : 'bg-[#0b1120] text-slate-400 ring-1 ring-white/6 hover:text-slate-200'
-                }`}
-              >
-                <div className="text-[11px] font-bold">이번 정산</div>
-                <div className="mt-0.5 tabular-nums text-[10px] opacity-80">
-                  {currentPeriod.startDate.slice(5)} ~ {currentPeriod.endDate.slice(5)}
-                </div>
-              </button>
-              <button
-                type="button"
-                onClick={() => setPeriodOffset(-1)}
-                className={`rounded-xl px-2.5 py-2 text-left transition ${
-                  periodOffset === -1
-                    ? 'bg-sky-500/20 text-sky-200 ring-1 ring-sky-400/60'
-                    : 'bg-[#0b1120] text-slate-400 ring-1 ring-white/6 hover:text-slate-200'
-                }`}
-              >
-                <div className="text-[11px] font-bold">지난 정산</div>
-                <div className="mt-0.5 tabular-nums text-[10px] opacity-80">
-                  {prevPeriod.startDate.slice(5)} ~ {prevPeriod.endDate.slice(5)}
-                </div>
-              </button>
-            </div>
+      <section className="rounded-2xl bg-[#111827] p-4 ring-1 ring-white/8">
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="text-sm font-bold text-emerald-300">이번 주 누적</h2>
+          <PayDisplayToggle idPrefix="btn-home-week" showAfterTax={showAfterTax} onShowAfterTaxChange={onShowAfterTaxChange} />
+        </div>
+        <div id="home-week-pay" className="mt-1 text-2xl font-black tabular-nums">{formatWon(showAfterTax ? week.netPay : week.gross)}</div>
+        <p className="app-help mt-1">{formatDurationKorean(week.hours)} 실근무 · 이번 주(월~일) 확정 기록과 진행 중 근무 합계예요.</p>
+        {week.crossesPeriod && <span className="mt-1 inline-block text-xs text-sky-300">(이전 정산분 포함)</span>}
+        <div
+          id="weekly-overtime-card"
+          className="mt-2.5 rounded-xl bg-[#0b1120] p-3 ring-1 ring-white/6"
+        >
+          <div className="flex items-center justify-between gap-2 text-xs">
+            <span className="font-semibold text-slate-300">
+              이번 주 OT ({week.startDate.slice(5)}~{week.endDate.slice(5)})
+            </span>
+            <span className={`tabular-nums font-extrabold ${weeklyTextColor}`}>
+              {formatHours(weeklyOtHours)} / {+weeklyOtLimit.toFixed(2)}h
+            </span>
+          </div>
+          <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-slate-800">
+            <div
+              className={`h-full rounded-full transition-all duration-300 ${weeklyBarColor}`}
+              style={{ width: `${weeklyOtPct}%` }}
+            />
+          </div>
+          <div className="mt-1.5 flex items-center justify-between tabular-nums text-[10px] text-slate-400">
+            <span>주 52h 기준 · 기본 {+weeklyBaseHours.toFixed(2)}h</span>
+            <span className={weeklyOtOver > 0 ? 'font-bold text-rose-400' : 'text-slate-300'}>
+              {weeklyOtOver > 0
+                ? `OT 기준 ${formatHours(weeklyOtOver)} 초과`
+                : `남은 OT ${formatHours(weeklyOtRemaining)}`}
+            </span>
+          </div>
+        </div>
 
-            <div className="flex items-center justify-between">
-              <button
-                type="button"
-                aria-label="이전 정산 기간"
-                onClick={() => setPeriodOffset((o) => o - 1)}
-                className="rounded-lg bg-slate-800 p-1.5 text-slate-300 hover:bg-slate-700"
-              >
-                <ChevronLeft className="h-4 w-4" />
-              </button>
-              <button
-                type="button"
-                onClick={() => setPeriodOffset(0)}
-                className="flex items-center gap-1.5 text-xs font-semibold text-slate-200"
-              >
-                <Calendar className="h-3.5 w-3.5 text-sky-400" />
-                <span className="tabular-nums">
-                  {formatPeriodLabel(period.startDate, period.endDate)}
-                </span>
-              </button>
-              <button
-                type="button"
-                aria-label="다음 정산 기간"
-                onClick={() => setPeriodOffset((o) => o + 1)}
-                className="rounded-lg bg-slate-800 p-1.5 text-slate-300 hover:bg-slate-700"
-              >
-                <ChevronRight className="h-4 w-4" />
-              </button>
-            </div>
-
-            {/* 정산 기간(16~15) 일 누적 합산 + 누적액 비례 세금/공제 실수령 */}
-            <div className="mt-3.5">
-              <div className="flex items-center justify-between gap-2">
-                <h2 className="text-sm font-bold text-emerald-300">
-                  {showAfterTax ? '정산 누적 예상 실수령액' : '정산 누적 예상액 (세전)'}
-                </h2>
-                {!activeSession && !dailySummary.hasWork && (
-                  <PayDisplayToggle
-                    idPrefix="btn-home-period-pay"
-                    showAfterTax={showAfterTax}
-                    onShowAfterTaxChange={onShowAfterTaxChange}
-                  />
-                )}
-              </div>
-              <div className="mt-1 flex items-baseline justify-between gap-2">
-                <div className="tabular-nums text-4xl font-black tracking-tight text-white">
-                  {formatWon(showAfterTax ? periodAccrued.netPay : periodAccrued.gross)}
-                </div>
-                {periodOffset === 0 && (
-                  <span className="shrink-0 rounded-md bg-slate-800/90 px-2 py-0.5 text-[10px] font-semibold tabular-nums text-slate-300">
-                    {(() => {
-                      const diffDays = Math.max(
-                        0,
-                        Math.round(
-                          (parseLocalDate(period.endDate).getTime() -
-                            parseLocalDate(todayStr).getTime()) /
-                            86_400_000,
-                        ),
-                      );
-                      return diffDays === 0
-                        ? `오늘 마감 · 내일 이월`
-                        : `마감 D-${diffDays} · ${settings.periodStartDay}일 이월`;
-                    })()}
-                  </span>
-                )}
-              </div>
-              <div className="app-help mt-1.5 space-y-1">
-                <p className="tabular-nums">
-                  근무 {periodSummary.workDays}일 · {formatDurationKorean(periodSummary.totalWorkedHours)}
-                </p>
-                <p>{showAfterTax
-                  ? '근무일의 기본급과 수당에서 예상 공제를 뺀 금액이에요.'
-                  : '근무일의 기본급과 수당을 더한 공제 전 예상액이에요.'}</p>
-                <p>기록 탭의 실근무 환산액과는 계산 기준이 달라요.</p>
-                {periodOffset < 0 && (
-                  <p>지난 정산은 현재 급여 설정으로 다시 계산한 추정치예요.</p>
-                )}
-              </div>
-            </div>
-
-            {/* 누적 세전 지급 vs 누적 비례 공제 요약 & 비율 바 */}
-            <div className="mt-3.5 rounded-xl bg-[#0b1120] p-3 ring-1 ring-white/6">
-              {periodAccrued.gross > 0 && (
-                <div className="mb-2.5">
-                  <div className="flex h-1.5 w-full overflow-hidden rounded-full bg-slate-800">
-                    <div
-                      className="h-full bg-emerald-500 transition-all duration-300"
-                      style={{ width: `${netRatioPct}%` }}
-                    />
-                    <div
-                      className="h-full bg-rose-500/80 transition-all duration-300"
-                      style={{ width: `${dedRatioPct}%` }}
-                    />
-                  </div>
-                  <div className="mt-1 flex items-center justify-between text-[10px] text-slate-400 tabular-nums">
-                    <span>실수령 {netRatioPct}%</span>
-                    <span>비례 공제 {dedRatioPct}%</span>
-                  </div>
-                </div>
-              )}
-
-              <div className="grid grid-cols-2 gap-2 text-xs">
-                <div>
-                  <div className="text-xs text-slate-300">누적 급여 (세전)</div>
-                  <div className="mt-0.5 tabular-nums text-sm font-bold text-emerald-400">
-                    {formatWon(periodAccrued.gross)}
-                  </div>
-                </div>
-                <div className="text-right">
-                  <div className="text-xs text-slate-300">예상 세금 · 공제</div>
-                  <div className="mt-0.5 tabular-nums text-sm font-bold text-rose-400">
-                    {periodAccrued.totalDeduction > 0
-                      ? `-${formatWon(periodAccrued.totalDeduction)}`
-                      : '0원'}
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            {/* 누적 지급·비례 공제 세부 명세 아코디언 토글 */}
-            <button
-              id="btn-toggle-payslip-details"
-              type="button"
-              onClick={() => setShowDetails((v) => !v)}
-              className="mt-3 flex w-full items-center justify-between rounded-xl bg-slate-800/60 px-3 py-2 text-xs font-semibold text-slate-300 transition hover:bg-slate-800"
-            >
-              <span>누적 지급 · 비례 공제 상세 {showDetails ? '접기' : '펼치기'}</span>
-              {showDetails ? (
-                <ChevronUp className="h-4 w-4 text-slate-400" />
-              ) : (
-                <ChevronDown className="h-4 w-4 text-slate-400" />
-              )}
-            </button>
-
-            {showDetails && (
-              <div className="mt-3 border-t border-white/8 pt-3">
-                <h3 className="text-xs font-bold text-slate-200">누적 지급 내역 (세전)</h3>
-                <div className="mt-2 space-y-1.5 text-xs">
-                  <SummaryLine
-                    label="누적 기본급 (근무일 기준)"
-                    value={formatWon(periodAccrued.baseAccrued)}
-                  />
-                  <SummaryLine
-                    label={`누적 연장·휴일·야간 수당 (환산 ${formatHours(periodSummary.equivalentOvertimeHours)})`}
-                    value={formatWon(periodAccrued.extraAccrued)}
-                    valueClass="text-emerald-400"
-                  />
-                  {periodAccrued.bonus > 0 && (
-                    <SummaryLine
-                      label="기간 상여 · 기타 수당"
-                      value={formatWon(periodAccrued.bonus)}
-                      valueClass="text-amber-300"
-                    />
-                  )}
-                </div>
-
-                <div className="my-3 border-t border-white/8" />
-
-                <div className="flex items-center justify-between">
-                  <h3 className="text-xs font-bold text-slate-200">누적 비례 공제 내역</h3>
-                  <span className="text-[10px] text-slate-400">
-                    {settings.useSimplifiedTaxTable
-                      ? `2026 간이세액표 ${settings.taxWithholdingPercent}% 비례`
-                      : `고정세율 ${(settings.incomeTaxRate * 100).toFixed(2)}% 비례`}
-                  </span>
-                </div>
-                <div className="mt-2 space-y-1.5 text-xs">
-                  <SummaryLine label="근로소득세 (비례)" value={formatWon(periodAccrued.incomeTax)} />
-                  <SummaryLine label="누적 예상 실수령액" value={formatWon(periodAccrued.netPay)} />
-                  <SummaryLine
-                    label="지방소득세 (10%)"
-                    value={formatWon(periodAccrued.localIncomeTax)}
-                  />
-                  <SummaryLine
-                    label="건강보험료 (비례)"
-                    value={formatWon(periodAccrued.healthBase)}
-                  />
-                  <SummaryLine
-                    label="장기요양보험료 (비례)"
-                    value={formatWon(periodAccrued.healthLtc)}
-                  />
-                  <SummaryLine
-                    label="국민연금 (비례)"
-                    value={formatWon(periodAccrued.nationalPension)}
-                  />
-                  <SummaryLine
-                    label={`고용보험 (${(settings.employmentInsuranceRate * 100).toFixed(2)}%)`}
-                    value={formatWon(periodAccrued.employmentInsurance)}
-                  />
-                  {periodAccrued.unionFee > 0 && (
-                    <SummaryLine
-                      label="회비 · 고정공제 (비례)"
-                      value={formatWon(periodAccrued.unionFee)}
-                    />
-                  )}
-                  {periodAccrued.extraDeduction > 0 && (
-                    <SummaryLine
-                      label="기간 기타 공제"
-                      value={formatWon(periodAccrued.extraDeduction)}
-                      valueClass="text-rose-400"
-                    />
-                  )}
-                </div>
-              </div>
-            )}
-          </section>
-
-          {/* 정산 기간별 상여 · 기타 수당/공제 */}
-          <section className="rounded-2xl bg-[#111827] p-4 ring-1 ring-white/8">
-            <div className="flex items-center justify-between">
-              <h2 className="text-sm font-bold text-slate-100">기간 상여 · 기타 수당/공제</h2>
-              <button
-                id="btn-add-adjustment"
-                type="button"
-                onClick={() => setShowAdjModal(true)}
-                className="inline-flex items-center gap-1 rounded-lg bg-slate-800 px-2.5 py-1 text-xs font-semibold text-sky-300 hover:bg-slate-700"
-              >
-                <Plus className="h-3.5 w-3.5" />
-                <span>직접 추가</span>
-              </button>
-            </div>
-
-            <div className="mt-2.5 grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={() => handleQuickBonus(0.5, '명절 상여 (+0.5개월)')}
-                className="rounded-xl bg-slate-800/90 px-3 py-2 text-xs font-semibold text-amber-300 transition hover:bg-slate-800"
-              >
-                +0.5개월 상여
-              </button>
-              <button
-                type="button"
-                onClick={() => handleQuickBonus(1.0, '정기 상여 (+1.0개월)')}
-                className="rounded-xl bg-slate-800/90 px-3 py-2 text-xs font-semibold text-amber-300 transition hover:bg-slate-800"
-              >
-                +1.0개월 상여
-              </button>
-            </div>
-
-            {periodAdjustments.length > 0 && (
-              <ul className="mt-3 space-y-2 border-t border-white/8 pt-3">
-                {periodAdjustments.map((adj) => (
-                  <li
-                    key={adj.id}
-                    className="flex items-center justify-between gap-2 rounded-xl bg-[#0b1120] px-3 py-2 text-xs"
-                  >
-                    <div className="min-w-0">
-                      <div className="truncate font-semibold text-slate-200">{adj.label}</div>
-                      <div className="text-[10px] text-slate-400">
-                        {adj.amount >= 0
-                          ? adj.isTaxable
-                            ? '과세 수당'
-                            : '비과세 수당'
-                          : '기타 공제'}
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <span
-                        className={`tabular-nums font-bold ${
-                          adj.amount >= 0 ? 'text-emerald-400' : 'text-rose-400'
-                        }`}
-                      >
-                        {adj.amount >= 0 ? '+' : ''}
-                        {formatWon(adj.amount)}
-                      </span>
-                      <button
-                        type="button"
-                        aria-label="항목 삭제"
-                        onClick={() => onDeleteAdjustment(adj.id)}
-                        className="rounded-md p-1 text-slate-500 hover:bg-slate-800 hover:text-rose-400"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
-      </div>
-
-      {showAdjModal && (
-        <AddAdjustmentModal
-          periodKey={period.key}
-          onClose={() => setShowAdjModal(false)}
-          onSave={(adj) => {
-            onAddAdjustment(adj);
-            setShowAdjModal(false);
-          }}
-        />
-      )}
+      </section>
+      <button id="home-month-shortcut" type="button" onClick={onOpenCurrentHistory}
+        className="flex min-h-11 w-full flex-wrap items-center justify-between gap-2 rounded-xl bg-[#111827] px-4 py-3 text-left text-xs ring-1 ring-white/8">
+        <span>이번 정산 누적 <strong id="home-month-pay" className="text-emerald-300">{formatWon(showAfterTax ? currentAccrued.netPay : currentAccrued.gross)}</strong></span>
+        <span className="text-slate-300">{closeDays === 0 ? '오늘 마감' : `마감 D-${closeDays}`} →</span>
+      </button>
 
       {showCancelModal && (
         <ConfirmModal
@@ -1041,6 +582,8 @@ export function HomeView({
           nowMillis={nowMillis}
           activeSession={activeSession}
           settings={settings}
+          showAfterTax={showAfterTax}
+          previewClockOut={pay.previewClockOut}
           onClose={() => setClockOutPrompt(null)}
           onConfirm={(endMillis) => {
             onClockOut(endMillis);
@@ -1178,130 +721,13 @@ function CustomStartTimeModal({
   );
 }
 
-function SummaryLine({
-  label,
-  value,
-  valueClass = 'text-slate-100',
-  muted = false,
-}: {
-  label: string;
-  value: string;
-  valueClass?: string;
-  muted?: boolean;
-}) {
-  return (
-    <div className="flex items-center justify-between gap-2">
-      <span className={muted ? 'text-slate-500' : 'text-slate-400'}>{label}</span>
-      <span className={`tabular-nums font-semibold ${muted ? 'text-slate-300' : valueClass}`}>
-        {value}
-      </span>
-    </div>
-  );
-}
-
-function AddAdjustmentModal({
-  periodKey,
-  onClose,
-  onSave,
-}: {
-  periodKey: string;
-  onClose: () => void;
-  onSave: (adj: PeriodAdjustment) => void;
-}) {
-  const [label, setLabel] = useState('');
-  const [amount, setAmount] = useState(0);
-  const [kind, setKind] = useState<'allowance' | 'deduction'>('allowance');
-  const [isTaxable, setIsTaxable] = useState(true);
-
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (amount <= 0) return;
-    onSave({
-      id: generateId(),
-      periodKey,
-      label: label.trim() || (kind === 'allowance' ? '기타 수당' : '기타 공제'),
-      amount: kind === 'allowance' ? amount : -amount,
-      isTaxable: kind === 'allowance' ? isTaxable : false,
-    });
-  };
-
-  return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/75 p-4 sm:items-center">
-      <form
-        onSubmit={handleSubmit}
-        className="max-h-[85dvh] w-full max-w-md overflow-y-auto rounded-2xl bg-[#111827] p-5 ring-1 ring-white/10"
-      >
-        <div className="flex items-center justify-between">
-          <h3 className="text-base font-bold text-white">기간 상여 · 수당 / 공제 추가</h3>
-          <button type="button" onClick={onClose} className="rounded-lg p-1 text-slate-400">
-            <X className="h-5 w-5" />
-          </button>
-        </div>
-
-        <div className="mt-4 grid grid-cols-2 gap-2">
-          <button
-            type="button"
-            onClick={() => setKind('allowance')}
-            className={`rounded-xl py-2.5 text-xs font-bold ${
-              kind === 'allowance'
-                ? 'bg-emerald-500/20 text-emerald-300 ring-1 ring-emerald-500/50'
-                : 'bg-slate-800 text-slate-400'
-            }`}
-          >
-            + 상여 / 수당
-          </button>
-          <button
-            type="button"
-            onClick={() => setKind('deduction')}
-            className={`rounded-xl py-2.5 text-xs font-bold ${
-              kind === 'deduction'
-                ? 'bg-rose-500/20 text-rose-300 ring-1 ring-rose-500/50'
-                : 'bg-slate-800 text-slate-400'
-            }`}
-          >
-            - 기타 공제
-          </button>
-        </div>
-
-        <div className="mt-3 space-y-3">
-          <div>
-            <label className="block text-[11px] font-medium text-slate-400">항목명</label>
-            <input
-              type="text"
-              value={label}
-              onChange={(e) => setLabel(e.target.value)}
-              placeholder={kind === 'allowance' ? '예: 성과급, 식대 보조' : '예: 경조사비, 사우회비'}
-              className="mt-1 w-full rounded-xl bg-[#0b1120] px-3 py-2.5 text-sm text-white ring-1 ring-white/10 focus:outline-none focus:ring-sky-400"
-            />
-          </div>
-          <MoneyInput label="금액 (원)" value={amount} onChange={setAmount} />
-          {kind === 'allowance' && (
-            <ToggleSwitch
-              label="과세 소득 포함"
-              description="소득세 · 고용보험 계산에 반영"
-              checked={isTaxable}
-              onChange={setIsTaxable}
-            />
-          )}
-        </div>
-
-        <button
-          type="submit"
-          disabled={amount <= 0}
-          className="mt-4 w-full rounded-xl bg-emerald-500 py-3 text-sm font-bold text-slate-950 transition hover:bg-emerald-400 disabled:opacity-40"
-        >
-          항목 저장
-        </button>
-      </form>
-    </div>
-  );
-}
-
 function ManualClockOutModal({
   referenceMillis,
   nowMillis,
   activeSession,
   settings,
+  showAfterTax,
+  previewClockOut,
   onClose,
   onConfirm,
 }: {
@@ -1309,6 +735,8 @@ function ManualClockOutModal({
   nowMillis: number;
   activeSession: ActiveSession;
   settings: SalarySettings;
+  showAfterTax: boolean;
+  previewClockOut: PaySnapshot['previewClockOut'];
   onClose: () => void;
   onConfirm: (endMillis: number) => void;
 }) {
@@ -1330,21 +758,14 @@ function ManualClockOutModal({
     const isBeforeStart = slotMillis <= activeSession.recognizedStartEpochMillis;
     const slotDateStr = todayLocalDateStr(slotMillis);
     const dayPrefix = slotDateStr !== refDateStr ? '전날 ' : '';
-    const shift = !isBeforeStart
-      ? calculateShift(
-          activeSession.recognizedStartEpochMillis,
-          slotMillis,
-          activeSession.isHoliday,
-          settings.defaultBreakMinutes,
-          settings,
-        )
-      : null;
+    const preview = !isBeforeStart && slotMillis <= nowMillis ? previewClockOut(slotMillis) : null;
+    const shift = preview?.shift?.shift;
 
     return (
       <button
         key={slotMillis}
         type="button"
-        disabled={isBeforeStart}
+        disabled={isBeforeStart || slotMillis > nowMillis}
         onClick={() => onConfirm(slotMillis)}
         className={`rounded-xl p-3 text-left transition active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-35 ${
           isPrimary
@@ -1359,17 +780,17 @@ function ManualClockOutModal({
           </span>
           <span className="text-[10px] font-semibold text-rose-300">퇴근</span>
         </div>
-        {shift ? (
+        {shift && preview?.shift ? (
           <div className="mt-1 tabular-nums text-[11px] text-slate-300">
             <span>실근무 {formatDurationKorean(shift.totalWorkedHours)}</span>
-            {shift.totalExtraPay > 0 && (
-              <span className="ml-1.5 font-bold text-emerald-400">
-                +{formatWon(shift.totalExtraPay)}
-              </span>
-            )}
+            <span className="ml-1.5 font-bold text-emerald-400" data-clockout-shift-pay>
+              {formatWon(showAfterTax ? preview.shift.net : preview.shift.totalLiveWon)}
+            </span>
+            <div className="mt-1 text-slate-400">정산 누적 <span data-clockout-month-pay>{formatWon(showAfterTax ? preview.month.netPay : preview.month.gross)}</span></div>
+            <div className="text-slate-400">이번 주 <span data-clockout-week-pay>{formatWon(showAfterTax ? preview.week.netPay : preview.week.gross)}</span></div>
           </div>
         ) : (
-          <div className="mt-1 text-[10px] text-slate-500">출근 시각 이전</div>
+          <div className="mt-1 text-[10px] text-slate-500">{isBeforeStart ? '출근 시각 이전' : '아직 지나지 않은 시각'}</div>
         )}
       </button>
     );
@@ -1411,6 +832,8 @@ function ManualClockOutModal({
             </div>
             <p className="mt-0.5 tabular-nums text-[11px] text-slate-400">
               현재 {formatTime(referenceMillis)} · 설정 범위 {range}분 ({unit}분 단위)
+            </p>
+            <p className="mt-1 text-[11px] text-slate-300">선택한 퇴근 시각 기준으로 금액을 확정해요.
             </p>
           </div>
           <button

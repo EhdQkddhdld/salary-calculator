@@ -12,6 +12,27 @@ class SalaryRepository internal constructor(private val prefs: SharedPreferences
         context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
     )
 
+    data class PayState(
+        val settings: SalarySettings,
+        val records: List<WorkRecord>,
+        val adjustments: List<PeriodAdjustment>,
+        val active: ActiveSession?
+    )
+
+    // SharedPreferences.getAll() copies the committed map in one read. Never combine
+    // a pre-clock-out active shift with the post-clock-out record list.
+    fun loadPayState(): PayState {
+        val values = prefs.all
+        val settings = runCatching { (values[KEY_SETTINGS] as? String)?.let { parseSettingsJson(JSONObject(it)) } }.getOrNull()
+        val records = runCatching { (values[KEY_RECORDS] as? String)?.let { parseRecordsJson(JSONArray(it)) } }.getOrNull()
+        val adjustments = runCatching { (values[KEY_ADJUSTMENTS] as? String)?.let { parseAdjustmentsJson(JSONArray(it)) } }.getOrNull()
+        val recStart = (values[KEY_ACTIVE_REC_START] as? Long)?.takeIf { it > 0 }
+        val active = recStart?.let {
+            ActiveSession(values[KEY_ACTIVE_RAW_START] as? Long ?: it, it, values[KEY_ACTIVE_HOLIDAY] as? Boolean ?: false)
+        }
+        return PayState(settings ?: SalarySettings(), records.orEmpty(), adjustments.orEmpty(), active)
+    }
+
     fun loadUpdatedAtMillis(): Long = prefs.getLong(KEY_UPDATED_AT, 0L)
 
     fun loadSettings(): SalarySettings {
