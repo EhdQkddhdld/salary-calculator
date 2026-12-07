@@ -29,7 +29,7 @@ object LocationNotificationHelper {
     internal fun activeClockOutPrompt(context: Context): ClockOutPromptEvent? = runCatching {
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         val extras = manager.activeNotifications.firstOrNull { it.id == NOTIF_ID_CLOCK_OUT }
-            ?.notification?.extras ?: return null
+            ?.notification?.extras ?: return@runCatching null
         ClockOutPromptEvent(
             extras.getLong(EXTRA_PROMPT_SESSION, -1L),
             extras.getLong(EXTRA_PROMPT_EXIT, -1L)
