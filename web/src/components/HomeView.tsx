@@ -436,9 +436,6 @@ export function HomeView({
               );
             })()}
           </div>
-          <p className="app-help mt-2">
-            조출은 인정 출근 시각을 지정해요. 평일 조출 수당은 실근무가 정규 시간을 넘긴 경우에만 그 초과분에 반영돼요.
-          </p>
         </div>
 
         {/* 원터치 출근하기 / 퇴근하기 버튼 (+ 출근 취소) */}
@@ -524,7 +521,7 @@ export function HomeView({
           </div>
           <div className="mt-1.5 flex items-center justify-between tabular-nums text-caption text-slate-400">
             <span>주 52h 기준 · 기본 {+weeklyBaseHours.toFixed(2)}h</span>
-            <span className={weeklyOtOver > 0 ? 'font-bold text-rose-400' : 'text-slate-300'}>
+            <span className={`font-semibold ${weeklyTextColor}`}>
               {weeklyOtOver > 0
                 ? `OT 기준 ${formatHours(weeklyOtOver)} 초과`
                 : `남은 OT ${formatHours(weeklyOtRemaining)}`}

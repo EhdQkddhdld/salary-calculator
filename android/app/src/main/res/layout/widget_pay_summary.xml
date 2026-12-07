@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/slim_body_area"
+    android:layout_width="0dp"
+    android:layout_height="wrap_content"
+    android:layout_weight="1"
+    android:layout_marginHorizontal="6dp"
+    android:gravity="center"
+    android:orientation="vertical">
+
+    <TextView
+        android:id="@+id/slim_amount"
+        android:layout_width="match_parent"
+        android:layout_height="22dp"
+        android:maxLines="1"
+        android:autoSizeTextType="uniform"
+        android:autoSizeMinTextSize="8sp"
+        android:autoSizeMaxTextSize="34sp"
+        android:autoSizeStepGranularity="1sp"
+        android:includeFontPadding="false"
+        android:text="0원"
+        android:textColor="#FFFFFF"
+        android:textSize="34sp"
+        android:textStyle="bold"
+        android:gravity="center"
+        android:fontFeatureSettings="'tnum'" />
+
+    <ProgressBar
+        android:id="@+id/slim_tax_bar"
+        style="?android:attr/progressBarStyleHorizontal"
+        android:layout_width="match_parent"
+        android:layout_height="4dp"
+        android:max="100"
+        android:progress="100"
+        android:progressDrawable="@drawable/widget_tax_progress"
+        android:visibility="gone" />
+
+    <TextView
+        android:id="@+id/slim_sub"
+        android:layout_width="match_parent"
+        android:layout_height="16dp"
+        android:autoSizeTextType="uniform"
+        android:autoSizeMinTextSize="8sp"
+        android:autoSizeMaxTextSize="14sp"
+        android:autoSizeStepGranularity="1sp"
+        android:maxLines="1"
+        android:includeFontPadding="false"
+        android:text="누적 0원"
+        android:textColor="#34D399"
+        android:textSize="15sp"
+        android:textStyle="bold"
+        android:gravity="center"
+        android:fontFeatureSettings="'tnum'" />
+</LinearLayout>

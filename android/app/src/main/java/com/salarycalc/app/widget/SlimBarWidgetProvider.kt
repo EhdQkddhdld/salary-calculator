@@ -16,7 +16,6 @@ import com.salarycalc.app.R
 import com.salarycalc.app.data.SalaryRepository
 import java.time.Instant
 import java.time.ZoneId
-import java.util.Locale
 
 /** 가로 4칸, 세로 1칸 고정 슬림 바. 근무 상태와 무관하게 숫자 슬롯을 유지한다. */
 class SlimBarWidgetProvider : AppWidgetProvider() {
@@ -176,9 +175,6 @@ class SlimBarWidgetProvider : AppWidgetProvider() {
             views.setTextViewText(R.id.slim_timer_idle, idleTimer)
             views.setViewVisibility(R.id.slim_chronometer, if (started) View.VISIBLE else View.INVISIBLE)
             views.setViewVisibility(R.id.slim_timer_idle, if (started) View.INVISIBLE else View.VISIBLE)
-            views.setTextViewText(R.id.slim_rate, String.format(Locale.KOREA, "+%.2f원/초", snap.perSecNetRate))
-            // Keep the measured slot even if no live rate is shown after clock-out.
-            views.setViewVisibility(R.id.slim_rate, if (compact) View.GONE else if (started) View.VISIBLE else View.INVISIBLE)
             return views
         }
     }

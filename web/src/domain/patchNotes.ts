@@ -1,8 +1,17 @@
-export const WEB_VERSION = '2.2.37';
+export const WEB_VERSION = '2.2.38';
 
 export const PATCH_HISTORY = [
   {
     version: WEB_VERSION,
+    title: '위젯 정리와 남은 OT 표시 개선',
+    items: [
+      '위젯에 오늘 급여, 공제 막대, 누적액을 한 열로 모았어요.',
+      '남은 OT 시간도 주간 한도 사용률에 따라 초록·노랑·빨강으로 표시해요.',
+      '출근 시각 선택 아래의 조출 안내 문구를 지웠어요.',
+    ],
+  },
+  {
+    version: '2.2.37',
     title: '위젯 금액 표시와 기록 입력 개선',
     items: [
       '위젯에서 오늘 급여와 누적 금액이 표시 공간에 맞춰 크기를 조절해요.',
