@@ -1,8 +1,15 @@
-export const WEB_VERSION = '2.3.0';
+export const WEB_VERSION = '2.3.1';
 
 export const PATCH_HISTORY = [
   {
     version: WEB_VERSION,
+    title: '홈 급여 카드 가독성 개선',
+    items: [
+      '오늘 예상 급여와 실근무 시간을 더 쉽게 구분하고 세전·공제를 두 줄에 맞췄어요.',
+    ],
+  },
+  {
+    version: '2.3.0',
     title: '뒤로 가기 · 출퇴근 · 가독성 개선',
     items: [
       '뒤로 가기는 열린 창부터 닫고, 홈에서 2초 안에 한 번 더 누르면 종료해요.',
