@@ -111,8 +111,8 @@ class SlimBarWidgetProvider : AppWidgetProvider() {
             }
         }
 
-        /** 이 폭(dp) 이상이면 큰 레이아웃, 미만이면 컴팩트 레이아웃 */
-        private const val WIDE_MIN_WIDTH_DP = 440f
+        /** 앱 아이콘을 넣어도 누적 금액이 남는 폭(dp). */
+        private const val NOTIFICATION_STYLE_MIN_WIDTH_DP = 310f
 
         private fun updateWidget(
             context: Context,
@@ -124,13 +124,13 @@ class SlimBarWidgetProvider : AppWidgetProvider() {
                 RemoteViews(
                     mapOf(
                         SizeF(200f, 40f) to buildViews(context, snap, compact = true),
-                        SizeF(WIDE_MIN_WIDTH_DP, 40f) to buildViews(context, snap, compact = false)
+                        SizeF(NOTIFICATION_STYLE_MIN_WIDTH_DP, 40f) to buildViews(context, snap, compact = false)
                     )
                 )
             } else {
                 val width = appWidgetManager.getAppWidgetOptions(appWidgetId)
                     .getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH)
-                buildViews(context, snap, compact = width < WIDE_MIN_WIDTH_DP)
+                buildViews(context, snap, compact = width < NOTIFICATION_STYLE_MIN_WIDTH_DP)
             }
             appWidgetManager.updateAppWidget(appWidgetId, views)
         }

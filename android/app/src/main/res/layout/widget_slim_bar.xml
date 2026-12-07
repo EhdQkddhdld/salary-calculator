@@ -4,18 +4,27 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:minHeight="44dp"
-    android:background="@drawable/widget_bg"
+    android:background="@drawable/widget_notification_capsule"
     android:gravity="center_vertical"
     android:orientation="horizontal"
     android:paddingStart="10dp"
     android:paddingEnd="10dp">
 
-    <!-- 왼쪽: 원형 새로고침 -->
+    <!-- 상시알림과 같은 앱 표식. 초소형 폴백에서는 숫자 공간을 위해 생략. -->
+    <ImageView
+        android:id="@+id/slim_app_icon"
+        android:layout_width="36dp"
+        android:layout_height="36dp"
+        android:layout_marginEnd="4dp"
+        android:importantForAccessibility="no"
+        android:src="@drawable/widget_notification_app_icon" />
+
+    <!-- 원형 새로고침은 44dp 터치 영역 안에 배치. -->
     <TextView
         android:id="@+id/slim_refresh_btn"
-        android:layout_width="30dp"
+        android:layout_width="44dp"
         android:layout_height="44dp"
-        android:background="@drawable/widget_notif_refresh_target"
+        android:background="@drawable/widget_notification_refresh_target"
         android:clickable="true"
         android:focusable="true"
         android:gravity="center"
@@ -29,7 +38,7 @@
         android:id="@+id/slim_timer_area"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_marginStart="6dp"
+        android:layout_marginStart="4dp"
         android:gravity="center_horizontal"
         android:orientation="vertical">
 
@@ -50,7 +59,7 @@
             android:textStyle="bold" />
 
         <FrameLayout
-            android:layout_width="72dp"
+            android:layout_width="64dp"
             android:layout_height="wrap_content"
             android:layout_marginTop="1dp">
 
@@ -84,12 +93,12 @@
         </FrameLayout>
     </LinearLayout>
 
-    <include layout="@layout/widget_pay_summary" />
+    <include layout="@layout/widget_pay_summary_notification" />
 
     <!-- 오른쪽: 높이는 44dp 유지, 상태에 따라 출근 또는 퇴근 -->
     <TextView
         android:id="@+id/slim_action_button"
-        android:layout_width="52dp"
+        android:layout_width="46dp"
         android:layout_height="44dp"
         android:background="@drawable/widget_btn_clock_in"
         android:clickable="true"
