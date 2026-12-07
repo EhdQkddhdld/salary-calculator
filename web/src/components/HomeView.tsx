@@ -326,44 +326,46 @@ export function HomeView({
             const dailyGross = dailySummary.gross;
             const dailyNet = dailySummary.net;
             const dailyTax = Math.max(0, dailyGross - dailyNet);
+            const details = showAfterTax
+              ? [
+                  ['세전', formatWon(dailyGross), 'text-slate-100'],
+                  ['공제', dailyTax > 0 ? `-${formatWon(dailyTax)}` : '0원', 'text-rose-300'],
+                ]
+              : [
+                  ['기본', formatWon(dailySummary.dailyBasePay), 'text-slate-100'],
+                  ['수당', formatWon(dailySummary.extraPay), 'text-emerald-300'],
+                ];
+
             return (
-              <div className="mt-3.5 rounded-2xl bg-[#0b1120] px-4 py-3.5 ring-1 ring-white/10">
-                <div className="flex items-center justify-between gap-2 text-xs text-slate-400">
-                  <div className="min-w-0">
-                    <div>오늘 확정 근무 예상액</div>
-                    <div className="mt-1 tabular-nums">
-                      실근무 {formatDurationKorean(dailySummary.totalWorkedHours)}
-                    </div>
-                  </div>
+              <section aria-labelledby="home-daily-title" className="mt-3.5 rounded-2xl bg-[#0b1120] px-4 py-3 ring-1 ring-white/10">
+                <div className="flex flex-wrap items-center justify-between gap-x-2">
+                  <h2 id="home-daily-title" className="text-base font-bold text-slate-100">오늘 예상 급여</h2>
                   <PayDisplayToggle
                     idPrefix="btn-home-pay"
                     showAfterTax={showAfterTax}
                     onShowAfterTaxChange={onShowAfterTaxChange}
                   />
                 </div>
-                <div className="mt-1.5 flex items-baseline justify-between gap-2">
-                  <span className="tabular-nums text-3xl font-black text-white">
+                <div className="mt-1 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-2">
+                  <p id="home-daily-pay" className="whitespace-nowrap tabular-nums text-3xl font-black text-white">
                     {formatWon(showAfterTax ? dailyNet : dailyGross)}
-                  </span>
-                  <span className="tabular-nums text-xs text-slate-400">
-                    {showAfterTax ? (
-                      <>
-                        세전 {formatWon(dailyGross)} · 공제{' '}
-                        <strong className="text-rose-400">
-                          {dailyTax > 0 ? `-${formatWon(dailyTax)}` : '0원'}
-                        </strong>
-                      </>
-                    ) : (
-                      <>
-                        기본 {formatWon(dailySummary.dailyBasePay)} + 수당{' '}
-                        <strong className="text-emerald-400">
-                          {formatWon(dailySummary.extraPay)}
-                        </strong>
-                      </>
-                    )}
-                  </span>
+                  </p>
+                  <p className="inline-flex items-baseline gap-2 whitespace-nowrap rounded-lg bg-slate-800/75 px-2.5 py-1">
+                    <span className="text-caption font-semibold text-slate-300">실근무</span>
+                    <strong id="home-daily-hours" className="tabular-nums text-base font-extrabold text-slate-50">
+                      {formatDurationKorean(dailySummary.totalWorkedHours)}
+                    </strong>
+                  </p>
                 </div>
-              </div>
+                <dl id="home-daily-breakdown" className="mt-3 space-y-1 border-t border-white/10 pt-2 text-sm">
+                  {details.map(([label, value, color]) => (
+                    <div key={label} className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-3">
+                      <dt className="font-medium text-slate-300">{label}</dt>
+                      <dd className={`whitespace-nowrap text-right font-semibold tabular-nums ${color}`}>{value}</dd>
+                    </div>
+                  ))}
+                </dl>
+              </section>
             );
           }
 

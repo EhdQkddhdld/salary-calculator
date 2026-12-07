@@ -44,6 +44,28 @@ describe('pay amounts in Home and History', () => {
     expect(history).not.toContain('계산 기준이 달라요');
   });
 
+  it.each([true, false])('shows completed-day hours, primary pay and separate breakdown rows, after tax = %s', showAfterTax => {
+    const completed = projectActiveRecord(activeSession, now, settings);
+    const completePay = createPaySnapshot([completed], null, settings, [], now);
+    const { daily } = completePay;
+    const home = renderToStaticMarkup(createElement(HomeView, {
+      settings, pay: completePay, showAfterTax, onShowAfterTaxChange: noop,
+      activeSession: null, clockOutRequest: null, onClockOutRequestHandled: noop,
+      onClockIn: noop, onClockInWithPreset: noop, onClockOut: noop,
+      onCancelActiveSession: noop, onToggleActiveHoliday: noop, onOpenCurrentHistory: noop, onOpenWizard: noop,
+    }));
+    expect(home).toContain('오늘 예상 급여');
+    expect(home).toMatch(new RegExp('id="home-daily-hours"[^>]*>' + formatDurationKorean(daily.totalWorkedHours)));
+    expect(home).toMatch(new RegExp('id="home-daily-pay"[^>]*>' + formatWon(showAfterTax ? daily.net : daily.gross)));
+    const breakdown = home.match(/id="home-daily-breakdown"[^>]*>((?:(?!<\/dl>).)*)<\/dl>/)?.[1];
+    expect(breakdown?.match(/<dd /g)).toHaveLength(2);
+    expect(breakdown).toContain(showAfterTax ? '>공제<' : '>수당<');
+    const deduction = daily.gross - daily.net;
+    expect(breakdown).toContain(showAfterTax
+      ? (deduction > 0 ? '-' + formatWon(deduction) : '0원')
+      : formatWon(daily.extraPay));
+  });
+
   it('makes fractional work hours readable and rounds minute boundaries', () => {
     expect(formatDurationKorean(0)).toBe('0분');
     expect(formatDurationKorean(0.25)).toBe('15분');
