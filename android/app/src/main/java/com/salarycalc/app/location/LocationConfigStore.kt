@@ -120,6 +120,22 @@ class LocationConfigStore(private val context: Context) {
             .apply()
     }
 
+    internal fun shouldAutoShowClockOutPrompt(event: ClockOutPromptEvent, activeStartMillis: Long?, nowMillis: Long): Boolean {
+        val config = load()
+        val state = prefs.all
+        return event.shouldAutoShow(
+            activeStartMillis = activeStartMillis,
+            nowMillis = nowMillis,
+            enabled = config.enabled && config.notifyOnExit,
+            latestExitMillis = if (state["geofence_transition"] == "exit") state["geofence_transition_at"] as? Long else null,
+            shownToken = state["shown_clock_out_prompt"] as? String
+        )
+    }
+
+    internal fun markClockOutPromptShown(event: ClockOutPromptEvent) {
+        prefs.edit().putString("shown_clock_out_prompt", event.token).apply()
+    }
+
     fun recordGeofenceError(errorCode: Int) {
         prefs.edit()
             .remove("geofence_registered_version")

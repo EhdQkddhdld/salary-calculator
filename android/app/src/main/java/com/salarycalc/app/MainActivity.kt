@@ -34,7 +34,9 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.webkit.WebViewAssetLoader
 import com.salarycalc.app.bridge.SalaryJsBridge
 import com.salarycalc.app.data.SalaryRepository
+import com.salarycalc.app.location.ClockOutPromptEvent
 import com.salarycalc.app.location.GeofenceBroadcastReceiver
+import com.salarycalc.app.location.LocationNotificationHelper
 import com.salarycalc.app.location.LocationConfigStore
 import com.salarycalc.app.location.WorkplaceGeofenceManager
 import com.salarycalc.app.widget.SlimBarWidgetProvider
@@ -56,6 +58,9 @@ class MainActivity : ComponentActivity() {
     private var pageReady = false
     private var lastFallbackBackAt: Long? = null
     private var pendingClockOutIntent: Intent? = null
+    private var isForeground = false
+    private var promptInFlight = false
+    private var webPageGeneration = 0
     private var fileChooserCallback: ValueCallback<Array<Uri>>? = null
 
     private val fileChooserLauncher = registerForActivityResult(
@@ -167,13 +172,19 @@ class MainActivity : ComponentActivity() {
                     return null
                 }
 
+                override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
+                    super.onPageStarted(view, url, favicon)
+                    pageReady = false
+                    promptInFlight = false
+                    webPageGeneration++
+                }
+
                 override fun onPageFinished(view: WebView?, url: String?) {
                     super.onPageFinished(view, url)
                     pageReady = true
                     pushNativeStateToWebView()
                     pushLocationStatusToWebView(locationStore.exportStatusJson())
-                    pendingClockOutIntent?.let(::triggerManualClockOutPromptInWebView)
-                    pendingClockOutIntent = null
+                    showPendingClockOutPrompt()
                 }
 
                 override fun onReceivedError(
@@ -274,11 +285,10 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         if (intent.hasExtra(GeofenceBroadcastReceiver.EXTRA_SESSION_START_MILLIS)) {
+            pendingClockOutIntent = intent
             if (pageReady) {
                 pushNativeStateToWebView()
-                triggerManualClockOutPromptInWebView(intent)
-            } else {
-                pendingClockOutIntent = intent
+                showPendingClockOutPrompt()
             }
         }
     }
@@ -296,6 +306,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        isForeground = true
         SlimBarWidgetProvider.refreshAllWidgets(this)
         WorkplaceGeofenceManager.restoreGeofence(this) {
             if (!isDestroyed && pageReady) {
@@ -305,7 +316,13 @@ class MainActivity : ComponentActivity() {
         if (pageReady) {
             pushNativeStateToWebView()
             pushLocationStatusToWebView(locationStore.exportStatusJson())
+            showPendingClockOutPrompt()
         }
+    }
+
+    override fun onPause() {
+        isForeground = false
+        super.onPause()
     }
 
     override fun onDestroy() {
@@ -387,13 +404,48 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun triggerManualClockOutPromptInWebView(intent: Intent) {
-        val sessionStart = intent.getLongExtra(GeofenceBroadcastReceiver.EXTRA_SESSION_START_MILLIS, -1L)
-        val exitTime = intent.getLongExtra(GeofenceBroadcastReceiver.EXTRA_TIME_MILLIS, -1L)
-        if (exitTime <= 0L || repository.loadActiveSession()?.rawStartEpochMillis != sessionStart) return
-        val script = "window.__openManualClockOutPrompt && window.__openManualClockOutPrompt($sessionStart, $exitTime);"
+    private fun showPendingClockOutPrompt(attempt: Int = 0) {
+        if (!pageReady || !isForeground || promptInFlight || isDestroyed) return
+        val activeStart = repository.loadActiveSession()?.rawStartEpochMillis
+        val nowMillis = System.currentTimeMillis()
+        val intent = pendingClockOutIntent
+        val explicit = intent?.let {
+            ClockOutPromptEvent(
+                it.getLongExtra(GeofenceBroadcastReceiver.EXTRA_SESSION_START_MILLIS, -1L),
+                it.getLongExtra(GeofenceBroadcastReceiver.EXTRA_TIME_MILLIS, -1L)
+            ).takeIf { event -> event.matches(activeStart, nowMillis) }
+        }
+        if (intent != null && explicit == null) pendingClockOutIntent = null
+        val event = explicit ?: LocationNotificationHelper.activeClockOutPrompt(this)
+            ?.takeIf { locationStore.shouldAutoShowClockOutPrompt(it, activeStart, nowMillis) }
+            ?: return
+
+        val page = webPageGeneration
+        promptInFlight = true
+        val script = """
+            (() => {
+              if (typeof window.__openManualClockOutPrompt !== 'function') return false;
+              window.__openManualClockOutPrompt(${event.sessionStartMillis}, ${event.exitMillis});
+              return true;
+            })();
+        """.trimIndent()
         webView.post {
-            webView.evaluateJavascript(script, null)
+            if (page != webPageGeneration || isDestroyed) return@post
+            if (!isForeground) {
+                promptInFlight = false
+                return@post
+            }
+            webView.evaluateJavascript(script) { result ->
+                if (page != webPageGeneration || isDestroyed) return@evaluateJavascript
+                promptInFlight = false
+                if (result == "true") {
+                    locationStore.markClockOutPromptShown(event)
+                    if (pendingClockOutIntent === intent) pendingClockOutIntent = null
+                } else if (attempt < 10) {
+                    // Cold start: wait briefly for the React handler without consuming the prompt.
+                    webView.postDelayed({ showPendingClockOutPrompt(attempt + 1) }, 200L)
+                }
+            }
         }
     }
 

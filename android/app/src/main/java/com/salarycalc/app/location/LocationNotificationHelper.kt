@@ -7,6 +7,7 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import android.os.Bundle
 import androidx.core.app.NotificationCompat
 import com.salarycalc.app.MainActivity
 import com.salarycalc.app.R
@@ -21,6 +22,19 @@ object LocationNotificationHelper {
     const val NOTIF_ID_CLOCK_IN = 2101
     const val NOTIF_ID_CLOCK_OUT = 2102
     const val NOTIF_ID_TEST_CLOCK_OUT = 2103
+
+    private const val EXTRA_PROMPT_SESSION = "com.salarycalc.app.CLOCK_OUT_PROMPT_SESSION"
+    private const val EXTRA_PROMPT_EXIT = "com.salarycalc.app.CLOCK_OUT_PROMPT_EXIT"
+
+    internal fun activeClockOutPrompt(context: Context): ClockOutPromptEvent? = runCatching {
+        val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        val extras = manager.activeNotifications.firstOrNull { it.id == NOTIF_ID_CLOCK_OUT }
+            ?.notification?.extras ?: return null
+        ClockOutPromptEvent(
+            extras.getLong(EXTRA_PROMPT_SESSION, -1L),
+            extras.getLong(EXTRA_PROMPT_EXIT, -1L)
+        )
+    }.getOrNull()
 
     private val timeFmt: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
 
@@ -222,6 +236,12 @@ object LocationNotificationHelper {
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setAutoCancel(true)
             .setContentIntent(expandPending)
+            .apply {
+                if (session != null) addExtras(Bundle().apply {
+                    putLong(EXTRA_PROMPT_SESSION, session.rawStartEpochMillis)
+                    putLong(EXTRA_PROMPT_EXIT, exitMillis)
+                })
+            }
             .apply {
                 if (session == null || earlierSlotMillis >= session.recognizedStartEpochMillis) {
                     addAction(0, "$earlierStr 퇴근", opt1Pending)
