@@ -1,8 +1,24 @@
-export const WEB_VERSION = '2.3.2';
+export const WEB_VERSION = '2.3.4';
 
 export const PATCH_HISTORY = [
   {
     version: WEB_VERSION,
+    title: '근무 기록 안전장치',
+    items: [
+      '같은 날 같은 출퇴근 시각은 0시간으로 기록하고, 밤샘 근무는 익일 퇴근을 직접 선택해요.',
+      '새 근무가 기존 또는 진행 중인 근무와 겹치면 저장되지 않아요.',
+      '이전 근무의 Android 알림·위젯 버튼으로 다른 근무를 기록하지 않도록 막았어요.',
+    ],
+  },
+  {
+    version: '2.3.3',
+    title: 'Android 퇴근 팝업',
+    items: [
+      '자동 퇴근 알림을 누르지 않고 앱을 열어도 시각 선택 팝업을 보여요.',
+    ],
+  },
+  {
+    version: '2.3.2',
     title: '홈 출퇴근 화면 간결화',
     items: [
       '오늘 출근 전과 퇴근 상태를 구분하고, 실시간 급여 티커는 근무 중에만 보여요.',
