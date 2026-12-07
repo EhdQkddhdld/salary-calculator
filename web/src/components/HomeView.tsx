@@ -48,6 +48,7 @@ interface HomeViewProps {
   pay: PaySnapshot;
   onOpenCurrentHistory: () => void;
   activeSession: ActiveSession | null;
+  hasClockedOutToday: boolean;
   clockOutRequest: ClockOutPromptRequest | null;
   onClockOutRequestHandled: () => void;
   onClockIn: (isHoliday: boolean) => void;
@@ -76,6 +77,7 @@ export function HomeView({
   pay,
   onOpenCurrentHistory,
   activeSession,
+  hasClockedOutToday,
   clockOutRequest,
   onClockOutRequestHandled,
   onClockIn,
@@ -108,7 +110,7 @@ export function HomeView({
     onClockOutRequestHandled();
   }, [clockOutRequest, activeSession, onClockOutRequestHandled]);
 
-  const { today: todayStr, nowMillis, daily: dailySummary, week, currentAccrued, currentPeriod, todayLiveSnapshot: liveSnapshot } = pay;
+  const { today: todayStr, nowMillis, week, currentAccrued, currentPeriod, todayLiveSnapshot: liveSnapshot } = pay;
   const nowDate = new Date(nowMillis);
   const isNightNow = isNightHour(nowDate.getHours(), settings);
   const liveShift = liveSnapshot?.shift;
@@ -177,7 +179,7 @@ export function HomeView({
                   activeSession ? 'text-emerald-400' : 'text-white'
                 }`}
               >
-                {activeSession ? '현재 근무 중' : '오늘 출근 전'}
+                {activeSession ? '현재 근무 중' : hasClockedOutToday ? '퇴근' : '오늘 출근 전'}
               </span>
               <button
                 id="btn-toggle-holiday"
@@ -232,7 +234,7 @@ export function HomeView({
           </div>
         </div>
 
-        {/* 오늘 대형 실시간 일 급여 티커 (근무 중) OR 오늘 완료된 일 급여 요약 (퇴근 후) */}
+        {/* 근무 중에만 티커 표시. 퇴근 후에는 누적액과 기록에서 확인한다. */}
         {(() => {
           if (activeSession && liveSnapshot) {
             const liveGross = liveSnapshot.totalLiveWon;
@@ -323,53 +325,6 @@ export function HomeView({
                   </div>
                 )}
               </div>
-            );
-          }
-
-          if (dailySummary.hasWork) {
-            const dailyGross = dailySummary.gross;
-            const dailyNet = dailySummary.net;
-            const dailyTax = Math.max(0, dailyGross - dailyNet);
-            const details = showAfterTax
-              ? [
-                  ['세전', formatWon(dailyGross), 'text-slate-100'],
-                  ['공제', dailyTax > 0 ? `-${formatWon(dailyTax)}` : '0원', 'text-rose-300'],
-                ]
-              : [
-                  ['기본', formatWon(dailySummary.dailyBasePay), 'text-slate-100'],
-                  ['수당', formatWon(dailySummary.extraPay), 'text-emerald-300'],
-                ];
-
-            return (
-              <section aria-labelledby="home-daily-title" className={PAY_CARD}>
-                <div className="flex flex-wrap items-center gap-x-1.5">
-                  <h2 id="home-daily-title" className="rounded-md bg-emerald-500/15 px-2 py-0.5 text-sm font-bold text-emerald-300">오늘 예상 급여</h2>
-                  <PayDisplayToggle
-                    idPrefix="btn-home-pay"
-                    showAfterTax={showAfterTax}
-                    onShowAfterTaxChange={onShowAfterTaxChange}
-                  />
-                </div>
-                <div className="mt-3 flex flex-wrap items-baseline justify-between gap-2">
-                  <p id="home-daily-pay" className={PAY_AMOUNT}>
-                    {formatWon(showAfterTax ? dailyNet : dailyGross)}
-                  </p>
-                  <p className={`${PAY_CHIP} inline-flex items-baseline gap-2 whitespace-nowrap`}>
-                    <span className="text-caption font-semibold">실근무</span>
-                    <strong id="home-daily-hours" className="tabular-nums text-base font-extrabold">
-                      {formatDurationKorean(dailySummary.totalWorkedHours)}
-                    </strong>
-                  </p>
-                </div>
-                <dl id="home-daily-breakdown" className="mt-3 space-y-1 border-t border-white/10 pt-2 text-sm">
-                  {details.map(([label, value, color]) => (
-                    <div key={label} className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-3">
-                      <dt className="font-medium text-slate-300">{label}</dt>
-                      <dd className={`whitespace-nowrap text-right font-semibold tabular-nums ${color}`}>{value}</dd>
-                    </div>
-                  ))}
-                </dl>
-              </section>
             );
           }
 

@@ -464,6 +464,9 @@ export function App() {
                 setTab('history');
               }}
               activeSession={state.activeSession}
+              hasClockedOutToday={!state.activeSession && state.records.some((record) =>
+                record.endEpochMillis <= pay.nowMillis && todayLocalDateStr(record.endEpochMillis) === pay.today
+              )}
               clockOutRequest={clockOutRequest}
               onClockOutRequestHandled={clearClockOutRequest}
               onClockIn={handleClockIn}

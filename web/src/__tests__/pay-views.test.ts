@@ -23,7 +23,7 @@ describe('pay amounts in Home and History', () => {
   it.each([true, false])('shares the monthly value in both tabs, after tax = %s', showAfterTax => {
     const shared = { settings, pay, showAfterTax, onShowAfterTaxChange: noop };
     const home = renderToStaticMarkup(createElement(HomeView, {
-      ...shared, activeSession, clockOutRequest: null, onClockOutRequestHandled: noop,
+      ...shared, activeSession, hasClockedOutToday: false, clockOutRequest: null, onClockOutRequestHandled: noop,
       onClockIn: noop, onClockInWithPreset: noop, onClockOut: noop,
       onCancelActiveSession: noop, onToggleActiveHoliday: noop, onOpenCurrentHistory: noop, onOpenWizard: noop,
     }));
@@ -44,26 +44,21 @@ describe('pay amounts in Home and History', () => {
     expect(history).not.toContain('계산 기준이 달라요');
   });
 
-  it.each([true, false])('shows completed-day hours, primary pay and separate breakdown rows, after tax = %s', showAfterTax => {
+  it.each([true, false])('keeps the idle home compact, already clocked out today = %s', hasClockedOutToday => {
     const completed = projectActiveRecord(activeSession, now, settings);
-    const completePay = createPaySnapshot([completed], null, settings, [], now);
-    const { daily } = completePay;
+    const completePay = createPaySnapshot(hasClockedOutToday ? [completed] : [], null, settings, [], now);
     const home = renderToStaticMarkup(createElement(HomeView, {
-      settings, pay: completePay, showAfterTax, onShowAfterTaxChange: noop,
-      activeSession: null, clockOutRequest: null, onClockOutRequestHandled: noop,
+      settings, pay: completePay, showAfterTax: true, onShowAfterTaxChange: noop,
+      activeSession: null, hasClockedOutToday, clockOutRequest: null, onClockOutRequestHandled: noop,
       onClockIn: noop, onClockInWithPreset: noop, onClockOut: noop,
       onCancelActiveSession: noop, onToggleActiveHoliday: noop, onOpenCurrentHistory: noop, onOpenWizard: noop,
     }));
-    expect(home).toContain('오늘 예상 급여');
-    expect(home).toMatch(new RegExp('id="home-daily-hours"[^>]*>' + formatDurationKorean(daily.totalWorkedHours)));
-    expect(home).toMatch(new RegExp('id="home-daily-pay"[^>]*>' + formatWon(showAfterTax ? daily.net : daily.gross)));
-    const breakdown = home.match(/id="home-daily-breakdown"[^>]*>((?:(?!<\/dl>).)*)<\/dl>/)?.[1];
-    expect(breakdown?.match(/<dd /g)).toHaveLength(2);
-    expect(breakdown).toContain(showAfterTax ? '>공제<' : '>수당<');
-    const deduction = daily.gross - daily.net;
-    expect(breakdown).toContain(showAfterTax
-      ? (deduction > 0 ? '-' + formatWon(deduction) : '0원')
-      : formatWon(daily.extraPay));
+    expect(home).toContain(hasClockedOutToday ? '>퇴근<' : '>오늘 출근 전<');
+    expect(home).not.toContain('id="home-live-pay"');
+    expect(home).not.toContain('오늘 예상 급여');
+    expect(home).toContain('이번 주 누적');
+    expect(home).toMatch(new RegExp('id="home-week-pay"[^>]*>' + formatWon(completePay.week.netPay)));
+    expect(home).toContain('id="home-month-pay"');
   });
 
   it('makes fractional work hours readable and rounds minute boundaries', () => {
