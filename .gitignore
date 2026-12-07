@@ -25,3 +25,4 @@ android/captures/
 
 # Local generated fallback bundle (synced during build/CI)
 # Keep a placeholder or sync script; generated files in assets/web can be committed or built in CI
+__pycache__/
