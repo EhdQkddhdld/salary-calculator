@@ -112,7 +112,7 @@ class SlimBarWidgetProvider : AppWidgetProvider() {
         }
 
         /** 앱 아이콘을 넣어도 누적 금액이 남는 폭(dp). */
-        private const val NOTIFICATION_STYLE_MIN_WIDTH_DP = 310f
+        private const val NOTIFICATION_STYLE_MIN_WIDTH_DP = 318f
 
         private fun updateWidget(
             context: Context,
