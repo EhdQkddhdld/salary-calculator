@@ -12,6 +12,7 @@ import android.net.NetworkCapabilities
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
 import android.view.ViewGroup
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
@@ -22,6 +23,7 @@ import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
@@ -52,6 +54,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var locationStore: LocationConfigStore
     private var loadedFallback = false
     private var pageReady = false
+    private var lastFallbackBackAt: Long? = null
     private var pendingClockOutIntent: Intent? = null
     private var fileChooserCallback: ValueCallback<Array<Uri>>? = null
 
@@ -238,10 +241,15 @@ class MainActivity : ComponentActivity() {
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
-                if (webView.canGoBack()) {
-                    webView.goBack()
-                } else {
-                    finish()
+                webView.evaluateJavascript(
+                    "typeof window.salaryHandleBack === 'function' ? window.salaryHandleBack() : 'unavailable'"
+                ) { result ->
+                    if (isFinishing || isDestroyed) return@evaluateJavascript
+                    when (result) {
+                        "\"exit\"" -> finish()
+                        "\"handled\"" -> lastFallbackBackAt = null
+                        else -> handleLegacyWebBack()
+                    }
                 }
             }
         })
@@ -273,6 +281,17 @@ class MainActivity : ComponentActivity() {
                 pendingClockOutIntent = intent
             }
         }
+    }
+
+    // A cached page from an older APK may not expose the shared back handler yet.
+    private fun handleLegacyWebBack() {
+        val now = SystemClock.elapsedRealtime()
+        if (lastFallbackBackAt?.let { now - it <= 2_000L } == true) {
+            finish()
+            return
+        }
+        lastFallbackBackAt = now
+        Toast.makeText(this, R.string.back_press_again_to_exit, Toast.LENGTH_SHORT).show()
     }
 
     override fun onResume() {

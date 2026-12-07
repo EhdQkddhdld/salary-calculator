@@ -445,14 +445,11 @@ object SalaryCalculator {
         val unit = unitMinutes.coerceIn(5, 60)
         val zdt = Instant.ofEpochMilli(exitMillis).atZone(zoneId)
         val totalMin = zdt.hour * 60 + zdt.minute
-        val flooredTotalMin = (totalMin / unit) * unit
-        val nearSlot = zdt
-            .withHour(flooredTotalMin / 60)
-            .withMinute(flooredTotalMin % 60)
-            .withSecond(0)
-            .withNano(0)
-        val prevSlot = nearSlot.minusMinutes(unit.toLong())
-        return prevSlot.toInstant().toEpochMilli() to nearSlot.toInstant().toEpochMilli()
+        // Match the web app: subtract the local-clock remainder from the original
+        // instant so DST gaps/overlaps cannot move a clock-out into the future.
+        val nearSlot = exitMillis - (totalMin % unit) * 60_000L -
+            zdt.second * 1_000L - zdt.nano / 1_000_000L
+        return (nearSlot - unit * 60_000L) to nearSlot
     }
 
     fun getBillingPeriod(

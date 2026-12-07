@@ -1,8 +1,17 @@
-export const WEB_VERSION = '2.2.39';
+export const WEB_VERSION = '2.3.0';
 
 export const PATCH_HISTORY = [
   {
     version: WEB_VERSION,
+    title: '뒤로 가기 · 출퇴근 · 가독성 개선',
+    items: [
+      '뒤로 가기는 열린 창부터 닫고, 홈에서 2초 안에 한 번 더 누르면 종료해요.',
+      '퇴근은 설정 단위로 내림해요. 출근 시각보다 빠른 퇴근도 0시간으로 기록할 수 있어요.',
+      '작은 글씨와 버튼 터치 영역, 안드로이드 위젯·알림 가독성을 개선했어요.',
+    ],
+  },
+  {
+    version: '2.2.39',
     title: '출퇴근 알림 문구 설정',
     items: [
       '설정에서 출근·퇴근 알림의 제목과 내용을 각각 바꿀 수 있어요.',

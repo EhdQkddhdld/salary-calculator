@@ -123,7 +123,7 @@ object OngoingWorkNotificationHelper {
         val started = active != null && live != null && !live.isPendingStart
         views.setTextViewText(
             R.id.slim_status_badge,
-            if (active?.isHoliday == true) "휴일" else "근무"
+            if (!started) "대기" else if (active?.isHoliday == true) "휴일" else "근무"
         )
         views.setInt(R.id.slim_status_badge, "setBackgroundResource", R.drawable.widget_badge_working)
         views.setTextViewText(R.id.slim_action_button, "퇴근")
@@ -137,13 +137,16 @@ object OngoingWorkNotificationHelper {
         val idleTimer = if (!started && active != null) {
             Instant.ofEpochMilli(active.recognizedStartEpochMillis)
                 .atZone(ZoneId.systemDefault())
-                .format(WidgetDataHelper.timeFormat) + " 대기"
+                .format(WidgetDataHelper.timeFormat)
         } else {
             "00:00:00"
         }
 
         views.setChronometer(R.id.slim_chronometer, elapsedBase, null, started)
         views.setTextViewText(R.id.slim_timer_idle, idleTimer)
+        if (!started && active != null) {
+            views.setContentDescription(R.id.slim_timer_idle, "$idleTimer 출근 대기")
+        }
         views.setViewVisibility(R.id.slim_chronometer, if (started) View.VISIBLE else View.INVISIBLE)
         views.setViewVisibility(R.id.slim_timer_idle, if (started) View.INVISIBLE else View.VISIBLE)
         views.setTextViewText(

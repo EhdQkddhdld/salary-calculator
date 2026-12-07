@@ -6,64 +6,61 @@
     android:background="@drawable/widget_bg"
     android:gravity="center_vertical"
     android:orientation="horizontal"
-    android:paddingLeft="12dp"
-    android:paddingTop="1dp"
-    android:paddingRight="10dp"
-    android:paddingBottom="1dp">
+    android:paddingStart="6dp"
+    android:paddingEnd="6dp">
 
-    <!-- 왼쪽: 원형 새로고침 -->
-    <TextView
-        android:id="@+id/slim_refresh_btn"
-        android:layout_width="32dp"
-        android:layout_height="32dp"
-        android:background="@drawable/widget_refresh_circle"
-        android:clickable="true"
-        android:focusable="true"
-        android:gravity="center"
-        android:text="↻"
-        android:textColor="#94A3B8"
-        android:textSize="16sp"
-        android:textStyle="bold" />
-
-    <!-- 새로고침 옆: 상태 배지 + 1초 타이머 -->
+    <!-- 한 줄 높이 안에서 새로고침과 상태를 타이머 위에 두어 금액 칸의 폭을 유지한다. -->
     <LinearLayout
         android:id="@+id/slim_timer_area"
-        android:layout_width="wrap_content"
+        android:layout_width="76dp"
         android:layout_height="wrap_content"
-        android:layout_marginStart="6dp"
-        android:gravity="start"
+        android:gravity="center_horizontal"
         android:orientation="vertical">
 
-        <TextView
-            android:id="@+id/slim_status_badge"
+        <LinearLayout
             android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:background="@drawable/widget_badge_idle"
-            android:paddingLeft="8dp"
-            android:paddingTop="1dp"
-            android:paddingRight="8dp"
-            android:paddingBottom="1dp"
-            android:singleLine="true"
-            android:text="퇴근"
-            android:textColor="#D1D5DB"
-            android:textSize="10sp"
-            android:textStyle="bold" />
+            android:layout_height="20dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/slim_refresh_btn"
+                android:layout_width="30dp"
+                android:layout_height="20dp"
+                android:background="@drawable/widget_refresh_circle"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center"
+                android:includeFontPadding="false"
+                android:text="↻"
+                android:textColor="#94A3B8"
+                android:textSize="14sp"
+                android:textStyle="bold" />
+
+            <ImageView
+                android:id="@+id/slim_status_dot"
+                android:layout_width="9dp"
+                android:layout_height="9dp"
+                android:layout_marginStart="6dp"
+                android:src="@drawable/widget_dot_idle" />
+        </LinearLayout>
 
         <FrameLayout
-            android:layout_width="52dp"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="3dp">
+            android:layout_marginTop="1dp">
 
             <Chronometer
                 android:id="@+id/slim_chronometer"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:fontFamily="monospace"
+                android:gravity="center"
+                android:includeFontPadding="false"
                 android:singleLine="true"
-                android:gravity="start|center_vertical"
                 android:ellipsize="end"
                 android:textColor="#93C5FD"
-                android:textSize="12sp"
+                android:textSize="14sp"
                 android:textStyle="bold"
                 android:visibility="invisible" />
 
@@ -72,12 +69,13 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:fontFamily="monospace"
+                android:gravity="center"
+                android:includeFontPadding="false"
                 android:singleLine="true"
-                android:gravity="start|center_vertical"
                 android:ellipsize="end"
                 android:text="00:00:00"
-                android:textColor="#475569"
-                android:textSize="12sp"
+                android:textColor="#94A3B8"
+                android:textSize="14sp"
                 android:textStyle="bold" />
         </FrameLayout>
     </LinearLayout>

@@ -10,6 +10,8 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.lang.reflect.Proxy
+import java.time.LocalDateTime
+import java.time.ZoneId
 
 class SafetyOfClockOutTest {
     @Test
@@ -60,6 +62,47 @@ class SafetyOfClockOutTest {
         assertTrue(repository.loadRecords().isEmpty())
         assertTrue(repository.cancelClockIn(expectedStartMillis = 1_000L))
         assertNull(repository.loadActiveSession())
+    }
+
+    @Test
+    fun departureBeforeRoundedInPersistsExactFlooredTimeAndPaysZero() {
+        val repository = SalaryRepository(memoryPreferences())
+        val day = LocalDateTime.of(2026, 1, 5, 0, 0)
+        fun time(hour: Int, minute: Int) = day.withHour(hour).withMinute(minute)
+            .atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+
+        val active = repository.clockIn(false, nowMillis = time(8, 17))
+        assertEquals(time(8, 30), active.recognizedStartEpochMillis)
+        val early = SalaryCalculator.computeExitQuarterOptions(time(8, 19), 15).second
+        assertEquals(time(8, 15), early)
+
+        assertNull(repository.clockOut(endMillis = time(8, 15) - 25 * 3_600_000L))
+        assertNull(repository.clockOut(endMillis = early + 500L))
+        val saved = checkNotNull(repository.clockOut(endMillis = early, expectedStartMillis = active.rawStartEpochMillis))
+        assertEquals(early, saved.endEpochMillis)
+        assertNull(repository.loadActiveSession())
+        assertEquals(saved, repository.loadRecords().single())
+        val reloaded = SalaryRepository(memoryPreferences())
+        assertTrue(reloaded.importFullStateJson(repository.exportFullStateJson()))
+        assertEquals(saved, reloaded.loadRecords().single())
+        assertEquals(0.0, SalaryCalculator.calculateShift(
+            saved.recognizedStartEpochMillis, saved.endEpochMillis, false, 0, reloaded.loadSettings()
+        ).totalWorkedHours, 0.0)
+    }
+
+    @Test
+    fun widgetDefaultClockOutFloorsToConfiguredUnit() {
+        val repository = SalaryRepository(memoryPreferences())
+        assertTrue(repository.importFullStateJson("""{"settings":{"clockOutUnitMinutes":30}}"""))
+        val before = System.currentTimeMillis()
+        repository.clockIn(false, before - 3_600_000L, before - 3_600_000L)
+        val saved = checkNotNull(repository.clockOut())
+        val after = System.currentTimeMillis()
+        val firstFloor = SalaryCalculator.computeExitQuarterOptions(before, 30).second
+        val lastFloor = SalaryCalculator.computeExitQuarterOptions(after, 30).second
+
+        assertTrue(saved.endEpochMillis in firstFloor..lastFloor)
+        assertEquals(0L, saved.endEpochMillis % 60_000L)
     }
 
     @Test

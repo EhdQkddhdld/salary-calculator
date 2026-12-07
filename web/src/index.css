@@ -1,5 +1,11 @@
 @import "tailwindcss";
 
+/* 13px is the common size for secondary text, without changing larger amounts. */
+@theme {
+  --text-xs: 0.8125rem;
+  --text-xs--line-height: 1.4;
+}
+
 :root {
   color-scheme: dark;
   --bg-base: #0b1120;
@@ -57,7 +63,6 @@ input[type='number'] {
 }
 
 .settings-view input:not([type='file']) {
-  min-height: 2.5rem;
   font-size: 0.875rem;
 }
 
@@ -76,7 +81,7 @@ input[type='number'] {
 
 .app-help {
   color: #cbd5e1;
-  font-size: 0.75rem;
+  font-size: 0.8125rem;
   line-height: 1.5;
   text-align: start;
 }
@@ -105,4 +110,145 @@ input[type='number'] {
   p, label, summary { word-break: keep-all; overflow-wrap: anywhere; }
   :focus-visible { outline: 2px solid #7dd3fc; outline-offset: 2px; }
 }
-@utility text-caption { font-size: 0.75rem; line-height: 1.4; }
+@utility text-caption { font-size: 0.8125rem; line-height: 1.4; }
+
+.text-\[11px\],
+.text-\[12px\] {
+  font-size: 0.8125rem;
+  line-height: 1.4;
+}
+
+/* Put the full target in layout so adjacent controls never steal taps. */
+:where(button, summary, input:not([type='checkbox'], [type='radio'], [type='file'], [type='hidden']), select, textarea) {
+  min-block-size: 44px;
+  min-inline-size: 44px;
+}
+
+:where(button.min-h-12) { min-block-size: 3rem; }
+:where(button.min-h-14) { min-block-size: 3.5rem; }
+
+:where(summary:not(.flex)) {
+  padding-block: 0.75rem;
+}
+
+:where(button:is(.p-1, .p-1\.5, .p-2, .size-11)):has(> svg:only-child) {
+  display: inline-grid;
+  place-items: center;
+}
+
+/* Month navigation arrows keep their small visual backgrounds inside a 44px hit box. */
+:where(
+  button[aria-label='이전 정산 기간'],
+  button[aria-label='다음 정산 기간'],
+  button[aria-label='달력 이전 달'],
+  button[aria-label='달력 다음 달']
+) {
+  position: relative;
+  isolation: isolate;
+  background: transparent;
+  --arrow-surface: var(--color-slate-800);
+
+  &:hover {
+    --arrow-surface: var(--color-slate-700);
+  }
+
+  &::before {
+    position: absolute;
+    z-index: -1;
+    inset: 6px;
+    border-radius: 0.5rem;
+    background-color: var(--arrow-surface);
+    content: '';
+    pointer-events: none;
+  }
+}
+
+/* The central period control and preset period chips should read as real buttons. */
+:where(section > .grid:has(+ .flex > button[aria-label='이전 정산 기간'])) {
+  gap: 0.5rem;
+}
+
+:where(button[aria-label='이전 정산 기간'] ~ button:not([aria-label])) {
+  justify-content: center;
+  padding-inline: 0.75rem;
+  border-radius: 0.625rem;
+  background: var(--bg-base);
+}
+
+/* Keep neighboring actions distinct without making the painted switch/chip larger. */
+:where(nav[aria-label='주요 메뉴'] > div, [aria-label='급여 보기 기준']) {
+  column-gap: 0.375rem;
+}
+
+:where(.flex:has(> button[aria-label='기록 수정']):has(> button[aria-label='기록 삭제'])) {
+  column-gap: 0.5rem;
+}
+
+#btn-toggle-holiday,
+header button.tabular-nums {
+  align-items: center;
+  display: inline-flex;
+  justify-content: center;
+  position: relative;
+  isolation: isolate;
+  background: transparent;
+  box-shadow: none;
+  white-space: nowrap;
+}
+
+#btn-toggle-holiday::before,
+header button.tabular-nums::before {
+  position: absolute;
+  z-index: -1;
+  inset: 8px 0;
+  border: 1px solid var(--border-subtle);
+  border-radius: inherit;
+  background: var(--bg-base);
+  content: '';
+  pointer-events: none;
+}
+
+#btn-toggle-holiday[class~='bg-amber-500/20']::before {
+  border-color: color-mix(in oklab, var(--color-amber-400) 50%, transparent);
+  background: color-mix(in oklab, var(--color-amber-500) 20%, transparent);
+}
+
+header button.tabular-nums::before,
+header button.tabular-nums:hover::before {
+  background: var(--color-slate-800);
+}
+
+/* Keep one number on one line; let whole label/value groups wrap as needed. */
+:where(
+  #home-live-pay,
+  #home-week-pay,
+  #history-month-pay,
+  #home-month-shortcut strong,
+  [data-clockout-month-pay],
+  [data-clockout-week-pay],
+  form[aria-labelledby='record-form-title'] .tabular-nums > .text-right > .text-caption,
+  .tabular-nums > .font-bold,
+  .tabular-nums > .font-extrabold,
+  .tabular-nums.text-3xl,
+  .tabular-nums.text-2xl,
+  .tabular-nums.text-sm.font-bold,
+  span.tabular-nums.font-bold,
+  span.tabular-nums.font-semibold
+) {
+  white-space: nowrap;
+}
+
+:where(input:not([type='checkbox'], [type='radio']), select, textarea) {
+  max-inline-size: 100%;
+}
+
+/* Seven 44px calendar cells still fit inside the card on a small cover screen. */
+@media (max-width: 384px) {
+  #history-calendar {
+    padding-inline: 0.5rem;
+  }
+
+  #history-calendar .grid-cols-7 {
+    column-gap: 0;
+  }
+}

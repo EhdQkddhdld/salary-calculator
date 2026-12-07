@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="widget_refresh_label">근무 정보 새로고침</string>
+    <string name="back_press_again_to_exit">한 번 더 누르면 종료</string>
+    <string name="clock_out_before_start">출근 시각(%1$s)보다 빨라요</string>
     <string name="app_name">월급 계산기</string>
     <string name="widget_slim_bar_name">슬림 티커 바 (가로 4칸)</string>
     <string name="widget_slim_bar_description">가로 4칸 · 세로 1줄. 근무 타이머, 오늘 세후 급여, 초당 금액, 공제 게이지와 누적액, 출퇴근 버튼을 표시합니다.</string>

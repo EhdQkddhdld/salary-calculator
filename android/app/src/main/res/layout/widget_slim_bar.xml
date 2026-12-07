@@ -7,9 +7,7 @@
     android:gravity="center_vertical"
     android:orientation="horizontal"
     android:paddingLeft="18dp"
-    android:paddingTop="1dp"
-    android:paddingRight="14dp"
-    android:paddingBottom="1dp">
+    android:paddingRight="14dp">
 
     <!-- 왼쪽: 원형 새로고침 -->
     <TextView
@@ -44,21 +42,23 @@
             android:paddingRight="8dp"
             android:paddingBottom="1dp"
             android:singleLine="true"
+            android:includeFontPadding="false"
             android:text="퇴근"
             android:textColor="#D1D5DB"
-            android:textSize="11sp"
+            android:textSize="13sp"
             android:textStyle="bold" />
 
         <FrameLayout
-            android:layout_width="64dp"
+            android:layout_width="84dp"
             android:layout_height="wrap_content"
-            android:layout_marginTop="3dp">
+            android:layout_marginTop="2dp">
 
             <Chronometer
                 android:id="@+id/slim_chronometer"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:fontFamily="monospace"
+                android:includeFontPadding="false"
                 android:singleLine="true"
                 android:gravity="start|center_vertical"
                 android:ellipsize="end"
@@ -72,6 +72,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:fontFamily="monospace"
+                android:includeFontPadding="false"
                 android:singleLine="true"
                 android:gravity="start|center_vertical"
                 android:ellipsize="end"

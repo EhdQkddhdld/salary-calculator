@@ -1,3 +1,4 @@
+import { useBackOverlay } from './backNavigation';
 import { useMemo, useState } from 'react';
 import { Calendar, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Pencil, Plus, Trash2, X } from 'lucide-react';
 import {
@@ -821,6 +822,7 @@ function RecordFormModal({
     return { b: valued.shift, gross: valued.gross, net: shiftNet(valued) };
   }, [startMs, endMs, isHoliday, draftBreakMinutes, settings, scheduledBreakMinutes, shiftNet, initial]);
 
+  const overlay = useBackOverlay(onClose);
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!previewShift) return;
@@ -837,7 +839,7 @@ function RecordFormModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/75 p-4 sm:items-center">
+    <div ref={overlay} className="fixed inset-0 z-50 flex items-end justify-center bg-black/75 p-4 sm:items-center">
       <form
         role="dialog"
         aria-modal="true"
@@ -1012,6 +1014,7 @@ function AddAdjustmentModal({
   const [kind, setKind] = useState<'allowance' | 'deduction'>('allowance');
   const [isTaxable, setIsTaxable] = useState(true);
 
+  const overlay = useBackOverlay(onClose);
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (amount <= 0) return;
@@ -1025,14 +1028,17 @@ function AddAdjustmentModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/75 p-4 sm:items-center">
+    <div ref={overlay} className="fixed inset-0 z-50 flex items-end justify-center bg-black/75 p-4 sm:items-center">
       <form
+        role="dialog"
+        aria-modal="true"
+        aria-label="기간 상여 · 수당 / 공제 추가"
         onSubmit={handleSubmit}
         className="max-h-[85dvh] w-full max-w-md overflow-y-auto rounded-2xl bg-[#111827] p-5 ring-1 ring-white/10"
       >
         <div className="flex items-center justify-between">
           <h3 className="text-base font-bold text-white">기간 상여 · 수당 / 공제 추가</h3>
-          <button type="button" onClick={onClose} className="rounded-lg p-1 text-slate-400">
+          <button type="button" aria-label="닫기" onClick={onClose} className="rounded-lg p-1 text-slate-400">
             <X className="h-5 w-5" />
           </button>
         </div>

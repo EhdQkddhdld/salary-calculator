@@ -1,3 +1,4 @@
+import { useBackOverlay } from './backNavigation';
 import { useEffect, useId, useState } from 'react';
 import { formatKoreanWonReadable } from '../domain/formatters';
 
@@ -213,9 +214,10 @@ export function ConfirmModal({
   onConfirm: () => void;
   onCancel: () => void;
 }) {
+  const overlay = useBackOverlay(onCancel);
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-5">
-      <div className="w-full max-w-sm rounded-2xl bg-[#111827] p-5 shadow-2xl ring-1 ring-white/12">
+    <div ref={overlay} className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-5">
+      <div role="dialog" aria-modal="true" aria-label={title} className="w-full max-w-sm rounded-2xl bg-[#111827] p-5 shadow-2xl ring-1 ring-white/12">
         <h3 className="text-base font-bold text-white">{title}</h3>
         <p className="app-help mt-2">{message}</p>
         <div className="mt-5 grid grid-cols-2 gap-2.5">

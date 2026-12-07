@@ -3,6 +3,7 @@ package com.salarycalc.app.location
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.widget.Toast
 import com.google.android.gms.location.Geofence
 import com.google.android.gms.location.GeofencingEvent
 import com.salarycalc.app.data.SalaryRepository
@@ -53,8 +54,12 @@ class GeofenceBroadcastReceiver : BroadcastReceiver() {
                 val sessionStart = intent.getLongExtra(EXTRA_SESSION_START_MILLIS, -1L)
                 if (repo.loadActiveSession()?.rawStartEpochMillis != sessionStart) return
                 val chosenMillis = intent.getLongExtra(EXTRA_TIME_MILLIS, -1L)
-                if (repo.clockOut(endMillis = chosenMillis, expectedStartMillis = sessionStart) != null) {
+                val record = repo.clockOut(endMillis = chosenMillis, expectedStartMillis = sessionStart)
+                if (record != null) {
                     notifyAppAndWidget(context)
+                    LocationNotificationHelper.clockOutBeforeStartWarning(
+                        context, record.recognizedStartEpochMillis, record.endEpochMillis
+                    )?.let { Toast.makeText(context, it, Toast.LENGTH_SHORT).show() }
                 }
                 LocationNotificationHelper.cancel(context, LocationNotificationHelper.NOTIF_ID_CLOCK_OUT)
             }
@@ -134,20 +139,16 @@ class GeofenceBroadcastReceiver : BroadcastReceiver() {
                 store.markEventTimestamp(nowMillis)
 
                 if (!config.notifyOnExit) {
-                    val chosen = when {
-                        nearSlot > active.recognizedStartEpochMillis && nearSlot <= nowMillis -> nearSlot
-                        nowMillis > active.recognizedStartEpochMillis -> nowMillis
-                        else -> return
-                    }
                     val record = repo.clockOut(
-                        endMillis = chosen,
+                        endMillis = nearSlot,
                         expectedStartMillis = active.rawStartEpochMillis
                     ) ?: return
                     notifyAppAndWidget(context)
                     LocationNotificationHelper.showAutoClockOutNotification(
                         context,
                         rawStartMillis = record.rawStartEpochMillis,
-                        endMillis = record.endEpochMillis
+                        endMillis = record.endEpochMillis,
+                        recognizedStartMillis = record.recognizedStartEpochMillis
                     )
                     return
                 }

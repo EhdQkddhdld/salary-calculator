@@ -1,9 +1,11 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { CalendarClock, Home, Settings, Wand2 } from 'lucide-react';
 import { HistoryView } from './components/HistoryView';
 import { HomeView, type ClockOutPromptRequest } from './components/HomeView';
 import { SettingsView } from './components/SettingsView';
 import { WizardView } from './components/WizardView';
+import { closeTopOverlay, installBrowserBackGuard, useBackOverlay, type BackDecision } from './components/backNavigation';
+import { formatTime } from './domain/formatters';
 import { createPaySnapshot, projectActiveRecord } from './domain/paySnapshot';
 import { PATCH_HISTORY, WEB_VERSION } from './domain/patchNotes';
 import {
@@ -12,6 +14,7 @@ import {
   getBillingPeriod,
   localDateTimeToMillis,
   snapClockInMillis,
+  snapClockOutMillis,
   todayLocalDateStr,
 } from './domain/calculator';
 import {
@@ -39,7 +42,12 @@ const AFTER_TAX_KEY = 'salarycalc.wizardShowAfterTax';
 
 export function App() {
   const [state, setState] = useState<AppStateSnapshot>(() => loadInitialState());
-  const [tab, setTab] = useState<NavTab>('home');
+  const [tab, setActiveTab] = useState<NavTab>('home');
+  const lastBackAt = useRef<number | null>(null);
+  const setTab = useCallback((next: NavTab) => {
+    lastBackAt.current = null;
+    setActiveTab(next);
+  }, []);
   const [nowMillis, setNowMillis] = useState(Date.now);
   const tracksPay = tab === 'home' || tab === 'history';
   const isWorking = state.activeSession !== null;
@@ -107,10 +115,43 @@ export function App() {
     }
   }, []);
 
+  const toastTimer = useRef<number | undefined>(undefined);
   const showToast = useCallback((msg: string) => {
+    window.clearTimeout(toastTimer.current);
     setToast(msg);
-    window.setTimeout(() => setToast(null), 2400);
+    toastTimer.current = window.setTimeout(() => setToast(null), 2400);
   }, []);
+  useEffect(() => () => window.clearTimeout(toastTimer.current), []);
+  const decideBack = useRef<() => BackDecision>(() => 'handled');
+  useLayoutEffect(() => {
+    decideBack.current = () => {
+      if (closeTopOverlay()) {
+        lastBackAt.current = null;
+      } else if (tab !== 'home') {
+        setTab('home');
+        window.scrollTo(0, 0);
+      } else {
+        const now = performance.now();
+        if (lastBackAt.current !== null && now - lastBackAt.current <= 2000) {
+          lastBackAt.current = null;
+          setToast(null);
+          return 'exit';
+        }
+        lastBackAt.current = now;
+        showToast('한 번 더 누르면 종료');
+      }
+      return 'handled';
+    };
+  }, [setTab, showToast, tab]);
+  useEffect(() => {
+    const handleBack = () => decideBack.current();
+    window.salaryHandleBack = handleBack;
+    const uninstall = installBrowserBackGuard(handleBack, () => showToast('브라우저에서 탭을 닫아 주세요.'));
+    return () => {
+      uninstall();
+      if (window.salaryHandleBack === handleBack) delete window.salaryHandleBack;
+    };
+  }, [showToast]);
 
   const commit = useCallback((updater: (prev: AppStateSnapshot) => AppStateSnapshot) => {
     setState((prev) => {
@@ -136,7 +177,7 @@ export function App() {
         delete window.__openManualClockOutPrompt;
       }
     };
-  }, []);
+  }, [setTab]);
 
   useEffect(() => {
     try {
@@ -148,14 +189,15 @@ export function App() {
     }
   }, []);
 
-  const dismissPatchNotes = () => {
+  const dismissPatchNotes = useCallback(() => {
     try {
       window.localStorage.setItem(PATCH_SEEN_KEY, PATCH_NOTE_ID);
     } catch {
       // 저장이 안 되면 다음 실행에 다시 보여 준다.
     }
     setShowPatchNotes(false);
-  };
+  }, []);
+  const patchOverlay = useBackOverlay(dismissPatchNotes);
 
   const handleClockIn = (isHoliday: boolean) => {
     const now = Date.now();
@@ -214,16 +256,21 @@ export function App() {
     const targetEnd = customEndMillis ?? rawNow;
     const requestedSession = state.activeSession;
     if (!requestedSession) return;
-    if (!Number.isFinite(targetEnd) || targetEnd <= requestedSession.recognizedStartEpochMillis || targetEnd > rawNow) {
-      showToast('퇴근 시각은 출근 이후, 현재 시각 이내로 선택해 주세요.');
+    if (!Number.isFinite(targetEnd) || targetEnd > rawNow) {
+      showToast('퇴근 시각은 현재 시각 이내로 선택해 주세요.');
+      return;
+    }
+    const roundedEnd = snapClockOutMillis(targetEnd, state.settings.clockOutUnitMinutes);
+    if (roundedEnd <= 0 || requestedSession.recognizedStartEpochMillis - roundedEnd > 86_400_000) {
+      showToast('퇴근 시각이 출근 시각과 너무 멀어요.');
       return;
     }
     commit((prev) => {
       if (
         prev.activeSession?.rawStartEpochMillis !== requestedSession.rawStartEpochMillis ||
-        targetEnd <= prev.activeSession.recognizedStartEpochMillis
+        prev.activeSession.recognizedStartEpochMillis !== requestedSession.recognizedStartEpochMillis
       ) return prev;
-      const newRecord: WorkRecord = {...projectActiveRecord(prev.activeSession, targetEnd, prev.settings), id: generateId()};
+      const newRecord: WorkRecord = {...projectActiveRecord(prev.activeSession, roundedEnd, prev.settings), id: generateId()};
       return {
         ...prev,
         records: [newRecord, ...prev.records].sort(
@@ -232,9 +279,12 @@ export function App() {
         activeSession: null,
       };
     });
-    const d = new Date(targetEnd);
-    const hhmm = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
-    showToast(`${hhmm} 퇴근 완료! 근무 기록이 저장되었습니다.`);
+    const hhmm = formatTime(roundedEnd);
+    if (roundedEnd < requestedSession.recognizedStartEpochMillis) {
+      showToast(`출근 시각(${formatTime(requestedSession.recognizedStartEpochMillis)})보다 빨라요. 0시간으로 기록했어요.`);
+    } else {
+      showToast(`${hhmm} 퇴근 완료! 근무 기록이 저장되었습니다.`);
+    }
   };
 
   const handleCancelActiveSession = () => {
@@ -363,13 +413,13 @@ export function App() {
 
         {/* 토스트 알림 */}
         {toast && (
-          <div className="fixed left-1/2 top-16 z-50 -translate-x-1/2 whitespace-nowrap rounded-full bg-slate-100 px-4 py-2 text-xs font-bold text-slate-950 shadow-xl">
+          <div role="status" className="fixed left-1/2 top-16 z-[90] w-max max-w-[calc(100%-2rem)] -translate-x-1/2 text-center rounded-2xl bg-slate-100 px-4 py-2 text-xs font-bold text-slate-950 shadow-xl">
             {toast}
           </div>
         )}
 
         {showPatchNotes && (
-          <div className="fixed inset-0 z-[80] flex items-end justify-center bg-black/70 p-4 sm:items-center">
+          <div ref={showPatchNotes ? patchOverlay : undefined} className="fixed inset-0 z-[80] flex items-end justify-center bg-black/70 p-4 sm:items-center">
             <section
               role="dialog"
               aria-modal="true"
@@ -484,6 +534,7 @@ export function App() {
                 <button
                   key={key}
                   id={`nav-${key}`}
+                  aria-current={active ? "page" : undefined}
                   type="button"
                   onClick={() => setTab(key)}
                   className={`flex flex-col items-center gap-1 rounded-xl py-1.5 text-[11px] font-semibold transition ${

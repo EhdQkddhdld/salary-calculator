@@ -54,13 +54,14 @@
                 android:paddingRight="8dp"
                 android:paddingBottom="1dp"
                 android:singleLine="true"
+                android:includeFontPadding="false"
                 android:text="근무"
                 android:textColor="#DCFCE7"
-                android:textSize="11sp"
+                android:textSize="13sp"
                 android:textStyle="bold" />
 
             <FrameLayout
-                android:layout_width="60dp"
+                android:layout_width="76dp"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="2dp">
 
@@ -129,7 +130,7 @@
                 android:singleLine="true"
                 android:text="+0.00원/초"
                 android:textColor="@color/notif_rate_text"
-                android:textSize="12sp"
+                android:textSize="13sp"
                 android:textStyle="bold"
                 android:visibility="gone" />
         </LinearLayout>

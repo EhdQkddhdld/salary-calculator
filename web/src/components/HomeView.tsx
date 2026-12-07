@@ -11,10 +11,12 @@ import {
   X,
 } from 'lucide-react';
 import {
+  addDays,
   computeClockOutOptions,
   isNightHour,
   isWeekend,
   localDateTimeToMillis,
+  snapClockOutMillis,
   todayLocalDateStr,
 } from '../domain/calculator';
 import {
@@ -32,6 +34,7 @@ import {
 import { daysUntilClose, type PaySnapshot } from '../domain/paySnapshot';
 import { ConfirmModal } from './FormControls';
 import { PayDisplayToggle } from './PayDisplayToggle';
+import { useBackOverlay } from './backNavigation';
 
 export interface ClockOutPromptRequest {
   sessionStartMillis?: number;
@@ -446,7 +449,7 @@ export function HomeView({
             onClick={() => {
               if (activeSession) {
                 const clockOutAt = Date.now();
-                if (settings.promptOnManualClockOut && clockOutAt > activeSession.recognizedStartEpochMillis) {
+                if (settings.promptOnManualClockOut) {
                   setClockOutPrompt({
                     referenceMillis: clockOutAt,
                     sessionStartMillis: activeSession.rawStartEpochMillis,
@@ -614,6 +617,7 @@ function CustomStartTimeModal({
   onClose: () => void;
   onApply: (hour: number, minute: number, dayOffset: number) => void;
 }) {
+  const overlay = useBackOverlay(onClose);
   const [dayOffset, setDayOffset] = useState(initialDayOffset);
   const [timeStr, setTimeStr] = useState(initialTime);
 
@@ -625,8 +629,11 @@ function CustomStartTimeModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/75 p-4 sm:items-center">
+    <div ref={overlay} className="fixed inset-0 z-50 flex items-end justify-center bg-black/75 p-4 sm:items-center">
       <form
+        role="dialog"
+        aria-modal="true"
+        aria-label="출근 시각 직접 지정"
         onSubmit={handleSubmit}
         className="max-h-[85dvh] w-full max-w-md overflow-y-auto rounded-2xl bg-[#111827] p-5 ring-1 ring-white/10"
       >
@@ -637,7 +644,7 @@ function CustomStartTimeModal({
               새벽 5시 조출(야간 중첩 자동 적용)이나 야간 교대 출근 시각을 자유롭게 지정하세요.
             </p>
           </div>
-          <button type="button" onClick={onClose} className="rounded-lg p-1 text-slate-400">
+          <button type="button" aria-label="닫기" onClick={onClose} className="rounded-lg p-1 text-slate-400">
             <X className="h-5 w-5" />
           </button>
         </div>
@@ -737,6 +744,7 @@ function ManualClockOutModal({
   onClose: () => void;
   onConfirm: (endMillis: number) => void;
 }) {
+  const overlay = useBackOverlay(onClose);
   const [expanded, setExpanded] = useState(false);
   const [extraCount, setExtraCount] = useState(4);
   const [customTime, setCustomTime] = useState(() => formatTime(referenceMillis));
@@ -745,6 +753,10 @@ function ManualClockOutModal({
   const unit = settings.clockOutUnitMinutes || 15;
   const range = settings.clockOutRangeMinutes || 30;
   const refDateStr = todayLocalDateStr(referenceMillis);
+  const recognizedStart = activeSession.recognizedStartEpochMillis;
+  const latestEnd = snapClockOutMillis(nowMillis, unit);
+  const earliestEnd = recognizedStart - 86_400_000;
+  const beforeStartMessage = `출근 시각(${formatTime(recognizedStart)})보다 빨라요`;
 
   const { primarySlots, expandedSlots } = useMemo(
     () => computeClockOutOptions(referenceMillis, unit, range, extraCount),
@@ -752,17 +764,18 @@ function ManualClockOutModal({
   );
 
   const renderSlotButton = (slotMillis: number, isPrimary: boolean) => {
-    const isBeforeStart = slotMillis <= activeSession.recognizedStartEpochMillis;
+    const isBeforeStart = slotMillis < recognizedStart;
+    const isInvalid = slotMillis < earliestEnd || slotMillis > Math.max(referenceMillis, nowMillis);
     const slotDateStr = todayLocalDateStr(slotMillis);
     const dayPrefix = slotDateStr !== refDateStr ? '전날 ' : '';
-    const preview = !isBeforeStart && slotMillis <= nowMillis ? previewClockOut(slotMillis) : null;
+    const preview = !isBeforeStart && !isInvalid ? previewClockOut(slotMillis) : null;
     const shift = preview?.shift?.shift;
 
     return (
       <button
         key={slotMillis}
         type="button"
-        disabled={isBeforeStart || slotMillis > nowMillis}
+        disabled={isInvalid}
         onClick={() => onConfirm(slotMillis)}
         className={`rounded-xl p-3 text-left transition active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-35 ${
           isPrimary
@@ -787,7 +800,7 @@ function ManualClockOutModal({
             <div className="text-slate-400">이번 주 <span data-clockout-week-pay>{formatWon(showAfterTax ? preview.week.netPay : preview.week.gross)}</span></div>
           </div>
         ) : (
-          <div className="mt-1 text-caption text-slate-400">{isBeforeStart ? '출근 시각 이전' : '아직 지나지 않은 시각'}</div>
+          <div className="mt-1 text-caption text-slate-400">{isInvalid ? '선택할 수 없는 시각' : '실근무 0시간 · 0원'}</div>
         )}
       </button>
     );
@@ -799,16 +812,11 @@ function ManualClockOutModal({
     if (!Number.isFinite(h) || !Number.isFinite(m)) return;
 
     let candidate = localDateTimeToMillis(refDateStr, h, m);
-    // 자정 직후(예: 00:15)에 전날 23:45 입력 시 전날로 보정
+    // Near midnight allow choosing the prior evening, not a later future time.
     if (candidate > referenceMillis + 12 * 3600_000) {
-      candidate -= 24 * 3600_000;
-    } else if (candidate <= activeSession.recognizedStartEpochMillis) {
-      const nextDay = candidate + 24 * 3600_000;
-      if (nextDay <= referenceMillis + 12 * 3600_000) {
-        candidate = nextDay;
-      }
+      candidate = localDateTimeToMillis(addDays(refDateStr, -1), h, m);
     }
-    if (candidate <= activeSession.recognizedStartEpochMillis || candidate > Date.now()) {
+    if (candidate > Date.now() || snapClockOutMillis(candidate, unit) < earliestEnd) {
       setCustomTimeError(true);
       return;
     }
@@ -817,7 +825,11 @@ function ManualClockOutModal({
 
   return (
     <div
+      ref={overlay}
       id="modal-manual-clockout"
+      role="dialog"
+      aria-modal="true"
+      aria-label="퇴근 시각 선택"
       className="fixed inset-0 z-50 flex items-end justify-center bg-black/75 p-4 sm:items-center"
     >
       <div className="max-h-[88dvh] w-full max-w-md overflow-y-auto rounded-2xl bg-[#111827] p-5 ring-1 ring-white/10">
@@ -830,8 +842,11 @@ function ManualClockOutModal({
             <p className="mt-0.5 tabular-nums text-[11px] text-slate-400">
               현재 {formatTime(referenceMillis)} · 설정 범위 {range}분 ({unit}분 단위)
             </p>
-            <p className="mt-1 text-[11px] text-slate-300">선택한 퇴근 시각 기준으로 금액을 확정해요.
+            <p className="mt-1 text-[11px] text-slate-300">선택한 시각을 {unit}분 단위로 내림해 금액을 확정해요.
             </p>
+            {latestEnd < recognizedStart && (
+              <p className="mt-1 text-caption text-amber-300">{beforeStartMessage}. 저장하면 0시간으로 기록돼요.</p>
+            )}
           </div>
           <button
             type="button"
@@ -888,17 +903,16 @@ function ManualClockOutModal({
               </div>
             </div>
 
-            {/* 현재 시각 그대로 퇴근 */}
+            {/* 현재 시각을 내림해 퇴근 */}
             <button
               id="btn-clockout-exact-now"
               type="button"
-              disabled={nowMillis <= activeSession.recognizedStartEpochMillis}
               onClick={() => onConfirm(Date.now())}
               className="flex w-full items-center justify-between rounded-xl bg-[#0b1120] px-3.5 py-2.5 text-xs font-semibold text-slate-200 ring-1 ring-white/10 hover:bg-slate-800 disabled:opacity-35"
             >
-              <span>현재 시각 그대로 저장</span>
+              <span>현재 시각 내림 저장</span>
               <span className="tabular-nums font-bold text-sky-300">
-                {formatTime(nowMillis)}
+                {formatTime(latestEnd)}
               </span>
             </button>
 
@@ -927,7 +941,7 @@ function ManualClockOutModal({
               </div>
               {customTimeError && (
                 <p role="alert" className="text-[11px] text-rose-300">
-                  퇴근 시각은 출근 이후, 현재 시각 이내로 선택해 주세요.
+                  현재 시각보다 늦거나 출근 시각과 너무 먼 시간은 선택할 수 없어요.
                 </p>
               )}
             </form>

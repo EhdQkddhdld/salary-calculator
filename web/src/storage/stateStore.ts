@@ -63,6 +63,7 @@ declare global {
     SalaryNativeBridge?: SalaryNativeBridgeApi;
     __onNativeStateUpdated?: (json: string) => void;
     __onLocationStatusUpdated?: (json: string) => void;
+    salaryHandleBack?: () => import('../components/backNavigation').BackDecision;
     __openManualClockOutPrompt?: (sessionStartMillis?: number, referenceMillis?: number) => void;
   }
 }
@@ -293,7 +294,13 @@ function hasValidBackupShiftTimes(value: unknown, isActive: boolean): boolean {
   if (isActive) return true;
   const end = backupEpochMillis(shift.endEpochMillis);
   // rawStart is capture metadata; a manual correction can move the recognized work interval.
-  return end !== null && end > recognized;
+  if (end === null) return false;
+  if (end > recognized) return true;
+  // A completed clock-out can round before recognized clock-in. Keep the earlier stamped time
+  // for modern, minute-aligned attendance rows, but continue rejecting legacy reversed rows.
+  return shift.recognizedStartEpochMillis !== undefined
+    && backupEpochMillis(shift.rawStartEpochMillis) !== null
+    && end % 60_000 === 0 && recognized - end <= 86_400_000;
 }
 
 /**

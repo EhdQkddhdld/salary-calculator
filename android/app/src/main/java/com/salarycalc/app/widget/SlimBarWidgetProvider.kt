@@ -14,6 +14,7 @@ import android.widget.RemoteViews
 import android.widget.Toast
 import com.salarycalc.app.R
 import com.salarycalc.app.data.SalaryRepository
+import com.salarycalc.app.location.LocationNotificationHelper
 import java.time.Instant
 import java.time.ZoneId
 
@@ -53,9 +54,11 @@ class SlimBarWidgetProvider : AppWidgetProvider() {
                 val repo = SalaryRepository(context)
                 if (repo.loadActiveSession() == null) {
                     repo.clockIn()
-                } else if (repo.clockOut() == null) {
-                    Toast.makeText(context, "출근 시각이 지나야 퇴근할 수 있어요.", Toast.LENGTH_SHORT).show()
-                    return
+                } else {
+                    val record = repo.clockOut() ?: return
+                    LocationNotificationHelper.clockOutBeforeStartWarning(
+                        context, record.recognizedStartEpochMillis, record.endEpochMillis
+                    )?.let { Toast.makeText(context, it, Toast.LENGTH_SHORT).show() }
                 }
                 refreshAllWidgets(context)
                 val notifyIntent = Intent(ACTION_STATE_CHANGED).apply {
@@ -130,6 +133,7 @@ class SlimBarWidgetProvider : AppWidgetProvider() {
                 R.id.slim_refresh_btn,
                 WidgetDataHelper.refreshPendingIntent(context, 2231)
             )
+            views.setContentDescription(R.id.slim_refresh_btn, context.getString(R.string.widget_refresh_label))
             views.setOnClickPendingIntent(
                 R.id.slim_action_button,
                 WidgetDataHelper.toggleWorkPendingIntent(context, 2232)
@@ -138,7 +142,9 @@ class SlimBarWidgetProvider : AppWidgetProvider() {
             val today = "${WidgetDataHelper.wonFormat.format(snap.todayNetWon)}원"
             views.setTextViewText(R.id.slim_amount, today)
             views.setContentDescription(R.id.slim_amount, "오늘 세후 급여 $today")
-            views.setTextViewText(R.id.slim_sub, "누적 ${WidgetDataHelper.wonFormat.format(snap.accruedNetPay)}원")
+            val accrued = "누적 ${WidgetDataHelper.wonFormat.format(snap.accruedNetPay)}원"
+            views.setTextViewText(R.id.slim_sub, accrued)
+            views.setContentDescription(R.id.slim_sub, accrued)
             views.setProgressBar(R.id.slim_tax_bar, 100, snap.netPct, false)
             views.setViewVisibility(
                 R.id.slim_tax_bar, if (snap.todayGrossWon > 0L) View.VISIBLE else View.INVISIBLE
@@ -146,15 +152,29 @@ class SlimBarWidgetProvider : AppWidgetProvider() {
 
             val active = snap.active
             val live = snap.live
-            val working = active != null && live != null
+            val working = active != null
             val started = working && live?.isPendingStart == false
-            views.setTextViewText(R.id.slim_status_badge, if (working) {
-                if (active?.isHoliday == true) "휴일" else "근무"
-            } else "퇴근")
-            views.setInt(
-                R.id.slim_status_badge, "setBackgroundResource",
-                if (working) R.drawable.widget_badge_working else R.drawable.widget_badge_idle
-            )
+            val status = when {
+                !working -> "퇴근"
+                !started -> "출근 대기"
+                active?.isHoliday == true -> "휴일 근무"
+                else -> "근무 중"
+            }
+            if (compact) {
+                views.setContentDescription(R.id.slim_status_dot, status)
+                views.setImageViewResource(R.id.slim_status_dot, when {
+                    !working -> R.drawable.widget_dot_idle
+                    !started -> R.drawable.widget_dot_pending
+                    active?.isHoliday == true -> R.drawable.widget_dot_holiday
+                    else -> R.drawable.widget_dot_working
+                })
+            } else {
+                views.setTextViewText(R.id.slim_status_badge, status)
+                views.setInt(
+                    R.id.slim_status_badge, "setBackgroundResource",
+                    if (working) R.drawable.widget_badge_working else R.drawable.widget_badge_idle
+                )
+            }
             views.setTextViewText(R.id.slim_action_button, if (working) "퇴근" else "출근")
             views.setInt(
                 R.id.slim_action_button, "setBackgroundResource",
@@ -168,11 +188,14 @@ class SlimBarWidgetProvider : AppWidgetProvider() {
             }
             val idleTimer = if (working && !started && active != null) {
                 Instant.ofEpochMilli(active.recognizedStartEpochMillis).atZone(ZoneId.systemDefault())
-                    .format(WidgetDataHelper.timeFormat) + " 대기"
+                    .format(WidgetDataHelper.timeFormat)
             } else "00:00:00"
 
             views.setChronometer(R.id.slim_chronometer, elapsedBase, null, started)
             views.setTextViewText(R.id.slim_timer_idle, idleTimer)
+            if (working && !started) {
+                views.setContentDescription(R.id.slim_timer_idle, "$idleTimer 출근 대기")
+            }
             views.setViewVisibility(R.id.slim_chronometer, if (started) View.VISIBLE else View.INVISIBLE)
             views.setViewVisibility(R.id.slim_timer_idle, if (started) View.INVISIBLE else View.VISIBLE)
             return views

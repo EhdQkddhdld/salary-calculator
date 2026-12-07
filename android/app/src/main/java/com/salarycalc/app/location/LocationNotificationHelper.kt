@@ -209,17 +209,24 @@ object LocationNotificationHelper {
         val notif = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_app_launcher)
             .setContentTitle(prefix + text.optString("outTitle").ifBlank { "퇴근 했나요?" })
-            .setContentText(text.optString("outBody").ifBlank { "$earlierStr 또는 $nearStr?" })
+            .setContentText(
+                listOfNotNull(
+                    text.optString("outBody").ifBlank {
+                        if (session != null && earlierSlotMillis < session.recognizedStartEpochMillis) {
+                            "$nearStr 퇴근"
+                        } else "$earlierStr 또는 $nearStr?"
+                    },
+                    session?.let { clockOutBeforeStartWarning(context, it.recognizedStartEpochMillis, nearSlotMillis) }
+                ).joinToString(" · ")
+            )
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setAutoCancel(true)
             .setContentIntent(expandPending)
             .apply {
-                if (session == null || earlierSlotMillis > session.recognizedStartEpochMillis) {
+                if (session == null || earlierSlotMillis >= session.recognizedStartEpochMillis) {
                     addAction(0, "$earlierStr 퇴근", opt1Pending)
                 }
-                if (session == null || nearSlotMillis > session.recognizedStartEpochMillis) {
-                    addAction(0, "$nearStr 퇴근", opt2Pending)
-                }
+                addAction(0, "$nearStr 퇴근", opt2Pending)
             }
             .addAction(0, if (isTest) "앱 열기" else "직접 선택", expandPending)
             .build()
@@ -235,7 +242,8 @@ object LocationNotificationHelper {
         context: Context,
         rawStartMillis: Long,
         endMillis: Long,
-        isTest: Boolean = false
+        isTest: Boolean = false,
+        recognizedStartMillis: Long? = null
     ) {
         if (!LocationConfigStore(context).hasNotificationPermission()) return
         ensureChannel(context)
@@ -246,7 +254,12 @@ object LocationNotificationHelper {
         val builder = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_app_launcher)
             .setContentTitle(prefix + text.optString("outTitle").ifBlank { "자동 퇴근 완료 · $endStr" })
-            .setContentText(text.optString("outBody").ifBlank { "퇴근완료~" })
+            .setContentText(
+                listOfNotNull(
+                    text.optString("outBody").ifBlank { "퇴근완료~" },
+                    recognizedStartMillis?.let { clockOutBeforeStartWarning(context, it, endMillis) }
+                ).joinToString(" · ")
+            )
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setAutoCancel(true)
             .setContentIntent(openAppPendingIntent(context))
@@ -268,6 +281,11 @@ object LocationNotificationHelper {
 
         postAttendanceNotification(context, if (isTest) NOTIF_ID_TEST_CLOCK_OUT else NOTIF_ID_CLOCK_OUT, builder.build())
     }
+
+    internal fun clockOutBeforeStartWarning(context: Context, startMillis: Long, endMillis: Long): String? =
+        if (endMillis < startMillis) {
+            context.getString(R.string.clock_out_before_start, formatTime(startMillis))
+        } else null
 
     fun cancel(context: Context, notifId: Int) {
         val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager

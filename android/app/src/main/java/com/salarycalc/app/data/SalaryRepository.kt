@@ -181,18 +181,25 @@ class SalaryRepository internal constructor(private val prefs: SharedPreferences
     }
 
     fun clockOut(
-        endMillis: Long = System.currentTimeMillis(),
+        endMillis: Long? = null,
         expectedStartMillis: Long? = null
     ): WorkRecord? = synchronized(stateLock) {
         val active = loadActiveSession() ?: return null
         if (expectedStartMillis != null && active.rawStartEpochMillis != expectedStartMillis) return null
         val savedAt = System.currentTimeMillis()
-        if (endMillis <= active.recognizedStartEpochMillis || endMillis > savedAt) return null
         val settings = loadSettings()
+        val recognizedEnd = endMillis ?: SalaryCalculator.computeExitQuarterOptions(savedAt, settings.clockOutUnitMinutes).second
+        if (recognizedEnd <= 0L || recognizedEnd > savedAt) return null
+        // A floored departure may precede a rounded-up arrival. Keep both times for the record
+        // (pay is zero) while rejecting malformed or unrelated historic times.
+        if (recognizedEnd <= active.recognizedStartEpochMillis &&
+            (active.recognizedStartEpochMillis - recognizedEnd > 24 * 60 * 60_000L ||
+                recognizedEnd % 60_000L != 0L)
+        ) return null
         val record = WorkRecord(
             rawStartEpochMillis = active.rawStartEpochMillis,
             recognizedStartEpochMillis = active.recognizedStartEpochMillis,
-            endEpochMillis = endMillis,
+            endEpochMillis = recognizedEnd,
             isHoliday = active.isHoliday,
             breakMinutes = settings.defaultBreakMinutes,
             scheduledBreakMinutes = settings.defaultBreakMinutes

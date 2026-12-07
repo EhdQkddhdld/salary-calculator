@@ -511,6 +511,15 @@ export function snapClockInMillis(
   return localDateTimeToMillis(dateStr, Math.floor(ceilMin / 60), ceilMin % 60);
 }
 
+/** Round recognized clock-out down on the local clock, including seconds. */
+export function snapClockOutMillis(endMillis: number, unitMinutes = 15): number {
+  const unit = clamp(Math.trunc(unitMinutes) || 15, 5, 60);
+  const dt = new Date(endMillis);
+  const minutes = dt.getHours() * 60 + dt.getMinutes();
+  // Subtract the local-clock remainder to preserve the actual occurrence of a repeated DST hour.
+  return endMillis - (minutes % unit) * 60_000 - dt.getSeconds() * 1000 - dt.getMilliseconds();
+}
+
 /**
  * 퇴근 시각 기준, 사용자 설정 단위(기본 15분)와 질문 범위(기본 30분)만큼
  * 기본 후보(primarySlots)와 확장 시 보여줄 이전 후보(expandedSlots)를 오름차순 반환
@@ -527,19 +536,7 @@ export function computeClockOutOptions(
   const primaryCount = clamp(Math.floor(range / unit), 2, 8);
   const extraCount = clamp(Math.trunc(extraSlotCount), 0, 12);
 
-  const dt = new Date(referenceMillis);
-  const totalMin = dt.getHours() * 60 + dt.getMinutes();
-  const flooredMin = Math.floor(totalMin / unit) * unit;
-  const nearDate = new Date(
-    dt.getFullYear(),
-    dt.getMonth(),
-    dt.getDate(),
-    Math.floor(flooredMin / 60),
-    flooredMin % 60,
-    0,
-    0,
-  );
-  const nearSlotMillis = nearDate.getTime();
+  const nearSlotMillis = snapClockOutMillis(referenceMillis, unit);
   const stepMs = unit * 60_000;
 
   const primarySlots: number[] = [];
