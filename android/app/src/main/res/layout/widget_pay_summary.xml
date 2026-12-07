@@ -29,9 +29,8 @@
     <ProgressBar
         android:id="@+id/slim_tax_bar"
         style="?android:attr/progressBarStyleHorizontal"
-        android:layout_width="match_parent"
+        android:layout_width="56dp"
         android:layout_height="4dp"
-        android:layout_marginHorizontal="8dp"
         android:max="100"
         android:progress="100"
         android:progressDrawable="@drawable/widget_tax_progress"
