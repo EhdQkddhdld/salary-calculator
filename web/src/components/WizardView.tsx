@@ -1,13 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Calculator, ChevronDown } from 'lucide-react';
-import { calibrateFromContractAndPayslip } from '../domain/calculator';
+import { calculatePeriodSummary, deriveFromAnnualSalary, getBillingPeriod, localDateFromMillis } from '../domain/calculator';
 import { formatWon } from '../domain/formatters';
-import {
-  createEmptyCalibrationInput,
-  type PayslipCalibrationInput,
-  type PayslipCalibrationResult,
-  type SalarySettings,
-} from '../domain/models';
+import type { SalarySettings } from '../domain/models';
 import { DecimalInput, MoneyInput } from './FormControls';
 import { PayDisplayToggle } from './PayDisplayToggle';
 import { WIZARD_DRAFT_KEY } from '../storage/stateStore';
@@ -108,15 +103,7 @@ export function WizardView({
   // Both the inline forecast and the report use the same annual-only input.
   const quickEstimate = useMemo(() => {
     if (annualSalary <= 0) return null;
-    const input: PayslipCalibrationInput = {
-      ...createEmptyCalibrationInput(),
-      annualSalary,
-      annualDivisor: effectiveDivisor,
-      dependentsCount: currentSettings.dependentsCount,
-      children8to20Count: currentSettings.children8to20Count,
-      nonTaxableMonthly: currentSettings.nonTaxableMonthly,
-    };
-    return createAnnualForecast(input, currentSettings);
+    return createAnnualForecast({ annualSalary, annualDivisor: effectiveDivisor }, currentSettings);
   }, [annualSalary, effectiveDivisor, currentSettings]);
 
   const handleQuickEstimate = () => {
@@ -128,7 +115,7 @@ export function WizardView({
       <CalibrationReport
         result={result}
         showAfterTax={showAfterTax}
-        onApply={() => onApplySettings(result.res.derivedSettings)}
+        onApply={() => onApplySettings(result.settings)}
       />
     </div>
   );
@@ -175,8 +162,8 @@ export function WizardView({
             <div aria-live="polite" className="tabular-nums text-xs font-medium text-sky-300">
               {effectiveDivisor}분할 기준 · {showAfterTax ? '월 예상 실수령' : '월 세전'}{' '}
               {formatWon(showAfterTax
-                ? quickEstimate.res.zeroOvertimeNetPay
-                : quickEstimate.res.contractMonthlyBase)}
+                ? quickEstimate.monthlyNet
+                : quickEstimate.monthlyGross)}
             </div>
           )}
           <DivisorChips
@@ -303,8 +290,10 @@ function DivisorChips({
 }
 
 interface WizardResult {
-  res: PayslipCalibrationResult;
-  canApply: boolean;
+  settings: SalarySettings;
+  monthlyGross: number;
+  monthlyNet: number;
+  usesExistingHourlyWage: boolean;
 }
 
 export function comparePayslipTotals(
@@ -321,18 +310,26 @@ export function comparePayslipTotals(
 }
 
 export function createAnnualForecast(
-  input: Pick<PayslipCalibrationInput, 'annualSalary' | 'annualDivisor' | 'dependentsCount' | 'children8to20Count' | 'nonTaxableMonthly'>,
+  input: Pick<SalarySettings, 'annualSalary' | 'annualDivisor'>,
   currentSettings: SalarySettings,
 ): WizardResult {
-  const res = calibrateFromContractAndPayslip({
-    ...createEmptyCalibrationInput(),
-    annualSalary: input.annualSalary,
-    annualDivisor: input.annualDivisor,
-    dependentsCount: input.dependentsCount,
-    children8to20Count: input.children8to20Count,
-    nonTaxableMonthly: input.nonTaxableMonthly,
-  }, currentSettings);
-  return { res, canApply: !currentSettings.isConfigured };
+  const annualDivisor = Math.min(24, Math.max(1, Math.trunc(input.annualDivisor) || 12));
+  const annualSalary = Math.max(0, Math.round(input.annualSalary));
+  const { monthlyBase, hourlyWage } = deriveFromAnnualSalary(annualSalary, annualDivisor, currentSettings.nonTaxableMonthly);
+  const preservationAllowance = Math.min(monthlyBase, currentSettings.preservationAllowance);
+  const usesExistingHourlyWage = currentSettings.isConfigured;
+  const settings: SalarySettings = {
+    ...currentSettings,
+    isConfigured: true,
+    annualSalary,
+    annualDivisor,
+    baseSalary: monthlyBase - preservationAllowance,
+    preservationAllowance,
+    hourlyWage: usesExistingHourlyWage ? currentSettings.hourlyWage : hourlyWage,
+  };
+  const period = getBillingPeriod(localDateFromMillis(Date.now()), settings.periodStartDay);
+  const summary = calculatePeriodSummary([], period, settings);
+  return { settings, monthlyGross: summary.grossPay, monthlyNet: summary.netPay, usesExistingHourlyWage };
 }
 
 function CalibrationReport({
@@ -344,7 +341,7 @@ function CalibrationReport({
   showAfterTax: boolean;
   onApply: () => void;
 }) {
-  const { res } = result;
+  const { settings } = result;
   return (
     <section aria-labelledby="wizard-result-title" className="rounded-2xl bg-[#0a1f24] p-4 ring-1 ring-emerald-500/50">
       <div className="flex items-center gap-2">
@@ -353,56 +350,44 @@ function CalibrationReport({
       </div>
       <p className="app-help mt-2">연봉과 분할 기준에 따른 추정치예요. 명세서 수치는 반영하지 않았어요.</p>
       <div className="mt-3 space-y-2 text-xs">
-        <ReportRow label="월 고정 기본임금" value={formatWon(res.payslipFixedBase)} bold />
+        <ReportRow label="월 고정 기본임금" value={formatWon(result.monthlyGross)} bold />
         <ReportRow
-          label="산출된 통상시급 (1.0배)"
-          value={`${res.derivedHourlyWage.toLocaleString('ko-KR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}원`}
+          label={result.usesExistingHourlyWage ? "현재 적용 시급 (세전)" : "예상 시급 (세전)"}
+          value={`${settings.hourlyWage.toLocaleString('ko-KR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}원`}
           bold
           valueClass="text-emerald-400"
         />
         <ReportRow
           label="  · 시급 산출 방식"
-          value="표준 월 209h 기준"
+          value={result.usesExistingHourlyWage ? "기존 시급 유지" : "표준 월 209h 기준"}
         />
-        <ReportRow label="소득세 계산 기준" value={`${res.matchedWithholdingPercent}% (기본값)`} valueClass="text-sky-300" />
+        <ReportRow label="소득세 계산 기준" value={`${settings.taxWithholdingPercent}% (현재 설정)`} valueClass="text-sky-300" />
         <ReportRow
           label="고용보험 요율"
-          value={`${(res.detectedEmploymentRate * 100).toFixed(2)}%`}
+          value={`${(settings.employmentInsuranceRate * 100).toFixed(2)}%`}
         />
 
         <div className="my-2 border-t border-emerald-900/60" />
 
         <ReportRow
-          label={showAfterTax ? '월 예상 실수령 (잔업 없음)' : '월 세전 예상액 (잔업 없음)'}
-          value={formatWon(showAfterTax ? res.zeroOvertimeNetPay : res.zeroOvertimeGrossPay)}
+          label={showAfterTax ? '월 예상 실수령' : '월 세전 예상액'}
+          value={formatWon(showAfterTax ? result.monthlyNet : result.monthlyGross)}
           bold
           valueClass="text-sky-300"
         />
-        <ReportRow
-          label={`상여 0.5개월 포함 예상 (${showAfterTax ? '세후' : '세전'})`}
-          value={formatWon(showAfterTax ? res.halfMonthBonusNetPay : res.halfMonthBonusGrossPay)}
-          valueClass="text-amber-300"
-        />
       </div>
 
-      {res.warnings.length > 0 && (
-        <ul className="mt-3 space-y-1 border-t border-emerald-900/60 pt-2.5 text-[11px] text-rose-300">
-          {res.warnings.map((w, i) => (
-            <li key={i}>• {w}</li>
-          ))}
-        </ul>
+      {result.usesExistingHourlyWage && (
+        <p className="app-help mt-3">저장하면 연봉·분할수와 월 고정급만 바뀝니다. 기존 시급과 공제 설정은 그대로예요.</p>
       )}
-
-      {result.canApply && (
       <button
         id="btn-wizard-apply"
         type="button"
         onClick={onApply}
         className="mt-4 w-full rounded-xl bg-emerald-500 py-3 text-sm font-bold text-slate-950 transition hover:bg-emerald-400"
       >
-        이 예상 설정으로 시작하기
+        예상급여 저장하기
       </button>
-      )}
     </section>
   );
 }

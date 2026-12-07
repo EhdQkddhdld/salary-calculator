@@ -1,8 +1,16 @@
-export const WEB_VERSION = '2.2.32';
+export const WEB_VERSION = '2.2.33';
 
 export const PATCH_HISTORY = [
   {
     version: WEB_VERSION,
+    title: '예상급여 저장 다시 제공',
+    items: [
+      '예상급여 보기에서 연봉·분할수·월 고정급을 저장할 수 있어요. 이전에 설정한 시급과 공제는 그대로 유지돼요.',
+      '예상급여 결과에서 상여 포함 항목과 잔업 없음 문구를 정리했어요.',
+    ],
+  },
+  {
+    version: '2.2.32',
     title: '명세서 검산을 두 칸으로 정리',
     items: [
       '직전 명세서의 지급총액과 공제총액만 입력하면 실수령액을 바로 확인할 수 있어요.',

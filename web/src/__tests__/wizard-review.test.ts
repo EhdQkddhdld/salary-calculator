@@ -29,15 +29,15 @@ describe('wizard figures and payslip evidence', () => {
       overtimePay: 1_000_000, overtimeHours: 50, incomeTax: 700_000 };
     const forecast = createAnnualForecast(slip, settings);
     expect(forecast).toEqual(createAnnualForecast(annualOnly, settings));
-    expect(forecast.res.payslipFixedBase).toBe(3_000_000);
-    expect(forecast.res.usedOvertimeReverseCalc).toBe(false);
+    expect(forecast.monthlyGross).toBe(3_000_000);
+    expect(forecast.settings.hourlyWage).toBe(14_354.07);
   });
 
   it('shows the selected split and uses the same gross/net preview figures as the annual-only report', () => {
     const configured = { ...settings, annualSalary: 39_000_000, annualDivisor: 13 };
     const expected = createAnnualForecast({
       ...annualOnly, annualSalary: configured.annualSalary, annualDivisor: 13,
-    }, configured).res;
+    }, configured);
     const render = (showAfterTax: boolean) => renderToStaticMarkup(createElement(WizardView, {
       currentSettings: configured, showAfterTax, onShowAfterTaxChange: () => {},
       displayedMonthlyPay: 0, displayedHourlyWage: '0원', onApplySettings: () => {},
@@ -45,11 +45,22 @@ describe('wizard figures and payslip evidence', () => {
     const before = render(false), after = render(true);
     for (const divisor of [12, 13, 14, 16]) expect(before).toContain(`>${divisor}분할<`);
     expect(before).toContain('13분할 기준 · 월 세전');
-    expect(before).toContain(formatWon(expected.contractMonthlyBase));
+    expect(before).toContain(formatWon(expected.monthlyGross));
     expect(after).toContain('13분할 기준 · 월 예상 실수령');
-    expect(after).toContain(formatWon(expected.zeroOvertimeNetPay));
-    expect(expected.zeroOvertimeNetPay).toBeLessThan(expected.zeroOvertimeGrossPay);
-    expect(expected.halfMonthBonusNetPay).toBeLessThan(expected.halfMonthBonusGrossPay);
+    expect(after).toContain(formatWon(expected.monthlyNet));
+    expect(expected.monthlyNet).toBeLessThan(expected.monthlyGross);
+  });
+
+  it('saves updated annual pay while preserving a configured hourly wage and deductions', () => {
+    const configured = { ...settings, isConfigured: true, hourlyWage: 17_411,
+      taxCalibrationFactor: 1.14, healthInsuranceBase: 120_000, useAutoInsurance: false,
+      preservationAllowance: 500_000, defaultBreakMinutes: 90 };
+    const report = createAnnualForecast({ annualSalary: 39_000_000, annualDivisor: 13 }, configured);
+    expect(report.usesExistingHourlyWage).toBe(true);
+    expect(report.settings).toEqual({
+      ...configured, annualSalary: 39_000_000, annualDivisor: 13, baseSalary: 2_500_000,
+    });
+    expect(report.monthlyGross).toBe(3_000_000);
   });
 
   it('puts the quick forecast button before the collapsed optional detail', () => {
