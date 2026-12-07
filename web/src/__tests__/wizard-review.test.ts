@@ -2,7 +2,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../App';
-import { comparePayslipTotals, createAnnualForecast, WizardView } from '../components/WizardView';
+import { comparePayslipTotals, createAnnualForecast, verifyPayslipAgainstAnnual, WizardView } from '../components/WizardView';
 import { formatWon } from '../domain/formatters';
 import { createDefaultSalarySettings, createEmptyCalibrationInput } from '../domain/models';
 import { createInitialAppState, serializeStateJson } from '../storage/stateStore';
@@ -66,6 +66,37 @@ describe('wizard figures and payslip evidence', () => {
     expect(report.monthlyGross).toBe(3_000_000);
   });
 
+  it('verifies payslip fixed base and allowance implied hours without altering hourly wage', () => {
+    const forecast = createAnnualForecast({ annualSalary: 36_000_000, annualDivisor: 12 }, settings);
+    const check = verifyPayslipAgainstAnnual(
+      {
+        grossPay: 3_500_000,
+        totalDeduction: 400_000,
+        overtimePay: 215_311, // ~10.0h at 14,354.07 * 1.5
+        nightPay: 71_770, // ~10.0h at 14,354.07 * 0.5
+        holidayPay: 107_656, // ~5.0h at 14,354.07 * 1.5
+        holidayOvertimePay: 105_263, // ~3.7h at 14,354.07 * 2.0
+      },
+      forecast,
+      settings,
+    );
+    expect(check.status).toBe('match');
+    expect(check.payslipNet).toBe(3_100_000);
+    expect(check.payslipFixedBase).toBe(3_000_000);
+    expect(check.fixedBaseDiff).toBe(0);
+    expect(check.impliedHours.overtime).toBe(10);
+    expect(check.impliedHours.night).toBe(10);
+    expect(check.impliedHours.holiday).toBe(5);
+    expect(check.impliedHours.holidayOvertime).toBe(3.7);
+
+    const invalid = verifyPayslipAgainstAnnual(
+      { grossPay: 1_000_000, totalDeduction: 100_000, overtimePay: 1_200_000, nightPay: 0, holidayPay: 0, holidayOvertimePay: 0 },
+      forecast,
+      settings,
+    );
+    expect(invalid.status).toBe('invalid_allowance');
+  });
+
   it('puts the quick forecast button before the collapsed optional detail', () => {
     const html = renderToStaticMarkup(
       createElement(WizardView, {
@@ -83,11 +114,14 @@ describe('wizard figures and payslip evidence', () => {
     expect(html).not.toMatch(/<details[^>]+\sopen(?:\s|=|>)/);
     expect(html).toContain('명세서로 정밀 검산');
     const detail = html.split('<details')[1].split('</details>')[0];
-    expect(detail.match(/<input type="text"/g)).toHaveLength(2);
+    expect(detail.match(/<input type="text"/g)).toHaveLength(6);
     expect(detail).toContain('지급총액 (원)');
     expect(detail).toContain('공제총액 (원)');
+    expect(detail).toContain('연장수당 (원)');
+    expect(detail).toContain('야간수당 (원)');
+    expect(detail).toContain('휴일수당 (원)');
+    expect(detail).toContain('휴일연장수당 (원)');
     expect(detail).not.toContain('역산');
-    expect(detail).not.toContain('급여 프로필로 저장하기');
   });
 });
 

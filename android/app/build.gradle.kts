@@ -11,8 +11,8 @@ android {
         applicationId = "com.salarycalc.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 42
-        versionName = "2.2.34"
+        versionCode = 43
+        versionName = "2.2.35"
 
         buildConfigField(
             "String",
