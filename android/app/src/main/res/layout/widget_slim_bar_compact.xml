@@ -3,50 +3,54 @@
     android:id="@+id/widget_slim_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
+    android:minHeight="44dp"
     android:background="@drawable/widget_bg"
     android:gravity="center_vertical"
     android:orientation="horizontal"
-    android:paddingStart="6dp"
-    android:paddingEnd="6dp">
+    android:paddingStart="3dp"
+    android:paddingEnd="3dp">
 
-    <!-- 한 줄 높이 안에서 새로고침과 상태를 타이머 위에 두어 금액 칸의 폭을 유지한다. -->
+    <!-- 왼쪽: 원형 새로고침 -->
+    <TextView
+        android:id="@+id/slim_refresh_btn"
+        android:layout_width="22dp"
+        android:layout_height="44dp"
+        android:background="@drawable/widget_notif_refresh_target"
+        android:clickable="true"
+        android:focusable="true"
+        android:gravity="center"
+        android:text="↻"
+        android:textColor="#CBD5E1"
+        android:textSize="15sp"
+        android:textStyle="bold" />
+
+    <!-- 새로고침 옆: 상태 배지 + 1초 타이머 -->
     <LinearLayout
         android:id="@+id/slim_timer_area"
-        android:layout_width="76dp"
+        android:layout_width="wrap_content"
         android:layout_height="wrap_content"
+        android:layout_marginStart="2dp"
         android:gravity="center_horizontal"
         android:orientation="vertical">
 
-        <LinearLayout
+        <TextView
+            android:id="@+id/slim_status_badge"
             android:layout_width="wrap_content"
-            android:layout_height="20dp"
-            android:gravity="center_vertical"
-            android:orientation="horizontal">
-
-            <TextView
-                android:id="@+id/slim_refresh_btn"
-                android:layout_width="30dp"
-                android:layout_height="20dp"
-                android:background="@drawable/widget_refresh_circle"
-                android:clickable="true"
-                android:focusable="true"
-                android:gravity="center"
-                android:includeFontPadding="false"
-                android:text="↻"
-                android:textColor="#94A3B8"
-                android:textSize="14sp"
-                android:textStyle="bold" />
-
-            <ImageView
-                android:id="@+id/slim_status_dot"
-                android:layout_width="9dp"
-                android:layout_height="9dp"
-                android:layout_marginStart="6dp"
-                android:src="@drawable/widget_dot_idle" />
-        </LinearLayout>
+            android:layout_height="wrap_content"
+            android:background="@drawable/widget_badge_idle"
+            android:paddingStart="5dp"
+            android:paddingTop="1dp"
+            android:paddingEnd="5dp"
+            android:paddingBottom="1dp"
+            android:singleLine="true"
+            android:includeFontPadding="false"
+            android:text="퇴근"
+            android:textColor="#D1D5DB"
+            android:textSize="13sp"
+            android:textStyle="bold" />
 
         <FrameLayout
-            android:layout_width="match_parent"
+            android:layout_width="64dp"
             android:layout_height="wrap_content"
             android:layout_marginTop="1dp">
 
@@ -54,13 +58,13 @@
                 android:id="@+id/slim_chronometer"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:ellipsize="end"
                 android:fontFamily="monospace"
                 android:gravity="center"
                 android:includeFontPadding="false"
                 android:singleLine="true"
-                android:ellipsize="end"
                 android:textColor="#93C5FD"
-                android:textSize="14sp"
+                android:textSize="13sp"
                 android:textStyle="bold"
                 android:visibility="invisible" />
 
@@ -68,24 +72,24 @@
                 android:id="@+id/slim_timer_idle"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:ellipsize="end"
                 android:fontFamily="monospace"
                 android:gravity="center"
                 android:includeFontPadding="false"
                 android:singleLine="true"
-                android:ellipsize="end"
                 android:text="00:00:00"
                 android:textColor="#94A3B8"
-                android:textSize="14sp"
+                android:textSize="13sp"
                 android:textStyle="bold" />
         </FrameLayout>
     </LinearLayout>
 
     <include layout="@layout/widget_pay_summary" />
 
-    <!-- 오른쪽: 큼직한 출근/퇴근 버튼 -->
+    <!-- 오른쪽: 높이는 44dp 유지, 상태에 따라 출근 또는 퇴근 -->
     <TextView
         android:id="@+id/slim_action_button"
-        android:layout_width="48dp"
+        android:layout_width="44dp"
         android:layout_height="44dp"
         android:background="@drawable/widget_btn_clock_in"
         android:clickable="true"
@@ -93,6 +97,6 @@
         android:gravity="center"
         android:text="출근"
         android:textColor="#FFFFFF"
-        android:textSize="14sp"
+        android:textSize="13sp"
         android:textStyle="bold" />
 </LinearLayout>

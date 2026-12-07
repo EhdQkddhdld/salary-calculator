@@ -179,25 +179,23 @@ class SlimBarWidgetProvider : AppWidgetProvider() {
                 active?.isHoliday == true -> "휴일 근무"
                 else -> "근무 중"
             }
-            if (compact) {
-                views.setContentDescription(R.id.slim_status_dot, status)
-                views.setImageViewResource(R.id.slim_status_dot, when {
-                    !working -> R.drawable.widget_dot_idle
-                    !started -> R.drawable.widget_dot_pending
-                    active?.isHoliday == true -> R.drawable.widget_dot_holiday
-                    else -> R.drawable.widget_dot_working
-                })
-            } else {
-                views.setTextViewText(R.id.slim_status_badge, status)
-                views.setInt(
-                    R.id.slim_status_badge, "setBackgroundResource",
-                    if (working) R.drawable.widget_badge_working else R.drawable.widget_badge_idle
-                )
+            val badge = when {
+                !working -> "퇴근"
+                !started -> "대기"
+                active?.isHoliday == true -> "휴일"
+                else -> "근무"
             }
+            views.setTextViewText(R.id.slim_status_badge, badge)
+            views.setContentDescription(R.id.slim_status_badge, status)
+            views.setTextColor(R.id.slim_status_badge, if (working) 0xFFDCFCE7.toInt() else 0xFFD1D5DB.toInt())
+            views.setInt(
+                R.id.slim_status_badge, "setBackgroundResource",
+                if (working) R.drawable.widget_badge_working else R.drawable.widget_badge_idle
+            )
             views.setTextViewText(R.id.slim_action_button, if (working) "퇴근" else "출근")
             views.setInt(
                 R.id.slim_action_button, "setBackgroundResource",
-                if (working) R.drawable.widget_btn_clock_out else R.drawable.widget_btn_clock_in
+                if (working) R.drawable.notif_btn_clock_out else R.drawable.widget_btn_clock_in
             )
 
             val elapsedBase = if (started && active != null) {
