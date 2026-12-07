@@ -326,7 +326,7 @@ export function SettingsView({
               <div className="flex items-start gap-2 text-xs">
                 <MapPin
                   className={`h-4 w-4 shrink-0 ${
-                    locStatus.hasWorkplace ? 'text-emerald-400' : 'text-slate-500'
+                    locStatus.hasWorkplace ? 'text-emerald-400' : 'text-slate-400'
                   }`}
                 />
                 <div>
@@ -1110,7 +1110,7 @@ export function SettingsView({
       </button>
 
       {/* 앱 환경 정보 & 비영리 저작권 푸터 */}
-      <div className="space-y-1 px-1 pb-2 text-xs text-slate-500">
+      <div className="space-y-1 px-1 pb-2 text-xs text-slate-400">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-1.5">
             <Smartphone className="h-3.5 w-3.5" />
@@ -1121,7 +1121,7 @@ export function SettingsView({
         <div className="text-[11px] text-slate-600">
           © 2026 EhdQkddhdld · 비영리 개인 사용 전용 (상업적 이용 금지)
         </div>
-        <div className="text-[11px] text-slate-500">made by 충전실 마스터이</div>
+        <div className="text-[11px] text-slate-400">made by 충전실 마스터이</div>
       </div>
 
       {showApplyBreakSchedule && recordsWithDifferentBreaks.length > 0 && (

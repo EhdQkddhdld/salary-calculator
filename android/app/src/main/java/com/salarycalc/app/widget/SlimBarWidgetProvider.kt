@@ -107,7 +107,9 @@ class SlimBarWidgetProvider : AppWidgetProvider() {
                     )
                 )
             } else {
-                buildViews(context, snap, compact = false)
+                val width = appWidgetManager.getAppWidgetOptions(appWidgetId)
+                    .getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH)
+                buildViews(context, snap, compact = width < WIDE_MIN_WIDTH_DP)
             }
             appWidgetManager.updateAppWidget(appWidgetId, views)
         }

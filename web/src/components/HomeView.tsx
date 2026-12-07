@@ -301,7 +301,7 @@ export function HomeView({
                       />
                     </div>
                     {liveGross > 0 && (
-                      <div className="mt-1 flex items-center justify-between tabular-nums text-[10px]">
+                      <div className="mt-1 flex items-center justify-between tabular-nums text-caption">
                         <span className="text-emerald-400">실수령 {liveNetPct}%</span>
                         <span className="text-rose-400">세금·공제 {liveTaxPct}%</span>
                       </div>
@@ -374,7 +374,7 @@ export function HomeView({
               {activeSession ? '인정 출근 시각 변경' : '출근 시각 빠른 지정'}
             </span>
             <span
-              className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold tabular-nums ${
+              className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-caption font-semibold tabular-nums ${
                 isNightNow
                   ? 'bg-amber-500/20 text-amber-300 ring-1 ring-amber-400/40'
                   : 'bg-slate-800/90 text-slate-400'
@@ -403,7 +403,7 @@ export function HomeView({
                 >
                   <div className="tabular-nums text-xs font-bold">{p.label}</div>
                   <div
-                    className={`text-[10px] ${isSelected ? 'text-sky-300' : 'text-slate-400'}`}
+                    className={`text-caption ${isSelected ? 'text-sky-300' : 'text-slate-400'}`}
                   >
                     {p.sub}
                   </div>
@@ -428,7 +428,7 @@ export function HomeView({
                     {isCustomActive ? activeRecLabel : '직접'}
                   </div>
                   <div
-                    className={`text-[10px] ${isCustomActive ? 'text-amber-300' : 'text-slate-400'}`}
+                    className={`text-caption ${isCustomActive ? 'text-amber-300' : 'text-slate-400'}`}
                   >
                     새벽·야간
                   </div>
@@ -522,7 +522,7 @@ export function HomeView({
               style={{ width: `${weeklyOtPct}%` }}
             />
           </div>
-          <div className="mt-1.5 flex items-center justify-between tabular-nums text-[10px] text-slate-400">
+          <div className="mt-1.5 flex items-center justify-between tabular-nums text-caption text-slate-400">
             <span>주 52h 기준 · 기본 {+weeklyBaseHours.toFixed(2)}h</span>
             <span className={weeklyOtOver > 0 ? 'font-bold text-rose-400' : 'text-slate-300'}>
               {weeklyOtOver > 0
@@ -689,7 +689,7 @@ function CustomStartTimeModal({
                   }`}
                 >
                   <div className="tabular-nums text-xs font-bold">{c.label}</div>
-                  <div className="text-[10px] text-slate-400">{c.sub}</div>
+                  <div className="text-caption text-slate-400">{c.sub}</div>
                 </button>
               );
             })}
@@ -778,7 +778,7 @@ function ManualClockOutModal({
             {dayPrefix}
             {formatTime(slotMillis)}
           </span>
-          <span className="text-[10px] font-semibold text-rose-300">퇴근</span>
+          <span className="text-caption font-semibold text-rose-300">퇴근</span>
         </div>
         {shift && preview?.shift ? (
           <div className="mt-1 tabular-nums text-[11px] text-slate-300">
@@ -790,7 +790,7 @@ function ManualClockOutModal({
             <div className="text-slate-400">이번 주 <span data-clockout-week-pay>{formatWon(showAfterTax ? preview.week.netPay : preview.week.gross)}</span></div>
           </div>
         ) : (
-          <div className="mt-1 text-[10px] text-slate-500">{isBeforeStart ? '출근 시각 이전' : '아직 지나지 않은 시각'}</div>
+          <div className="mt-1 text-caption text-slate-400">{isBeforeStart ? '출근 시각 이전' : '아직 지나지 않은 시각'}</div>
         )}
       </button>
     );

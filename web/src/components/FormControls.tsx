@@ -29,7 +29,7 @@ export function MoneyInput({
       <div className="flex items-baseline justify-between gap-2">
         <label className="block text-[11px] font-medium text-slate-400">{label}</label>
         {readable && (
-          <span className="truncate text-[10px] font-semibold text-sky-400/90">{readable}</span>
+          <span className="truncate text-caption font-semibold text-sky-400/90">{readable}</span>
         )}
       </div>
       <input

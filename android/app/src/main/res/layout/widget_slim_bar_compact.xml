@@ -11,9 +11,9 @@
     android:gravity="center_vertical"
     android:orientation="horizontal"
     android:paddingLeft="12dp"
-    android:paddingTop="8dp"
+    android:paddingTop="1dp"
     android:paddingRight="10dp"
-    android:paddingBottom="8dp">
+    android:paddingBottom="1dp">
 
     <!-- 왼쪽: 원형 새로고침 -->
     <TextView
@@ -91,8 +91,8 @@
         android:id="@+id/slim_body_area"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
-        android:layout_marginStart="8dp"
-        android:layout_marginEnd="8dp"
+        android:layout_marginStart="4dp"
+        android:layout_marginEnd="4dp"
         android:layout_weight="1"
         android:gravity="center"
         android:orientation="vertical">
@@ -105,22 +105,27 @@
 
             <TextView
                 android:id="@+id/slim_amount"
-                android:layout_width="88dp"
-                android:layout_height="wrap_content"
-                android:singleLine="true"
+                android:layout_width="0dp"
+                android:layout_weight="1"
+                android:layout_height="24dp"
+                android:maxLines="1"
+                android:autoSizeTextType="uniform"
+                android:autoSizeMinTextSize="8sp"
+                android:autoSizeMaxTextSize="22sp"
+                android:autoSizeStepGranularity="1sp"
+                android:includeFontPadding="false"
                 android:text="0원"
                 android:textColor="#FFFFFF"
                 android:textSize="22sp"
                 android:textStyle="bold"
                 android:gravity="center"
-                android:fontFeatureSettings="'tnum'"
-                android:ellipsize="end" />
+                android:fontFeatureSettings="'tnum'" />
 
             <TextView
                 android:id="@+id/slim_rate"
                 android:layout_width="52dp"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="8dp"
+                android:layout_marginStart="4dp"
                 android:ellipsize="end"
                 android:singleLine="true"
                 android:text="+0.00원/초"
@@ -135,7 +140,7 @@
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
+            android:layout_marginTop="2dp"
             android:gravity="center"
             android:orientation="horizontal">
 
@@ -154,9 +159,13 @@
             <TextView
                 android:id="@+id/slim_sub"
                 android:layout_width="85dp"
-                android:layout_height="wrap_content"
-                android:ellipsize="end"
-                android:singleLine="true"
+                android:layout_height="16dp"
+                android:autoSizeTextType="uniform"
+                android:autoSizeMinTextSize="8sp"
+                android:autoSizeMaxTextSize="14sp"
+                android:autoSizeStepGranularity="1sp"
+                android:maxLines="1"
+                android:includeFontPadding="false"
                 android:text="누적 0원"
                 android:textColor="#34D399"
                 android:textSize="12sp"
@@ -169,7 +178,7 @@
     <!-- 오른쪽: 큼직한 출근/퇴근 버튼 -->
     <TextView
         android:id="@+id/slim_action_button"
-        android:layout_width="64dp"
+        android:layout_width="48dp"
         android:layout_height="44dp"
         android:background="@drawable/widget_btn_clock_in"
         android:clickable="true"

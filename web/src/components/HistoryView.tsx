@@ -71,6 +71,7 @@ export function HistoryView({
   const [deleteTargetId, setDeleteTargetId] = useState<string | null>(null);
 
   const [showDetails, setShowDetails] = useState(false);
+  const [deletedAdjustment, setDeletedAdjustment] = useState<PeriodAdjustment | null>(null);
   const [showAdjModal, setShowAdjModal] = useState(false);
   const todayStr = pay.today;
   const period = useMemo(
@@ -144,7 +145,7 @@ export function HistoryView({
             }`}
           >
             <div className="text-[11px] font-bold">이번 정산</div>
-            <div className="mt-0.5 tabular-nums text-[10px] opacity-80">
+            <div className="mt-0.5 tabular-nums text-caption opacity-80">
               {currentPeriod.startDate.slice(5)} ~ {currentPeriod.endDate.slice(5)}
             </div>
           </button>
@@ -158,7 +159,7 @@ export function HistoryView({
             }`}
           >
             <div className="text-[11px] font-bold">지난 정산</div>
-            <div className="mt-0.5 tabular-nums text-[10px] opacity-80">
+            <div className="mt-0.5 tabular-nums text-caption opacity-80">
               {prevPeriod.startDate.slice(5)} ~ {prevPeriod.endDate.slice(5)}
             </div>
           </button>
@@ -219,7 +220,7 @@ export function HistoryView({
                   style={{ width: `${dedRatioPct}%` }}
                 />
               </div>
-              <div className="mt-1 flex items-center justify-between text-[10px] text-slate-400 tabular-nums">
+              <div className="mt-1 flex items-center justify-between text-caption text-slate-400 tabular-nums">
                 <span>실수령 {netRatioPct}%</span>
                 <span>비례 공제 {dedRatioPct}%</span>
               </div>
@@ -286,7 +287,7 @@ export function HistoryView({
 
             <div className="flex items-center justify-between">
               <h3 className="text-xs font-bold text-slate-200">누적 비례 공제 내역</h3>
-              <span className="text-[10px] text-slate-400">
+              <span className="text-caption text-slate-400">
                 {settings.useSimplifiedTaxTable
                   ? `2026 간이세액표 ${settings.taxWithholdingPercent}% 비례`
                   : `고정세율 ${(settings.incomeTaxRate * 100).toFixed(2)}% 비례`}
@@ -337,9 +338,12 @@ export function HistoryView({
       </section>
 
       {/* 정산 기간별 상여 · 기타 수당/공제 */}
-      <section className="rounded-2xl bg-[#111827] p-4 ring-1 ring-white/8">
-        <div className="flex items-center justify-between">
-          <h2 className="text-sm font-bold text-slate-100">기간 상여 · 기타 수당/공제</h2>
+      <details className="group rounded-2xl bg-[#111827] p-4 ring-1 ring-white/8">
+        <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 text-sm font-bold text-slate-100">
+          <span>기간 상여 · 기타 수당/공제 <span className="text-sky-300">{periodAdjustments.length}건</span></span>
+          <ChevronDown aria-hidden="true" className="size-4 group-open:rotate-180" />
+        </summary>
+        <div className="mt-2 flex justify-end">
           <button
             id="btn-add-adjustment"
             type="button"
@@ -377,7 +381,7 @@ export function HistoryView({
               >
                 <div className="min-w-0">
                   <div className="truncate font-semibold text-slate-200">{adj.label}</div>
-                  <div className="text-[10px] text-slate-400">
+                  <div className="text-caption text-slate-400">
                     {adj.amount >= 0
                       ? adj.isTaxable
                         ? '과세 수당'
@@ -397,8 +401,11 @@ export function HistoryView({
                   <button
                     type="button"
                     aria-label="항목 삭제"
-                    onClick={() => onDeleteAdjustment(adj.id)}
-                    className="rounded-md p-1 text-slate-500 hover:bg-slate-800 hover:text-rose-400"
+                    onClick={() => {
+                      setDeletedAdjustment(adj);
+                      onDeleteAdjustment(adj.id);
+                    }}
+                    className="grid size-11 place-items-center rounded-md text-slate-400 hover:bg-slate-800 hover:text-rose-400"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
                   </button>
@@ -407,7 +414,16 @@ export function HistoryView({
             ))}
           </ul>
         )}
-      </section>
+        {deletedAdjustment?.periodKey === period.key && (
+          <div role="status" className="mt-3 flex items-center justify-between gap-2 text-xs text-slate-300">
+            <span>{deletedAdjustment.label} 삭제됨</span>
+            <button type="button" className="min-h-11 shrink-0 px-2 font-bold text-sky-300" onClick={() => {
+              onAddAdjustment(deletedAdjustment);
+              setDeletedAdjustment(null);
+            }}>실행 취소</button>
+          </div>
+        )}
+      </details>
 
       {showAdjModal && (
         <AddAdjustmentModal
@@ -501,7 +517,7 @@ export function HistoryView({
                         {formatDurationKorean(b.totalWorkedHours)}
                       </span>
                       {rec.isHoliday && (
-                        <span className="rounded-md bg-amber-500/20 px-1.5 py-0.5 text-[10px] font-bold text-amber-300">
+                        <span className="rounded-md bg-amber-500/20 px-1.5 py-0.5 text-caption font-bold text-amber-300">
                           휴일
                         </span>
                       )}
@@ -526,7 +542,7 @@ export function HistoryView({
                       type="button"
                       aria-label="기록 수정"
                       onClick={() => setModalMode({ editing: rec })}
-                      className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-800 hover:text-sky-300"
+                      className="grid size-11 place-items-center rounded-lg text-slate-400 hover:bg-slate-800 hover:text-sky-300"
                     >
                       <Pencil className="h-4 w-4" />
                     </button>
@@ -534,7 +550,7 @@ export function HistoryView({
                       type="button"
                       aria-label="기록 삭제"
                       onClick={() => setDeleteTargetId(rec.id)}
-                      className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-800 hover:text-rose-400"
+                      className="grid size-11 place-items-center rounded-lg text-slate-400 hover:bg-slate-800 hover:text-rose-400"
                     >
                       <Trash2 className="h-4 w-4" />
                     </button>
@@ -701,7 +717,7 @@ function HistoryCalendar({
       </div>
       <div className="grid grid-cols-7 gap-1 text-center">
         {['일', '월', '화', '수', '목', '금', '토'].map((day) => (
-          <span key={day} className="text-[10px] font-semibold text-slate-400">{day}</span>
+          <span key={day} className="text-caption font-semibold text-slate-400">{day}</span>
         ))}
         {Array.from({ length: monthDate.getDay() }, (_, index) => (
           <span key={index} aria-hidden="true" />
@@ -765,7 +781,7 @@ function RecordFormModal({
     initial ? formatTime(initial.endEpochMillis) : '17:30',
   );
   const [isHoliday, setIsHoliday] = useState(() =>
-    initial ? initial.isHoliday : isWeekend(todayLocalDateStr()),
+    initial ? initial.isHoliday : isWeekend(initialDate),
   );
   const [breakMinutes, setBreakMinutes] = useState(() =>
     initial ? initial.breakMinutes : settings.defaultBreakMinutes,
@@ -787,6 +803,7 @@ function RecordFormModal({
     ) {
       return { startMs: initial.recognizedStartEpochMillis, endMs: initial.endEpochMillis };
     }
+    if (!dateStr || !startTime || !endTime) return { startMs: NaN, endMs: NaN };
     const [sh, sm] = startTime.split(':').map(Number);
     const [eh, em] = endTime.split(':').map(Number);
     const startMs = localDateTimeToMillis(dateStr, sh || 0, sm || 0);
@@ -796,6 +813,7 @@ function RecordFormModal({
   }, [initial, dateStr, startTime, endTime]);
 
   const previewShift = useMemo(() => {
+    if (!Number.isFinite(startMs) || !Number.isFinite(endMs)) return null;
     const valued = valueRecord({
       id: initial?.id ?? 'draft', rawStartEpochMillis: startMs, recognizedStartEpochMillis: startMs,
       endEpochMillis: endMs, isHoliday, breakMinutes: draftBreakMinutes, scheduledBreakMinutes, memo: '',
@@ -805,6 +823,7 @@ function RecordFormModal({
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (!previewShift) return;
     onSave({
       id: initial?.id ?? generateId(),
       rawStartEpochMillis: initial ? initial.rawStartEpochMillis : startMs,
@@ -839,11 +858,11 @@ function RecordFormModal({
           <div>
             <label className="block text-[11px] font-medium text-slate-400">근무 날짜</label>
             <input
-              type="date"
+              type="date" required
               value={dateStr}
               onChange={(e) => {
                 setDateStr(e.target.value);
-                if (!initial) setIsHoliday(isWeekend(e.target.value));
+                if (!initial && e.target.value) setIsHoliday(isWeekend(e.target.value));
               }}
               className="mt-1 w-full rounded-xl bg-[#0b1120] px-3 py-2.5 text-sm text-white ring-1 ring-white/10"
             />
@@ -853,7 +872,7 @@ function RecordFormModal({
             <div>
               <label className="block text-[11px] font-medium text-slate-400">인정 출근 시각</label>
               <input
-                type="time"
+                type="time" required
                 value={startTime}
                 onChange={(e) => setStartTime(e.target.value)}
                 className="mt-1 w-full rounded-xl bg-[#0b1120] px-3 py-2.5 text-sm text-white ring-1 ring-white/10"
@@ -864,7 +883,7 @@ function RecordFormModal({
                 퇴근 시각 (익일 자동)
               </label>
               <input
-                type="time"
+                type="time" required
                 value={endTime}
                 onChange={(e) => setEndTime(e.target.value)}
                 className="mt-1 w-full rounded-xl bg-[#0b1120] px-3 py-2.5 text-sm text-white ring-1 ring-white/10"
@@ -916,6 +935,7 @@ function RecordFormModal({
               className="mt-1 w-full rounded-xl bg-[#0b1120] px-3 py-2.5 text-sm text-white ring-1 ring-white/10"
             />
           </div>
+          {previewShift ? <>
           <p aria-live="polite" className="text-xs tabular-nums text-slate-300">
             {isHoliday
               ? `휴일 ${formatHours(previewShift.b.holidayHours)} · 휴일 연장 ${formatHours(previewShift.b.holidayOvertimeHours)}`
@@ -937,16 +957,18 @@ function RecordFormModal({
               <strong className="font-bold text-emerald-400">
                 {showAfterTax ? '세후' : '세전'} {formatWon(showAfterTax ? previewShift.net : previewShift.gross)}
               </strong>
-              <span className="ml-1.5 text-[10px] text-slate-500">
+              <span className="ml-1.5 text-caption text-slate-400">
                 ({showAfterTax ? '세전' : '세후'} {formatWon(showAfterTax ? previewShift.gross : previewShift.net)})
               </span>
             </span>
           </div>
+          </> : <p role="status" className="text-sm text-amber-300">{!dateStr ? '근무 날짜' : !startTime ? '인정 출근 시각' : '퇴근 시각'}을 입력해 주세요.</p>}
         </div>
 
         <button
           type="submit"
-          className="mt-4 w-full rounded-xl bg-emerald-500 py-3 text-sm font-bold text-slate-950 hover:bg-emerald-400"
+          disabled={!previewShift}
+          className="mt-4 w-full rounded-xl bg-emerald-500 py-3 disabled:opacity-50 text-sm font-bold text-slate-950 hover:bg-emerald-400"
         >
           {initial ? '수정 내용 저장' : '기록 저장'}
         </button>
@@ -968,7 +990,7 @@ function SummaryLine({
 }) {
   return (
     <div className="flex items-center justify-between gap-2">
-      <span className={muted ? 'text-slate-500' : 'text-slate-400'}>{label}</span>
+      <span className={muted ? 'text-slate-400' : 'text-slate-400'}>{label}</span>
       <span className={`tabular-nums font-semibold ${muted ? 'text-slate-300' : valueClass}`}>
         {value}
       </span>

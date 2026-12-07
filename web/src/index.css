@@ -99,3 +99,10 @@ input[type='number'] {
 .settings-view .decimal-suffix-preview {
   font-size: 0.875rem;
 }
+
+/* Keep secondary labels legible across the four mobile screens. */
+@layer base {
+  p, label, summary { word-break: keep-all; overflow-wrap: anywhere; }
+  :focus-visible { outline: 2px solid #7dd3fc; outline-offset: 2px; }
+}
+@utility text-caption { font-size: 0.75rem; line-height: 1.4; }
