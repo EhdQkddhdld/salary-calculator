@@ -12,6 +12,7 @@ import {
   type WorkRecord,
   createDefaultSalarySettings,
   getFixedBaseTotal,
+  getPayslipExtraPay,
   getRegularHoursPerDay,
   getRecordedBreakSchedule,
 } from './models';
@@ -234,6 +235,7 @@ export function calibrateFromContractAndPayslip(
   currentSettings: SalarySettings = createDefaultSalarySettings(),
 ): PayslipCalibrationResult {
   const warnings: string[] = [];
+  const extraPay = getPayslipExtraPay(input);
   const safeDiv = clamp(Math.trunc(input.annualDivisor), 1, 24);
   const contractMonthlyBase =
     input.annualSalary > 0 ? Math.round(input.annualSalary / safeDiv) : 0;
@@ -247,7 +249,7 @@ export function calibrateFromContractAndPayslip(
     finalBaseSalary = contractMonthlyBase;
     finalPreservation = 0;
   } else if (input.grossPay > 0) {
-    finalBaseSalary = Math.max(0, Math.round(input.grossPay - input.overtimePay));
+    finalBaseSalary = Math.max(0, Math.round(input.grossPay - extraPay));
     finalPreservation = 0;
   } else {
     finalBaseSalary = 0;
@@ -266,12 +268,12 @@ export function calibrateFromContractAndPayslip(
   }
 
   const grossCheckDiff =
-    input.grossPay > 0 && (payslipFixedBase > 0 || input.overtimePay > 0)
-      ? input.grossPay - (payslipFixedBase + input.overtimePay)
+    input.grossPay > 0 && (payslipFixedBase > 0 || extraPay > 0)
+      ? input.grossPay - (payslipFixedBase + extraPay)
       : 0;
   if (Math.abs(grossCheckDiff) >= 100) {
     warnings.push(
-      `지급총액과 (기준급+보전수당+연장수당) 합계가 ${Math.abs(grossCheckDiff).toLocaleString('ko-KR')}원 다릅니다. 직전 달에 일회성 수당·상여가 포함됐거나 입력 오타가 있는지 확인해 주세요.`,
+      `지급총액과 (기준급+보전수당+연장·휴일·야간수당) 합계가 ${Math.abs(grossCheckDiff).toLocaleString('ko-KR')}원 다릅니다. 직전 달에 일회성 수당·상여가 포함됐거나 입력 오타가 있는지 확인해 주세요.`,
     );
   }
 
@@ -302,21 +304,18 @@ export function calibrateFromContractAndPayslip(
 
   let usedOvertimeReverseCalc: boolean;
   let derivedHourlyWage: number;
-  if (input.overtimePay > 0 && weightedExtraHours > 0) {
-    derivedHourlyWage = Math.round((input.overtimePay / weightedExtraHours) * 100.0) / 100.0;
+  if (extraPay > 0 && weightedExtraHours > 0) {
+    derivedHourlyWage = Math.round((extraPay / weightedExtraHours) * 100.0) / 100.0;
     usedOvertimeReverseCalc = true;
   } else {
-    const baseForHourly = Math.max(
-      0,
-      (finalBaseSalary > 0 ? finalBaseSalary : payslipFixedBase) - input.nonTaxableMonthly,
-    );
+    const baseForHourly = Math.max(0, payslipFixedBase - input.nonTaxableMonthly);
     derivedHourlyWage =
       baseForHourly > 0 ? Math.round((baseForHourly / 209.0) * 100.0) / 100.0 : 0;
     usedOvertimeReverseCalc = false;
   }
 
   const refGross =
-    input.grossPay > 0 ? input.grossPay : payslipFixedBase + input.overtimePay;
+    input.grossPay > 0 ? input.grossPay : payslipFixedBase + extraPay;
   const refTaxableGross = Math.max(0, refGross - input.nonTaxableMonthly);
 
   // 고용보험 요율 검증 (기본 0.9%, ±20원 이내면 표준 0.9% 유지)

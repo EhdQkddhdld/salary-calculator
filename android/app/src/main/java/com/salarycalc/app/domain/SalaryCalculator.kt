@@ -177,6 +177,7 @@ object SalaryCalculator {
         currentSettings: SalarySettings = SalarySettings()
     ): PayslipCalibrationResult {
         val warnings = mutableListOf<String>()
+        val extraPay = input.overtimePay.coerceAtLeast(0L) + input.holidayPay.coerceAtLeast(0L) + input.nightPay.coerceAtLeast(0L)
         val safeDiv = input.annualDivisor.coerceIn(1, 24)
         val contractMonthlyBase = if (input.annualSalary > 0L) {
             round(input.annualSalary.toDouble() / safeDiv).toLong()
@@ -194,7 +195,7 @@ object SalaryCalculator {
                 finalPreservation = 0L
             }
             input.grossPay > 0L -> {
-                finalBaseSalary = max(0L, input.grossPay - input.overtimePay)
+                finalBaseSalary = max(0L, input.grossPay - extraPay)
                 finalPreservation = 0L
             }
             else -> {
@@ -211,11 +212,11 @@ object SalaryCalculator {
             warnings.add("계약서 월 환산액과 명세서 고정급(기준급+보전수당) 사이에 ${abs(contractVsPayslipDiff)}원 차이가 있습니다. 분할 기준(÷12/÷13 등) 또는 추가 고정수당을 확인해 주세요.")
         }
 
-        val grossCheckDiff = if (input.grossPay > 0L && (payslipFixedBase > 0L || input.overtimePay > 0L)) {
-            input.grossPay - (payslipFixedBase + input.overtimePay)
+        val grossCheckDiff = if (input.grossPay > 0L && (payslipFixedBase > 0L || extraPay > 0L)) {
+            input.grossPay - (payslipFixedBase + extraPay)
         } else 0L
         if (abs(grossCheckDiff) >= 100L) {
-            warnings.add("지급총액과 (기준급+보전수당+연장수당) 합계가 ${abs(grossCheckDiff)}원 다릅니다. 직전 달에 일회성 수당·상여가 포함됐거나 입력 오타가 있는지 확인해 주세요.")
+            warnings.add("지급총액과 (기준급+보전수당+연장·휴일·야간수당) 합계가 ${abs(grossCheckDiff)}원 다릅니다. 직전 달에 일회성 수당·상여가 포함됐거나 입력 오타가 있는지 확인해 주세요.")
         }
 
         val sumDeductions = input.incomeTax + input.localIncomeTax +
@@ -237,16 +238,16 @@ object SalaryCalculator {
 
         val usedOvertimeReverseCalc: Boolean
         val derivedHourlyWage: Double
-        if (input.overtimePay > 0L && weightedExtraHours > 0.0) {
-            derivedHourlyWage = round((input.overtimePay.toDouble() / weightedExtraHours) * 100.0) / 100.0
+        if (extraPay > 0L && weightedExtraHours > 0.0) {
+            derivedHourlyWage = round((extraPay.toDouble() / weightedExtraHours) * 100.0) / 100.0
             usedOvertimeReverseCalc = true
         } else {
-            val baseForHourly = max(0L, (if (finalBaseSalary > 0L) finalBaseSalary else payslipFixedBase) - input.nonTaxableMonthly)
+            val baseForHourly = max(0L, payslipFixedBase - input.nonTaxableMonthly)
             derivedHourlyWage = if (baseForHourly > 0L) round((baseForHourly / 209.0) * 100.0) / 100.0 else 0.0
             usedOvertimeReverseCalc = false
         }
 
-        val refGross = if (input.grossPay > 0L) input.grossPay else (payslipFixedBase + input.overtimePay)
+        val refGross = if (input.grossPay > 0L) input.grossPay else (payslipFixedBase + extraPay)
         val refTaxableGross = max(0L, refGross - input.nonTaxableMonthly)
 
         // 고용보험 요율 검증 (기본 0.9%, ±20원 이내면 표준 0.9% 유지)

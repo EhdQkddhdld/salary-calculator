@@ -111,6 +111,8 @@ export interface PayslipCalibrationInput {
   baseSalary: number;
   preservationAllowance: number;
   overtimePay: number;
+  holidayPay?: number;
+  nightPay?: number;
   overtimeHours: number;
   nightHours: number;
   holidayHours: number;
@@ -125,6 +127,10 @@ export interface PayslipCalibrationInput {
   employmentInsurance: number;
   unionFee: number;
   nonTaxableMonthly: number;
+}
+
+export function getPayslipExtraPay(input: Pick<PayslipCalibrationInput, 'overtimePay' | 'holidayPay' | 'nightPay'>): number {
+  return Math.max(0, input.overtimePay) + Math.max(0, input.holidayPay ?? 0) + Math.max(0, input.nightPay ?? 0);
 }
 
 export function createEmptyCalibrationInput(settings?: SalarySettings): PayslipCalibrationInput {

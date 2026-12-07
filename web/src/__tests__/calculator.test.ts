@@ -274,6 +274,65 @@ describe('SalaryCalculator v1.3.0 Core Engine Parity', () => {
     expect(res.warnings).toHaveLength(0);
   });
 
+  it('treats itemized overtime, holiday and night allowances like the legacy combined payment', () => {
+    const input = {
+      ...createEmptyCalibrationInput(),
+      baseSalary: 2_090_000,
+      preservationAllowance: 410_000,
+      grossPay: 2_800_000,
+      overtimeHours: 12,
+      holidayHours: 4,
+      nightHours: 2,
+    };
+    const split = { overtimePay: 216_000, holidayPay: 72_000, nightPay: 12_000 };
+    const result = calibrateFromContractAndPayslip({ ...input, ...split });
+    expect(result).toEqual(calibrateFromContractAndPayslip({ ...input, overtimePay: 300_000 }));
+    expect(result.usedOvertimeReverseCalc).toBe(true);
+    expect(result.derivedHourlyWage).toBe(12_000);
+    expect(result.grossCheckDiff).toBe(0);
+    expect(calibrateFromContractAndPayslip({ ...input, ...split, grossPay: 0 }))
+      .toEqual(calibrateFromContractAndPayslip({ ...input, overtimePay: 300_000, grossPay: 0 }));
+    expect(calibrateFromContractAndPayslip({ ...input, ...split, baseSalary: 0, preservationAllowance: 0 })
+      .payslipFixedBase).toBe(2_500_000);
+  });
+
+  it.each([
+    [{ holidayPay: 72_000, holidayHours: 4 }],
+    [{ nightPay: 12_000, nightHours: 2 }],
+  ])('can derive the rate from a single holiday or night allowance', (allowance) => {
+    const result = calibrateFromContractAndPayslip({
+      ...createEmptyCalibrationInput(),
+      ...allowance,
+    });
+    expect(result.usedOvertimeReverseCalc).toBe(true);
+    expect(result.derivedHourlyWage).toBe(12_000);
+  });
+
+  it.each([
+    [2_090_000, 410_000, 0, 0, 0, 11_961.72],
+    [2_090_000, 410_000, 200_000, 0, 0, 11_004.78],
+    [2_090_000, 410_000, 0, 120_000, 0, 11_961.72],
+    [2_090_000, 410_000, 0, 0, 10, 11_961.72],
+    [2_090_000, 0, 0, 0, 0, 10_000],
+    [0, 410_000, 0, 0, 0, 1_961.72],
+    [0, 410_000, 420_000, 0, 0, 0],
+  ])('uses the fixed wage total for the 209-hour fallback (%i, %i, %i, %i, %i)', (
+    baseSalary, preservationAllowance, nonTaxableMonthly, overtimePay, overtimeHours, expected,
+  ) => {
+    const res = calibrateFromContractAndPayslip({
+      ...createEmptyCalibrationInput(),
+      baseSalary,
+      preservationAllowance,
+      nonTaxableMonthly,
+      overtimePay,
+      overtimeHours,
+    });
+    expect(res.usedOvertimeReverseCalc).toBe(false);
+    expect(res.payslipFixedBase).toBe(baseSalary + preservationAllowance);
+    expect(res.derivedHourlyWage).toBe(expected);
+    expect(res.derivedSettings.hourlyWage).toBe(expected);
+  });
+
   it('detects tax calibration factor and contract mismatch warnings', () => {
     const base120 = calculateNtsSimplifiedIncomeTax(4_000_000, 1, 0, 120);
     const customTax = floorToTen(base120 * 0.95);

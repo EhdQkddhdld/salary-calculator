@@ -79,7 +79,9 @@ data class PayslipCalibrationInput(
     val nationalPension: Long = 0L,
     val employmentInsurance: Long = 0L,
     val unionFee: Long = 0L,
-    val nonTaxableMonthly: Long = 0L
+    val nonTaxableMonthly: Long = 0L,
+    val holidayPay: Long = 0L,
+    val nightPay: Long = 0L
 )
 
 data class PayslipCalibrationResult(

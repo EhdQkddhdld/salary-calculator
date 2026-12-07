@@ -1,8 +1,16 @@
-export const WEB_VERSION = '2.2.30';
+export const WEB_VERSION = '2.2.31';
 
 export const PATCH_HISTORY = [
   {
     version: WEB_VERSION,
+    title: '명세서 시급·수당 검산 수정',
+    items: [
+      '연장수당으로 역산할 수 없을 때 기준급과 보전수당을 함께 반영해 시급을 계산해요.',
+      '연장·휴일·야간수당을 따로 입력할 수 있고, 시급 역산과 지급총액 대조에 반영해요.',
+    ],
+  },
+  {
+    version: '2.2.30',
     title: '상시표시 알림창 디자인 다듬기',
     items: [
       '알림창 안쪽 이중 테두리를 없애고 One UI 다크·라이트 모드 색상에 자연스럽게 맞췄어요.',

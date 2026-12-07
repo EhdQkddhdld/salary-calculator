@@ -4,6 +4,7 @@ import { calibrateFromContractAndPayslip } from '../domain/calculator';
 import { formatWon } from '../domain/formatters';
 import {
   createEmptyCalibrationInput,
+  getPayslipExtraPay,
   type PayslipCalibrationInput,
   type PayslipCalibrationResult,
   type SalarySettings,
@@ -30,6 +31,8 @@ interface WizardDraft {
   baseSalary: number;
   preservation: number;
   overtimePay: number;
+  holidayPay: number;
+  nightPay: number;
   overtimeHours: number;
   nightHours: number;
   holidayHours: number;
@@ -56,6 +59,8 @@ function loadWizardDraft(s: SalarySettings): WizardDraft {
     baseSalary: s.baseSalary,
     preservation: s.preservationAllowance,
     overtimePay: 0,
+    holidayPay: 0,
+    nightPay: 0,
     overtimeHours: 0,
     nightHours: 0,
     holidayHours: 0,
@@ -109,6 +114,8 @@ export function WizardView({
   const [baseSalary, setBaseSalary] = useState(initialDraft.baseSalary);
   const [preservation, setPreservation] = useState(initialDraft.preservation);
   const [overtimePay, setOvertimePay] = useState(initialDraft.overtimePay);
+  const [holidayPay, setHolidayPay] = useState(initialDraft.holidayPay);
+  const [nightPay, setNightPay] = useState(initialDraft.nightPay);
 
   const [overtimeHours, setOvertimeHours] = useState(initialDraft.overtimeHours);
   const [nightHours, setNightHours] = useState(initialDraft.nightHours);
@@ -160,6 +167,8 @@ export function WizardView({
       baseSalary,
       preservation,
       overtimePay,
+      holidayPay,
+      nightPay,
       overtimeHours,
       nightHours,
       holidayHours,
@@ -184,6 +193,8 @@ export function WizardView({
     baseSalary,
     preservation,
     overtimePay,
+    holidayPay,
+    nightPay,
     overtimeHours,
     nightHours,
     holidayHours,
@@ -227,6 +238,8 @@ export function WizardView({
       baseSalary,
       preservationAllowance: preservation,
       overtimePay,
+      holidayPay,
+      nightPay,
       overtimeHours,
       nightHours,
       holidayHours,
@@ -369,7 +382,7 @@ export function WizardView({
 
             <WizardCard
               title="2. 지급 내역 (선택)"
-              subtitle="명세서 지급란의 기준급 · 보전수당 · 연장수당 합계를 그대로 입력해 주세요."
+              subtitle="명세서에 따로 적힌 수당은 각각 입력해 주세요. 한 줄로 합쳐 적혔다면 연장수당에 합계만 입력하고 휴일·야간은 비워 주세요."
             >
               <MoneyInput label="기준급 (원)" value={baseSalary} onChange={setBaseSalary} />
               <MoneyInput
@@ -377,7 +390,12 @@ export function WizardView({
                 value={preservation}
                 onChange={setPreservation}
               />
-              <MoneyInput label="연장수당 합계 (원)" value={overtimePay} onChange={setOvertimePay} />
+              <MoneyInput label="연장수당 (원)" value={overtimePay} onChange={setOvertimePay} />
+              <MoneyInput label="휴일수당 (원)" value={holidayPay} onChange={setHolidayPay} />
+              <MoneyInput label="야간수당 (원)" value={nightPay} onChange={setNightPay} />
+              {getPayslipExtraPay({ overtimePay, holidayPay, nightPay }) > 0 && (
+                <ReportRow label="입력한 연장·휴일·야간수당 합계" value={formatWon(getPayslipExtraPay({ overtimePay, holidayPay, nightPay }))} />
+              )}
             </WizardCard>
 
             <WizardCard
@@ -558,7 +576,7 @@ export function createWizardResult(
     hasContractAndEnteredFixedPay: isDetailed && input.annualSalary > 0 &&
       (input.baseSalary > 0 || input.preservationAllowance > 0),
     hasTaxReference: isDetailed && input.incomeTax > 0 &&
-      Math.max(0, (input.grossPay || res.payslipFixedBase + input.overtimePay) - input.nonTaxableMonthly) >= 1_060_000,
+      Math.max(0, (input.grossPay || res.payslipFixedBase + getPayslipExtraPay(input)) - input.nonTaxableMonthly) >= 1_060_000,
     invalidDeduction,
     canApply: !invalidDeduction && (isDetailed || !currentSettings.isConfigured),
   };

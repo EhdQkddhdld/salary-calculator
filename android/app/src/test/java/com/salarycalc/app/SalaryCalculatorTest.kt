@@ -241,6 +241,57 @@ class SalaryCalculatorTest {
     }
 
     @Test
+    fun testWizardItemizedAllowancesMatchLegacyCombinedPay() {
+        val split = PayslipCalibrationInput(
+            baseSalary = 2_090_000L, preservationAllowance = 410_000L, grossPay = 2_800_000L,
+            overtimePay = 216_000L, holidayPay = 72_000L, nightPay = 12_000L,
+            overtimeHours = 12.0, holidayHours = 4.0, nightHours = 2.0
+        )
+        val combined = split.copy(overtimePay = 300_000L, holidayPay = 0L, nightPay = 0L)
+        val result = SalaryCalculator.calibrateFromContractAndPayslip(split)
+        assertEquals(SalaryCalculator.calibrateFromContractAndPayslip(combined), result)
+        assertTrue(result.usedOvertimeReverseCalc)
+        assertEquals(12_000.0, result.derivedHourlyWage, 0.0001)
+        assertEquals(0L, result.grossCheckDiff)
+        assertEquals(
+            SalaryCalculator.calibrateFromContractAndPayslip(combined.copy(grossPay = 0L)),
+            SalaryCalculator.calibrateFromContractAndPayslip(split.copy(grossPay = 0L))
+        )
+        assertEquals(2_500_000L, SalaryCalculator.calibrateFromContractAndPayslip(
+            split.copy(baseSalary = 0L, preservationAllowance = 0L)
+        ).payslipFixedBase)
+        for (single in listOf(
+            PayslipCalibrationInput(holidayPay = 72_000L, holidayHours = 4.0),
+            PayslipCalibrationInput(nightPay = 12_000L, nightHours = 2.0)
+        )) {
+            val singleResult = SalaryCalculator.calibrateFromContractAndPayslip(single)
+            assertTrue(singleResult.usedOvertimeReverseCalc)
+            assertEquals(12_000.0, singleResult.derivedHourlyWage, 0.0001)
+        }
+    }
+
+    @Test
+    fun testWizardHourlyFallbackIncludesPreservationAllowance() {
+        val input = PayslipCalibrationInput(baseSalary = 2_090_000L, preservationAllowance = 410_000L)
+        val cases = listOf(
+            input to 11_961.72,
+            input.copy(nonTaxableMonthly = 200_000L) to 11_004.78,
+            input.copy(overtimePay = 120_000L) to 11_961.72,
+            input.copy(overtimeHours = 10.0) to 11_961.72,
+            input.copy(preservationAllowance = 0L) to 10_000.0,
+            input.copy(baseSalary = 0L) to 1_961.72,
+            input.copy(baseSalary = 0L, nonTaxableMonthly = 420_000L) to 0.0
+        )
+        for ((example, expected) in cases) {
+            val res = SalaryCalculator.calibrateFromContractAndPayslip(example)
+            assertTrue(!res.usedOvertimeReverseCalc)
+            assertEquals(example.baseSalary + example.preservationAllowance, res.payslipFixedBase)
+            assertEquals(expected, res.derivedHourlyWage, 0.0001)
+            assertEquals(expected, res.derivedSettings.hourlyWage, 0.0001)
+        }
+    }
+
+    @Test
     fun testWizardTaxCalibrationAndMismatchWarnings() {
         // 원천징수 120% 근처 + 회사 미세 보정이 필요한 경우와 계약서-명세서 차액 경고 확인
         val base120 = SalaryCalculator.calculateNtsSimplifiedIncomeTax(4_000_000L, 1, 0, 120)
