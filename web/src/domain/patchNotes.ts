@@ -1,8 +1,16 @@
-export const WEB_VERSION = '2.2.31';
+export const WEB_VERSION = '2.2.32';
 
 export const PATCH_HISTORY = [
   {
     version: WEB_VERSION,
+    title: '명세서 검산을 두 칸으로 정리',
+    items: [
+      '직전 명세서의 지급총액과 공제총액만 입력하면 실수령액을 바로 확인할 수 있어요.',
+      '명세서 확인으로 저장된 시급이나 세금 설정이 바뀌지 않도록 연봉 예상액과 분리했어요.',
+    ],
+  },
+  {
+    version: '2.2.31',
     title: '명세서 시급·수당 검산 수정',
     items: [
       '연장수당으로 역산할 수 없을 때 기준급과 보전수당을 함께 반영해 시급을 계산해요.',

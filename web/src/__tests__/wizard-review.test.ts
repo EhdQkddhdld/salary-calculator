@@ -2,7 +2,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../App';
-import { createWizardResult, WizardView } from '../components/WizardView';
+import { comparePayslipTotals, createAnnualForecast, WizardView } from '../components/WizardView';
 import { formatWon } from '../domain/formatters';
 import { createDefaultSalarySettings, createEmptyCalibrationInput } from '../domain/models';
 import { createInitialAppState, serializeStateJson } from '../storage/stateStore';
@@ -15,63 +15,27 @@ const annualOnly = {
 };
 
 describe('wizard figures and payslip evidence', () => {
-  it('gives a forecast, not an exact comparison, from the annual salary alone', () => {
-    for (const mode of ['quick', 'detail'] as const) {
-      const report = createWizardResult(mode, annualOnly, settings);
-      expect(report.res.payslipFixedBase).toBe(3_000_000);
-      expect(report.comparison).toBeNull();
-      expect(report.hasTaxReference).toBe(false);
-      expect(report.hasContractAndEnteredFixedPay).toBe(false);
-    }
+  it('requires the two recorded totals and distinguishes confirmed zero from missing deductions', () => {
+    expect(comparePayslipTotals(0, 0)).toEqual({ status: 'incomplete' });
+    expect(comparePayslipTotals(3_000_000, 0)).toEqual({ status: 'incomplete' });
+    expect(comparePayslipTotals(3_000_000, 0, true)).toEqual({ status: 'valid', net: 3_000_000 });
+    expect(comparePayslipTotals(3_000_000, 350_000)).toEqual({ status: 'valid', net: 2_650_000 });
+    expect(comparePayslipTotals(3_000_000, 3_000_000)).toEqual({ status: 'valid', net: 0 });
+    expect(comparePayslipTotals(3_000_000, 3_000_001)).toEqual({ status: 'invalid' });
   });
 
-  it('does not claim a full comparison just from gross pay or partial tax inputs', () => {
-    const report = createWizardResult('detail', {
-      ...annualOnly,
-      grossPay: 3_000_000,
-      incomeTax: 70_000,
-    }, settings);
-    expect(report.comparison).toBeNull();
-    expect(report.hasTaxReference).toBe(true);
+  it('never uses payslip totals, deductions or hours for the annual forecast', () => {
+    const slip = { ...annualOnly, grossPay: 4_000_000, totalDeduction: 900_000,
+      overtimePay: 1_000_000, overtimeHours: 50, incomeTax: 700_000 };
+    const forecast = createAnnualForecast(slip, settings);
+    expect(forecast).toEqual(createAnnualForecast(annualOnly, settings));
+    expect(forecast.res.payslipFixedBase).toBe(3_000_000);
+    expect(forecast.res.usedOvertimeReverseCalc).toBe(false);
   });
-
-  it('uses the given gross and deduction, including an explicit zero', () => {
-    const slip = { ...annualOnly, grossPay: 3_000_000 };
-    expect(createWizardResult('detail', slip, settings).comparison).toBeNull();
-    expect(createWizardResult('detail', slip, settings, true).comparison?.actualNet).toBe(3_000_000);
-    expect(createWizardResult('detail', {
-      ...slip,
-      totalDeduction: 350_000,
-    }, settings).comparison?.actualNet).toBe(2_650_000);
-  });
-
-  it('keeps even a 1-won variance distinct from a real 0-won match', () => {
-    const slip = { ...annualOnly, grossPay: 3_000_000 };
-    const forecast = createWizardResult('detail', slip, settings);
-    const matchingDeduction = slip.grossPay - forecast.res.simulatedLastMonthNetPay;
-    expect(createWizardResult('detail', {
-      ...slip, totalDeduction: matchingDeduction,
-    }, settings).comparison?.diff).toBe(0);
-    expect(createWizardResult('detail', {
-      ...slip, totalDeduction: matchingDeduction + 1,
-    }, settings).comparison?.diff).toBe(1);
-  });
-
-  it('does not offer to apply inconsistent total deductions', () => {
-    const report = createWizardResult('detail', {
-      ...annualOnly,
-      grossPay: 3_000_000,
-      totalDeduction: 3_000_001,
-    }, settings);
-    expect(report.invalidDeduction).toBe(true);
-    expect(report.comparison).toBeNull();
-    expect(report.canApply).toBe(false);
-  });
-
 
   it('shows the selected split and uses the same gross/net preview figures as the annual-only report', () => {
     const configured = { ...settings, annualSalary: 39_000_000, annualDivisor: 13 };
-    const expected = createWizardResult('quick', {
+    const expected = createAnnualForecast({
       ...annualOnly, annualSalary: configured.annualSalary, annualDivisor: 13,
     }, configured).res;
     const render = (showAfterTax: boolean) => renderToStaticMarkup(createElement(WizardView, {
@@ -104,6 +68,12 @@ describe('wizard figures and payslip evidence', () => {
     expect(html).toMatch(/<details class=/);
     expect(html).not.toMatch(/<details[^>]+\sopen(?:\s|=|>)/);
     expect(html).toContain('명세서로 정밀 검산');
+    const detail = html.split('<details')[1].split('</details>')[0];
+    expect(detail.match(/<input type="text"/g)).toHaveLength(2);
+    expect(detail).toContain('지급총액 (원)');
+    expect(detail).toContain('공제총액 (원)');
+    expect(detail).not.toContain('역산');
+    expect(detail).not.toContain('급여 프로필로 저장하기');
   });
 });
 
