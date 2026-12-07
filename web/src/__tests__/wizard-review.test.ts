@@ -51,14 +51,17 @@ describe('wizard figures and payslip evidence', () => {
     expect(expected.monthlyNet).toBeLessThan(expected.monthlyGross);
   });
 
-  it('saves updated annual pay while preserving a configured hourly wage and deductions', () => {
+  it('updates hourly wage along with annual pay while preserving deductions', () => {
     const configured = { ...settings, isConfigured: true, hourlyWage: 17_411,
       taxCalibrationFactor: 1.14, healthInsuranceBase: 120_000, useAutoInsurance: false,
       preservationAllowance: 500_000, defaultBreakMinutes: 90 };
     const report = createAnnualForecast({ annualSalary: 39_000_000, annualDivisor: 13 }, configured);
-    expect(report.usesExistingHourlyWage).toBe(true);
     expect(report.settings).toEqual({
-      ...configured, annualSalary: 39_000_000, annualDivisor: 13, baseSalary: 2_500_000,
+      ...configured,
+      annualSalary: 39_000_000,
+      annualDivisor: 13,
+      baseSalary: 2_500_000,
+      hourlyWage: 14_354.07,
     });
     expect(report.monthlyGross).toBe(3_000_000);
   });

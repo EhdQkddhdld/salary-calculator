@@ -1,8 +1,16 @@
-export const WEB_VERSION = '2.2.33';
+export const WEB_VERSION = '2.2.34';
 
 export const PATCH_HISTORY = [
   {
     version: WEB_VERSION,
+    title: '예상급여 저장 시 시급·기록 즉시 연동 및 앱 버전 동기화',
+    items: [
+      '연봉·분할수를 바꿔 예상급여를 저장하면 시급도 함께 갱신되어 홈·기록·위젯·상시알림 금액이 바로 연동돼요.',
+      'Android APK 버전도 v2.2.34로 맞춰 자동 서명 릴리스가 정상 배포되도록 정리했어요.',
+    ],
+  },
+  {
+    version: '2.2.33',
     title: '예상급여 저장 다시 제공',
     items: [
       '예상급여 보기에서 연봉·분할수·월 고정급을 저장할 수 있어요. 이전에 설정한 시급과 공제는 그대로 유지돼요.',

@@ -293,7 +293,6 @@ interface WizardResult {
   settings: SalarySettings;
   monthlyGross: number;
   monthlyNet: number;
-  usesExistingHourlyWage: boolean;
 }
 
 export function comparePayslipTotals(
@@ -317,7 +316,6 @@ export function createAnnualForecast(
   const annualSalary = Math.max(0, Math.round(input.annualSalary));
   const { monthlyBase, hourlyWage } = deriveFromAnnualSalary(annualSalary, annualDivisor, currentSettings.nonTaxableMonthly);
   const preservationAllowance = Math.min(monthlyBase, currentSettings.preservationAllowance);
-  const usesExistingHourlyWage = currentSettings.isConfigured;
   const settings: SalarySettings = {
     ...currentSettings,
     isConfigured: true,
@@ -325,11 +323,11 @@ export function createAnnualForecast(
     annualDivisor,
     baseSalary: monthlyBase - preservationAllowance,
     preservationAllowance,
-    hourlyWage: usesExistingHourlyWage ? currentSettings.hourlyWage : hourlyWage,
+    hourlyWage,
   };
   const period = getBillingPeriod(localDateFromMillis(Date.now()), settings.periodStartDay);
   const summary = calculatePeriodSummary([], period, settings);
-  return { settings, monthlyGross: summary.grossPay, monthlyNet: summary.netPay, usesExistingHourlyWage };
+  return { settings, monthlyGross: summary.grossPay, monthlyNet: summary.netPay };
 }
 
 function CalibrationReport({
@@ -352,14 +350,14 @@ function CalibrationReport({
       <div className="mt-3 space-y-2 text-xs">
         <ReportRow label="월 고정 기본임금" value={formatWon(result.monthlyGross)} bold />
         <ReportRow
-          label={result.usesExistingHourlyWage ? "현재 적용 시급 (세전)" : "예상 시급 (세전)"}
+          label="적용 시급 (세전)"
           value={`${settings.hourlyWage.toLocaleString('ko-KR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}원`}
           bold
           valueClass="text-emerald-400"
         />
         <ReportRow
           label="  · 시급 산출 방식"
-          value={result.usesExistingHourlyWage ? "기존 시급 유지" : "표준 월 209h 기준"}
+          value="표준 월 209h 기준"
         />
         <ReportRow label="소득세 계산 기준" value={`${settings.taxWithholdingPercent}% (현재 설정)`} valueClass="text-sky-300" />
         <ReportRow
@@ -377,9 +375,7 @@ function CalibrationReport({
         />
       </div>
 
-      {result.usesExistingHourlyWage && (
-        <p className="app-help mt-3">저장하면 연봉·분할수와 월 고정급만 바뀝니다. 기존 시급과 공제 설정은 그대로예요.</p>
-      )}
+      <p className="app-help mt-3">저장하면 연봉·분할수·월 고정급·시급이 함께 바뀌고, 홈·기록·위젯 금액도 새 시급으로 바로 연동돼요.</p>
       <button
         id="btn-wizard-apply"
         type="button"
