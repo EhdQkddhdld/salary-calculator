@@ -158,6 +158,7 @@ export function SettingsView({
         | 'notifyOnAutoClockIn'
         | 'notifyOnExit'
         | 'skipLunchExit'
+        | 'ongoingWorkNotification'
       >
     >,
   ) => {
@@ -466,6 +467,22 @@ export function SettingsView({
                 patchLocation({ enabled: next });
               }}
             />
+
+            <div className="rounded-xl bg-[#0b1120] ring-1 ring-white/8">
+              <ToggleSwitch
+                inList
+                label="근무 중 상시표시 알림창"
+                description="출근 중일 때 상단 알림창·잠금화면에 홈 위젯과 같은 디자인으로 급여·타이머·퇴근 버튼을 띄워요"
+                checked={locStatus.ongoingWorkNotification}
+                onChange={(next) => {
+                  if (next && !locStatus.notificationGranted) {
+                    window.SalaryNativeBridge?.requestLocationPermissions?.();
+                    notify('알림 권한을 허용하면 근무 중 상시표시 알림창이 나타나요.');
+                  }
+                  patchLocation({ ongoingWorkNotification: next });
+                }}
+              />
+            </div>
 
             <button
               id="btn-test-exit-notif"

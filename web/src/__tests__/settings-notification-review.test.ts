@@ -76,6 +76,7 @@ describe('settings and patch history', () => {
     expect(steps.every((step) => step > 0)).toBe(true);
     expect(steps).toEqual([...steps].sort((a, b) => a - b));
     expect(html).toContain('감지 범위 조정');
+    expect(html).toContain('근무 중 상시표시 알림창');
     expect(html).toContain('알림 · 점심시간 세부 설정');
     expect(html).toContain('btn-test-exit-notif');
     expect(html).toContain('decimal-suffix-preview');
@@ -97,9 +98,9 @@ describe('settings and patch history', () => {
   });
 
   it('records every release since v2.2.12 in descending order', () => {
-    expect(WEB_VERSION).toBe('2.2.28');
+    expect(WEB_VERSION).toBe('2.2.29');
     expect(PATCH_HISTORY.map((v) => v.version)).toEqual([
-      '2.2.28', '2.2.27', '2.2.26', '2.2.25', '2.2.24', '2.2.23', '2.2.22', '2.2.21', '2.2.20', '2.2.19', '2.2.18', '2.2.17', '2.2.16', '2.2.15', '2.2.14', '2.2.13',
+      '2.2.29', '2.2.28', '2.2.27', '2.2.26', '2.2.25', '2.2.24', '2.2.23', '2.2.22', '2.2.21', '2.2.20', '2.2.19', '2.2.18', '2.2.17', '2.2.16', '2.2.15', '2.2.14', '2.2.13',
     ]);
   });
 });

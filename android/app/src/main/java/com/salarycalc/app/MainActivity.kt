@@ -68,6 +68,7 @@ class MainActivity : ComponentActivity() {
     private val foregroundPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) {
+        SlimBarWidgetProvider.refreshAllWidgets(this)
         if (locationStore.hasFineLocationPermission() &&
             !locationStore.hasBackgroundLocationPermission() &&
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q

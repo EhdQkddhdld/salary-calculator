@@ -202,13 +202,15 @@ object WidgetDataHelper {
     }
 
     /**
-     * 근무 중이고 홈 화면에 위젯이 1개 이상 배치돼 있을 때만 비-웨이크업 1분 주기 갱신 예약.
+     * 근무 중이고 홈 위젯이 배치돼 있거나 상시표시 알림창이 켜져 있을 때만 비-웨이크업 1분 주기 갱신 예약.
      * 화면이 꺼져 있을 때는 CPU를 깨우지 않으며, 퇴근 시 즉시 알람을 해제합니다.
      */
     fun syncTickerAlarm(context: Context, isWorking: Boolean) {
         val am = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
         val pending = refreshPendingIntent(context, REQ_TICKER_ALARM)
-        if (!isWorking || !hasAnyWidgetPlaced(context)) {
+        val needTicker = hasAnyWidgetPlaced(context) ||
+            com.salarycalc.app.location.OngoingWorkNotificationHelper.isEnabledAndPermitted(context)
+        if (!isWorking || !needTicker) {
             am.cancel(pending)
             return
         }

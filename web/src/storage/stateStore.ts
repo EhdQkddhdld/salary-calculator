@@ -24,6 +24,7 @@ export interface LocationBridgeStatus {
   notifyOnAutoClockIn: boolean;
   notifyOnExit: boolean;
   skipLunchExit: boolean;
+  ongoingWorkNotification: boolean;
   fineGranted: boolean;
   backgroundGranted: boolean;
   notificationGranted: boolean;
@@ -486,6 +487,7 @@ export function parseLocationBridgeStatus(json: string): LocationBridgeStatus | 
       notifyOnAutoClockIn: toBool(o.notifyOnAutoClockIn, true),
       notifyOnExit: toBool(o.notifyOnExit, true),
       skipLunchExit: toBool(o.skipLunchExit, true),
+      ongoingWorkNotification: toBool(o.ongoingWorkNotification, false),
       fineGranted: toBool(o.fineGranted, false),
       backgroundGranted: toBool(o.backgroundGranted, false),
       notificationGranted: toBool(o.notificationGranted, false),
@@ -533,6 +535,7 @@ export function saveLocationConfigToBridge(
       | 'notifyOnAutoClockIn'
       | 'notifyOnExit'
       | 'skipLunchExit'
+      | 'ongoingWorkNotification'
     >
   >,
 ): boolean {

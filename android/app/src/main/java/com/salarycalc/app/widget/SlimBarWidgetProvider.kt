@@ -78,6 +78,7 @@ class SlimBarWidgetProvider : AppWidgetProvider() {
         fun refreshAllWidgets(context: Context) {
             val snap = WidgetDataHelper.computeSnapshot(context)
             refreshAll(context, snap)
+            com.salarycalc.app.location.OngoingWorkNotificationHelper.sync(context, snap)
             WidgetDataHelper.syncTickerAlarm(context, snap.active != null)
         }
 

@@ -23,6 +23,7 @@ data class LocationConfig(
     val notifyOnAutoClockIn: Boolean = true,
     val notifyOnExit: Boolean = true,
     val skipLunchExit: Boolean = true,
+    val ongoingWorkNotification: Boolean = false,
     val lastEventEpochMillis: Long = 0L
 ) {
     val hasWorkplace: Boolean
@@ -54,6 +55,7 @@ class LocationConfigStore(private val context: Context) {
                 notifyOnAutoClockIn = obj.optBoolean("notifyOnAutoClockIn", true),
                 notifyOnExit = obj.optBoolean("notifyOnExit", true),
                 skipLunchExit = obj.optBoolean("skipLunchExit", true),
+                ongoingWorkNotification = obj.optBoolean("ongoingWorkNotification", false),
                 lastEventEpochMillis = obj.optLong("lastEventEpochMillis", 0L)
             )
         } catch (_: Exception) {
@@ -73,6 +75,7 @@ class LocationConfigStore(private val context: Context) {
             put("notifyOnAutoClockIn", config.notifyOnAutoClockIn)
             put("notifyOnExit", config.notifyOnExit)
             put("skipLunchExit", config.skipLunchExit)
+            put("ongoingWorkNotification", config.ongoingWorkNotification)
             put("lastEventEpochMillis", config.lastEventEpochMillis)
         }
         prefs.edit().putString(KEY_CONFIG, obj.toString()).commit()
@@ -155,6 +158,7 @@ class LocationConfigStore(private val context: Context) {
             put("notifyOnAutoClockIn", cfg.notifyOnAutoClockIn)
             put("notifyOnExit", cfg.notifyOnExit)
             put("skipLunchExit", cfg.skipLunchExit)
+            put("ongoingWorkNotification", cfg.ongoingWorkNotification)
             put("fineGranted", hasFineLocationPermission())
             put("backgroundGranted", hasBackgroundLocationPermission())
             put("notificationGranted", hasNotificationPermission())

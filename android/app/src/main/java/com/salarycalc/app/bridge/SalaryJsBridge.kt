@@ -117,9 +117,11 @@ class SalaryJsBridge(
                 notifyOnAutoClockIn = obj.optBoolean("notifyOnAutoClockIn", prev.notifyOnAutoClockIn),
                 notifyOnExit = obj.optBoolean("notifyOnExit", prev.notifyOnExit),
                 skipLunchExit = obj.optBoolean("skipLunchExit", prev.skipLunchExit),
+                ongoingWorkNotification = obj.optBoolean("ongoingWorkNotification", prev.ongoingWorkNotification),
                 lastEventEpochMillis = prev.lastEventEpochMillis
             )
             store.save(next)
+            SlimBarWidgetProvider.refreshAllWidgets(context)
             WorkplaceGeofenceManager.syncGeofence(context) { _, msg ->
                 onPushLocationStatus(store.exportStatusJson(msg))
             }
