@@ -34,6 +34,7 @@ import { ConfirmModal, DecimalInput, MoneyInput, ToggleSwitch } from './FormCont
 import { daysUntilClose, valueRecord, type PaySnapshot } from '../domain/paySnapshot';
 import { getFixedBaseTotal } from '../domain/models';
 import { PayDisplayToggle } from './PayDisplayToggle';
+import { findWorkRecordConflict, workRecordConflictMessage } from '../domain/workRecordValidation';
 
 interface HistoryViewProps {
   showAfterTax: boolean;
@@ -45,8 +46,8 @@ interface HistoryViewProps {
   onAddAdjustment: (adj: PeriodAdjustment) => void;
   onDeleteAdjustment: (id: string) => void;
   onOpenWizard: () => void;
-  onAddRecord: (record: WorkRecord) => void;
-  onUpdateRecord: (record: WorkRecord) => void;
+  onAddRecord: (record: WorkRecord) => boolean | void;
+  onUpdateRecord: (record: WorkRecord) => boolean | void;
   onDeleteRecord: (id: string) => void;
 }
 
@@ -602,17 +603,14 @@ export function HistoryView({
         <RecordFormModal
           initial={modalMode.editing}
           initialDate={selectedDate ?? todayStr}
+          records={records}
           settings={settings}
           shiftNet={pay.shiftNet}
           showAfterTax={showAfterTax}
           onClose={() => setModalMode(null)}
           onSave={(rec) => {
-            if (modalMode.editing) {
-              onUpdateRecord(rec);
-            } else {
-              onAddRecord(rec);
-            }
-            setModalMode(null);
+            const saved = modalMode.editing ? onUpdateRecord(rec) : onAddRecord(rec);
+            if (saved !== false) setModalMode(null);
           }}
         />
       )}
@@ -758,6 +756,7 @@ function HistoryCalendar({
 function RecordFormModal({
   initial,
   initialDate,
+  records,
   settings,
   shiftNet,
   showAfterTax,
@@ -766,6 +765,7 @@ function RecordFormModal({
 }: {
   initial: WorkRecord | null;
   initialDate: string;
+  records: readonly WorkRecord[];
   settings: SalarySettings;
   shiftNet: PaySnapshot['shiftNet'];
   showAfterTax: boolean;
@@ -781,6 +781,8 @@ function RecordFormModal({
   const [endTime, setEndTime] = useState(() =>
     initial ? formatTime(initial.endEpochMillis) : '17:30',
   );
+  const initiallyNextDay = initial !== null && localDateFromMillis(initial.endEpochMillis) > recordDate(initial);
+  const [endNextDay, setEndNextDay] = useState(initiallyNextDay);
   const [isHoliday, setIsHoliday] = useState(() =>
     initial ? initial.isHoliday : isWeekend(initialDate),
   );
@@ -796,31 +798,55 @@ function RecordFormModal({
   const canApplyCurrentBreak =
     draftBreakMinutes !== currentBreakMinutes || scheduledBreakMinutes !== currentBreakMinutes;
 
-  const { startMs, endMs } = useMemo(() => {
+  const { startMs, endMs, endDate, timeError } = useMemo(() => {
     if (
       initial && dateStr === recordDate(initial)
       && startTime === formatTime(initial.recognizedStartEpochMillis)
       && endTime === formatTime(initial.endEpochMillis)
+      && endNextDay === initiallyNextDay
     ) {
-      return { startMs: initial.recognizedStartEpochMillis, endMs: initial.endEpochMillis };
+      // A legacy 0h/reversed/overnight record may be edited without altering its timestamps.
+      return {
+        startMs: initial.recognizedStartEpochMillis,
+        endMs: initial.endEpochMillis,
+        endDate: localDateFromMillis(initial.endEpochMillis),
+        timeError: null,
+      };
     }
-    if (!dateStr || !startTime || !endTime) return { startMs: NaN, endMs: NaN };
+
+    if (!dateStr || !startTime || !endTime) {
+      return { startMs: NaN, endMs: NaN, endDate: '', timeError: null };
+    }
+
     const [sh, sm] = startTime.split(':').map(Number);
     const [eh, em] = endTime.split(':').map(Number);
-    const startMs = localDateTimeToMillis(dateStr, sh || 0, sm || 0);
-    let endMs = localDateTimeToMillis(dateStr, eh || 0, em || 0);
-    if (endMs <= startMs) endMs += 24 * 60 * 60 * 1000;
-    return { startMs, endMs };
-  }, [initial, dateStr, startTime, endTime]);
+    const endDate = endNextDay ? addDays(dateStr, 1) : dateStr;
+    const startMs = localDateTimeToMillis(dateStr, sh, sm);
+    const endMs = localDateTimeToMillis(endDate, eh, em);
+    const timeError = endMs < startMs
+      ? '당일 퇴근 시각이 출근 시각보다 빨라요. 다음 날 퇴근이면 ‘익일 퇴근’을 켜 주세요.'
+      : endNextDay && eh * 60 + em > sh * 60 + sm
+        ? '익일 퇴근으로 24시간을 넘길 수 없어요. 퇴근 시각을 확인해 주세요.'
+        : null;
+    return { startMs, endMs, endDate, timeError };
+  }, [initial, dateStr, startTime, endTime, endNextDay, initiallyNextDay]);
+
+  const conflict = useMemo(
+    () => !timeError && Number.isFinite(startMs) && Number.isFinite(endMs)
+      ? findWorkRecordConflict({ recognizedStartEpochMillis: startMs, endEpochMillis: endMs }, records, initial?.id)
+      : null,
+    [timeError, startMs, endMs, records, initial?.id],
+  );
+  const saveError = timeError ?? (conflict ? workRecordConflictMessage(conflict) : null);
 
   const previewShift = useMemo(() => {
-    if (!Number.isFinite(startMs) || !Number.isFinite(endMs)) return null;
+    if (saveError || !Number.isFinite(startMs) || !Number.isFinite(endMs)) return null;
     const valued = valueRecord({
       id: initial?.id ?? 'draft', rawStartEpochMillis: startMs, recognizedStartEpochMillis: startMs,
       endEpochMillis: endMs, isHoliday, breakMinutes: draftBreakMinutes, scheduledBreakMinutes, memo: '',
     }, settings);
     return { b: valued.shift, gross: valued.gross, net: shiftNet(valued) };
-  }, [startMs, endMs, isHoliday, draftBreakMinutes, settings, scheduledBreakMinutes, shiftNet, initial]);
+  }, [saveError, startMs, endMs, isHoliday, draftBreakMinutes, settings, scheduledBreakMinutes, shiftNet, initial]);
 
   const overlay = useBackOverlay(onClose);
   const handleSubmit = (e: React.FormEvent) => {
@@ -858,8 +884,9 @@ function RecordFormModal({
 
         <div className="mt-4 space-y-3">
           <div>
-            <label className="block text-[11px] font-medium text-slate-400">근무 날짜</label>
+            <label htmlFor="record-work-date" className="block text-[11px] font-medium text-slate-400">근무 날짜</label>
             <input
+              id="record-work-date"
               type="date" required
               value={dateStr}
               onChange={(e) => {
@@ -872,8 +899,10 @@ function RecordFormModal({
 
           <div className="grid grid-cols-2 gap-2.5">
             <div>
-              <label className="block text-[11px] font-medium text-slate-400">출근 시각</label>
+              <label htmlFor="record-start-time" className="block text-[11px] font-medium text-slate-400">출근 시각</label>
               <input
+                id="record-start-time"
+                aria-describedby={saveError ? 'record-form-error' : undefined}
                 type="time" required
                 value={startTime}
                 onChange={(e) => setStartTime(e.target.value)}
@@ -881,16 +910,28 @@ function RecordFormModal({
               />
             </div>
             <div>
-              <label className="block text-[11px] font-medium text-slate-400">
-                퇴근 시각 (익일 자동)
-              </label>
+              <label htmlFor="record-end-time" className="block text-[11px] font-medium text-slate-400">퇴근 시각</label>
               <input
+                id="record-end-time"
+                aria-describedby={saveError ? 'record-form-error' : undefined}
+                aria-invalid={saveError ? true : undefined}
                 type="time" required
                 value={endTime}
                 onChange={(e) => setEndTime(e.target.value)}
                 className="mt-1 w-full rounded-xl bg-[#0b1120] px-3 py-2.5 text-sm text-white ring-1 ring-white/10"
               />
             </div>
+          </div>
+
+          <div id="record-end-next-day">
+            <ToggleSwitch
+              label="익일 퇴근"
+              description={endNextDay && endDate
+                ? `퇴근 날짜: ${formatDateKorean(endDate)}`
+                : '퇴근이 다음 날이면 켜 주세요.'}
+              checked={endNextDay}
+              onChange={setEndNextDay}
+            />
           </div>
 
           <DecimalInput
@@ -928,8 +969,9 @@ function RecordFormModal({
           />
 
           <div>
-            <label className="block text-[11px] font-medium text-slate-400">메모 (선택)</label>
+            <label htmlFor="record-memo" className="block text-[11px] font-medium text-slate-400">메모 (선택)</label>
             <input
+              id="record-memo"
               type="text"
               value={memo}
               onChange={(e) => setMemo(e.target.value)}
@@ -964,7 +1006,9 @@ function RecordFormModal({
               </span>
             </span>
           </div>
-          </> : <p role="status" className="text-sm text-amber-300">{!dateStr ? '근무 날짜' : !startTime ? '출근 시각' : '퇴근 시각'}을 입력해 주세요.</p>}
+          </> : saveError ? (
+            <p id="record-form-error" role="alert" className="text-sm text-amber-300">{saveError}</p>
+          ) : <p role="status" className="text-sm text-amber-300">{!dateStr ? '근무 날짜' : !startTime ? '출근 시각' : '퇴근 시각'}을 입력해 주세요.</p>}
         </div>
 
         <button

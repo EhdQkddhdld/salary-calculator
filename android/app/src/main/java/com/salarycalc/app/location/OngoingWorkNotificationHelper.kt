@@ -103,10 +103,12 @@ object OngoingWorkNotificationHelper {
             R.id.slim_refresh_btn,
             WidgetDataHelper.refreshPendingIntent(context, 2241)
         )
-        views.setOnClickPendingIntent(
-            R.id.slim_action_button,
-            WidgetDataHelper.toggleWorkPendingIntent(context, 2242)
-        )
+        snap.active?.let { session ->
+            views.setOnClickPendingIntent(
+                R.id.slim_action_button,
+                WidgetDataHelper.attendanceActionPendingIntent(context, 2242, session.rawStartEpochMillis)
+            )
+        }
 
         val today = "${WidgetDataHelper.wonFormat.format(snap.todayNetWon)}원"
         views.setTextViewText(R.id.slim_amount, today)

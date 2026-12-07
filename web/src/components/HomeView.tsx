@@ -39,6 +39,7 @@ import { useBackOverlay } from './backNavigation';
 export interface ClockOutPromptRequest {
   sessionStartMillis?: number;
   referenceMillis?: number;
+  geofenceExitMillis?: number;
 }
 
 interface HomeViewProps {
@@ -54,6 +55,8 @@ interface HomeViewProps {
   onClockIn: (isHoliday: boolean) => void;
   onClockInWithPreset: (hour: number, minute: number, isHoliday: boolean, dayOffset?: number) => void;
   onClockOut: (endEpochMillis?: number) => void;
+  onGeofenceClockOut: (sessionStartMillis: number, exitMillis: number, selectedEndMillis: number) =>
+    'saved' | 'stale' | 'invalid';
   onCancelActiveSession: () => void;
   onToggleActiveHoliday: (isHoliday: boolean) => void;
   onOpenWizard: () => void;
@@ -83,6 +86,7 @@ export function HomeView({
   onClockIn,
   onClockInWithPreset,
   onClockOut,
+  onGeofenceClockOut,
   onCancelActiveSession,
   onToggleActiveHoliday,
   onOpenWizard,
@@ -93,6 +97,7 @@ export function HomeView({
   const [clockOutPrompt, setClockOutPrompt] = useState<{
     referenceMillis: number;
     sessionStartMillis: number;
+    geofenceExitMillis?: number;
   } | null>(null);
 
   useEffect(() => {
@@ -105,6 +110,7 @@ export function HomeView({
       setClockOutPrompt({
         referenceMillis: clockOutRequest.referenceMillis ?? Date.now(),
         sessionStartMillis: activeSession.rawStartEpochMillis,
+        geofenceExitMillis: clockOutRequest.geofenceExitMillis,
       });
     }
     onClockOutRequestHandled();
@@ -538,7 +544,7 @@ export function HomeView({
 
       {clockOutPrompt && activeSession?.rawStartEpochMillis === clockOutPrompt.sessionStartMillis && (
         <ManualClockOutModal
-          key={clockOutPrompt.sessionStartMillis}
+          key={`${clockOutPrompt.sessionStartMillis}:${clockOutPrompt.referenceMillis}`}
           referenceMillis={clockOutPrompt.referenceMillis}
           nowMillis={nowMillis}
           activeSession={activeSession}
@@ -547,8 +553,13 @@ export function HomeView({
           previewClockOut={pay.previewClockOut}
           onClose={() => setClockOutPrompt(null)}
           onConfirm={(endMillis) => {
-            onClockOut(endMillis);
-            setClockOutPrompt(null);
+            if (clockOutPrompt.geofenceExitMillis !== undefined) {
+              const result = onGeofenceClockOut(clockOutPrompt.sessionStartMillis, clockOutPrompt.geofenceExitMillis, endMillis);
+              if (result !== 'invalid') setClockOutPrompt(null);
+            } else {
+              onClockOut(endMillis);
+              setClockOutPrompt(null);
+            }
           }}
         />
       )}

@@ -413,7 +413,7 @@ class MainActivity : ComponentActivity() {
             ClockOutPromptEvent(
                 it.getLongExtra(GeofenceBroadcastReceiver.EXTRA_SESSION_START_MILLIS, -1L),
                 it.getLongExtra(GeofenceBroadcastReceiver.EXTRA_TIME_MILLIS, -1L)
-            ).takeIf { event -> event.matches(activeStart, nowMillis) }
+            ).takeIf { event -> locationStore.isCurrentClockOutPrompt(event, activeStart, nowMillis) }
         }
         if (intent != null && explicit == null) pendingClockOutIntent = null
         val event = explicit ?: LocationNotificationHelper.activeClockOutPrompt(this)
@@ -431,7 +431,10 @@ class MainActivity : ComponentActivity() {
         """.trimIndent()
         webView.post {
             if (page != webPageGeneration || isDestroyed) return@post
-            if (!isForeground) {
+            if (!isForeground || !locationStore.isCurrentClockOutPrompt(
+                    event, repository.loadActiveSession()?.rawStartEpochMillis, System.currentTimeMillis()
+                )
+            ) {
                 promptInFlight = false
                 return@post
             }

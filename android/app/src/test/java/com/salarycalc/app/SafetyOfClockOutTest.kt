@@ -126,6 +126,44 @@ class SafetyOfClockOutTest {
         assertEquals(active.records.single(), saved.records.first { it.id == "legacy" })
     }
 
+    @Test
+    fun renderedActionsNeverToggleOrMutateANewerShift() {
+        val repository = SalaryRepository(memoryPreferences())
+        val first = checkNotNull(repository.clockInIfIdle(false, 120_000L, 120_000L))
+        assertNull(repository.clockInIfIdle(false, 150_000L, 150_000L))
+        assertEquals(first, repository.loadActiveSession())
+        assertTrue(repository.clockOut(endMillis = 180_000L, expectedStartMillis = first.rawStartEpochMillis) != null)
+        assertNull(repository.clockOut(endMillis = 185_000L, expectedStartMillis = first.rawStartEpochMillis))
+        assertNull(repository.loadActiveSession())
+
+        val second = checkNotNull(repository.clockInIfIdle(false, 240_000L, 240_000L))
+        assertNull(repository.clockOut(endMillis = 300_000L, expectedStartMillis = first.rawStartEpochMillis))
+        assertEquals(second, repository.loadActiveSession())
+        assertEquals(1, repository.loadRecords().size)
+    }
+
+    @Test
+    fun geofencePickerRequiresSameRecognizedStartAndRoundsInsideSave() {
+        val repository = SalaryRepository(memoryPreferences())
+        assertTrue(repository.importFullStateJson("""{"settings":{"clockOutUnitMinutes":15}}"""))
+        val day = LocalDateTime.of(2026, 1, 5, 0, 0)
+        fun time(hour: Int, minute: Int) = day.withHour(hour).withMinute(minute)
+            .atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        val active = repository.clockIn(false, time(8, 17), time(8, 30))
+        val selectedEnd = time(17, 44)
+
+        assertNull(repository.clockOut(
+            endMillis = selectedEnd, expectedStartMillis = active.rawStartEpochMillis,
+            expectedRecognizedStartMillis = time(8, 45), roundExplicitEnd = true
+        ))
+        assertEquals(active, repository.loadActiveSession())
+        val record = checkNotNull(repository.clockOut(
+            endMillis = selectedEnd, expectedStartMillis = active.rawStartEpochMillis,
+            expectedRecognizedStartMillis = active.recognizedStartEpochMillis, roundExplicitEnd = true
+        ))
+        assertEquals(time(17, 30), record.endEpochMillis)
+    }
+
     private fun memoryPreferences(): SharedPreferences {
         val values = mutableMapOf<String, Any?>()
         return proxy(SharedPreferences::class.java) { method, arguments ->

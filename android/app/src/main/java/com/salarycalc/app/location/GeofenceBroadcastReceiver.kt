@@ -31,12 +31,12 @@ class GeofenceBroadcastReceiver : BroadcastReceiver() {
                         settings,
                         config.clockInUnitMinutes
                     )
-                    repo.clockIn(
+                    val session = repo.clockInIfIdle(
                         isHoliday = isHoliday,
                         nowMillis = rawMillis,
                         overrideRecognizedMillis = snapped
                     )
-                    notifyAppAndWidget(context)
+                    if (session != null) notifyAppAndWidget(context)
                 }
                 LocationNotificationHelper.cancel(context, LocationNotificationHelper.NOTIF_ID_CLOCK_IN)
             }
@@ -52,16 +52,22 @@ class GeofenceBroadcastReceiver : BroadcastReceiver() {
             ACTION_LOC_CLOCK_OUT_AT -> {
                 val repo = SalaryRepository(context)
                 val sessionStart = intent.getLongExtra(EXTRA_SESSION_START_MILLIS, -1L)
-                if (repo.loadActiveSession()?.rawStartEpochMillis != sessionStart) return
+                val exitEventMillis = intent.getLongExtra(EXTRA_EXIT_EVENT_MILLIS, -1L)
+                val event = ClockOutPromptEvent(sessionStart, exitEventMillis)
                 val chosenMillis = intent.getLongExtra(EXTRA_TIME_MILLIS, -1L)
-                val record = repo.clockOut(endMillis = chosenMillis, expectedStartMillis = sessionStart)
-                if (record != null) {
-                    notifyAppAndWidget(context)
-                    LocationNotificationHelper.clockOutBeforeStartWarning(
-                        context, record.recognizedStartEpochMillis, record.endEpochMillis
-                    )?.let { Toast.makeText(context, it, Toast.LENGTH_SHORT).show() }
-                }
-                LocationNotificationHelper.cancel(context, LocationNotificationHelper.NOTIF_ID_CLOCK_OUT)
+                if (chosenMillis <= 0L || chosenMillis > exitEventMillis) return
+                val store = LocationConfigStore(context)
+                val record = store.confirmCurrentClockOutPrompt(
+                    event, repo.loadActiveSession()?.rawStartEpochMillis
+                ) {
+                    repo.clockOut(endMillis = chosenMillis, expectedStartMillis = sessionStart)
+                        ?.also { store.consumeClockOutPrompt(event) }
+                } ?: return
+                notifyAppAndWidget(context)
+                LocationNotificationHelper.clockOutBeforeStartWarning(
+                    context, record.recognizedStartEpochMillis, record.endEpochMillis
+                )?.let { Toast.makeText(context, it, Toast.LENGTH_SHORT).show() }
+                LocationNotificationHelper.cancelActiveClockOutPrompt(context, event)
             }
             ACTION_LOC_CANCEL_CLOCK_OUT -> {
                 val repo = SalaryRepository(context)
@@ -69,8 +75,10 @@ class GeofenceBroadcastReceiver : BroadcastReceiver() {
                 val endMillis = intent.getLongExtra(EXTRA_TIME_MILLIS, -1L)
                 if (repo.undoClockOut(sessionStart, endMillis)) {
                     notifyAppAndWidget(context)
+                    if (LocationNotificationHelper.activeClockOutPrompt(context) == null) {
+                        LocationNotificationHelper.cancel(context, LocationNotificationHelper.NOTIF_ID_CLOCK_OUT)
+                    }
                 }
-                LocationNotificationHelper.cancel(context, LocationNotificationHelper.NOTIF_ID_CLOCK_OUT)
             }
         }
     }
@@ -92,6 +100,7 @@ class GeofenceBroadcastReceiver : BroadcastReceiver() {
         when (event.geofenceTransition) {
             Geofence.GEOFENCE_TRANSITION_ENTER -> {
                 store.recordGeofenceTransition(entered = true, nowMillis = nowMillis)
+                LocationNotificationHelper.cancelActiveClockOutPrompt(context)
                 if (active != null) return
                 if (nowMillis - config.lastEventEpochMillis < COOLDOWN_MILLIS) return
                 store.markEventTimestamp(nowMillis)
@@ -106,11 +115,11 @@ class GeofenceBroadcastReceiver : BroadcastReceiver() {
                 )
 
                 if (config.mode == LocationConfig.MODE_AUTO_IN_PROMPT_OUT) {
-                    val session = repo.clockIn(
+                    val session = repo.clockInIfIdle(
                         isHoliday = isHoliday,
                         nowMillis = nowMillis,
                         overrideRecognizedMillis = snapped
-                    )
+                    ) ?: return
                     notifyAppAndWidget(context)
                     if (config.notifyOnAutoClockIn) {
                         LocationNotificationHelper.showAutoClockInNotification(
@@ -129,6 +138,7 @@ class GeofenceBroadcastReceiver : BroadcastReceiver() {
             }
             Geofence.GEOFENCE_TRANSITION_EXIT -> {
                 store.recordGeofenceTransition(entered = false, nowMillis = nowMillis)
+                LocationNotificationHelper.cancelActiveClockOutPrompt(context)
                 if (active == null) return
                 if (config.skipLunchExit && isLunchWindow(nowMillis)) return
 
@@ -187,6 +197,7 @@ class GeofenceBroadcastReceiver : BroadcastReceiver() {
         const val ACTION_LOC_TEST_CLOCK_OUT = "com.salarycalc.app.ACTION_LOC_TEST_CLOCK_OUT"
         const val EXTRA_TIME_MILLIS = "extra_time_millis"
         const val EXTRA_SESSION_START_MILLIS = "extra_session_start_millis"
+        const val EXTRA_EXIT_EVENT_MILLIS = "extra_exit_event_millis"
         private const val COOLDOWN_MILLIS = 15 * 60_000L
     }
 }

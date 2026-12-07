@@ -8,12 +8,22 @@ internal data class ClockOutPromptEvent(val sessionStartMillis: Long, val exitMi
         sessionStartMillis > 0 && activeStartMillis == sessionStartMillis &&
             exitMillis in sessionStartMillis..nowMillis
 
+    fun isCurrent(
+        activeStartMillis: Long?,
+        nowMillis: Long,
+        enabled: Boolean,
+        latestExitMillis: Long?,
+        pendingToken: String?
+    ): Boolean = enabled && matches(activeStartMillis, nowMillis) &&
+        latestExitMillis == exitMillis && pendingToken == token
+
     fun shouldAutoShow(
         activeStartMillis: Long?,
         nowMillis: Long,
         enabled: Boolean,
         latestExitMillis: Long?,
+        pendingToken: String?,
         shownToken: String?
-    ): Boolean = enabled && matches(activeStartMillis, nowMillis) &&
-        latestExitMillis == exitMillis && shownToken != token
+    ): Boolean = isCurrent(activeStartMillis, nowMillis, enabled, latestExitMillis, pendingToken) &&
+        shownToken != token
 }

@@ -8,6 +8,7 @@ import com.salarycalc.app.BuildConfig
 import com.salarycalc.app.data.SalaryRepository
 import com.salarycalc.app.domain.SalaryCalculator
 import com.salarycalc.app.location.AttendanceNotificationHistory
+import com.salarycalc.app.location.ClockOutPromptEvent
 import com.salarycalc.app.location.LocationConfig
 import com.salarycalc.app.location.LocationConfigStore
 import com.salarycalc.app.location.LocationNotificationHelper
@@ -41,6 +42,44 @@ class SalaryJsBridge(
             SlimBarWidgetProvider.refreshAllWidgets(context)
         }
         return ok
+    }
+
+    /** The location dialog never saves a whole-WebView snapshot for an attendance event. */
+    @JavascriptInterface
+    fun confirmGeofenceClockOut(
+        sessionStartMillis: Long,
+        exitMillis: Long,
+        selectedEndMillis: Long,
+        expectedRecognizedStartMillis: Long
+    ): String {
+        val nowMillis = System.currentTimeMillis()
+        if (selectedEndMillis <= 0 || selectedEndMillis > nowMillis) return "invalid"
+        val event = ClockOutPromptEvent(sessionStartMillis, exitMillis)
+        val store = LocationConfigStore(context)
+        val result = store.confirmCurrentClockOutPrompt(
+            event, repository.loadActiveSession()?.rawStartEpochMillis
+        ) {
+            val active = repository.loadActiveSession()
+            if (active == null || active.rawStartEpochMillis != sessionStartMillis ||
+                active.recognizedStartEpochMillis != expectedRecognizedStartMillis
+            ) {
+                "stale"
+            } else if (repository.clockOut(
+                    endMillis = selectedEndMillis,
+                    expectedStartMillis = sessionStartMillis,
+                    expectedRecognizedStartMillis = expectedRecognizedStartMillis,
+                    roundExplicitEnd = true
+                ) != null
+            ) {
+                store.consumeClockOutPrompt(event)
+                "saved"
+            } else if (repository.loadActiveSession() != active) "stale" else "invalid"
+        } ?: "stale"
+        if (result == "saved") {
+            LocationNotificationHelper.cancelActiveClockOutPrompt(context, event)
+            SlimBarWidgetProvider.refreshAllWidgets(context)
+        }
+        return result
     }
 
     @JavascriptInterface
@@ -121,6 +160,11 @@ class SalaryJsBridge(
                 lastEventEpochMillis = prev.lastEventEpochMillis
             )
             store.save(next)
+            LocationNotificationHelper.activeClockOutPrompt(context)?.let { event ->
+                if (!store.isCurrentClockOutPrompt(event, repository.loadActiveSession()?.rawStartEpochMillis, System.currentTimeMillis())) {
+                    LocationNotificationHelper.cancelActiveClockOutPrompt(context, event)
+                }
+            }
             SlimBarWidgetProvider.refreshAllWidgets(context)
             WorkplaceGeofenceManager.syncGeofence(context) { _, msg ->
                 onPushLocationStatus(store.exportStatusJson(msg))

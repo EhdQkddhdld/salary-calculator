@@ -6,6 +6,7 @@ import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.os.SystemClock
 import com.salarycalc.app.MainActivity
 import com.salarycalc.app.data.ActiveSession
@@ -111,9 +112,21 @@ object WidgetDataHelper {
         )
     }
 
-    fun toggleWorkPendingIntent(context: Context, reqCode: Int): PendingIntent {
+    fun attendanceActionPendingIntent(
+        context: Context,
+        reqCode: Int,
+        sessionStartMillis: Long?
+    ): PendingIntent {
         val intent = Intent(context, SlimBarWidgetProvider::class.java).apply {
-            action = SlimBarWidgetProvider.ACTION_TOGGLE_WORK
+            if (sessionStartMillis == null) {
+                action = SlimBarWidgetProvider.ACTION_CLOCK_IN
+            } else {
+                action = SlimBarWidgetProvider.ACTION_CLOCK_OUT
+                putExtra(SlimBarWidgetProvider.EXTRA_SESSION_START_MILLIS, sessionStartMillis)
+                // Unlike extras, data participates in PendingIntent identity. A new shift may
+                // never rewrite the session token already attached to an older rendered button.
+                data = Uri.parse("salary-attendance:clock-out/$sessionStartMillis")
+            }
         }
         return PendingIntent.getBroadcast(
             context,

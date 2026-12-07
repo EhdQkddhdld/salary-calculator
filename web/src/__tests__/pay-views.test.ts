@@ -24,7 +24,7 @@ describe('pay amounts in Home and History', () => {
     const shared = { settings, pay, showAfterTax, onShowAfterTaxChange: noop };
     const home = renderToStaticMarkup(createElement(HomeView, {
       ...shared, activeSession, hasClockedOutToday: false, clockOutRequest: null, onClockOutRequestHandled: noop,
-      onClockIn: noop, onClockInWithPreset: noop, onClockOut: noop,
+      onClockIn: noop, onClockInWithPreset: noop, onClockOut: noop, onGeofenceClockOut: () => 'stale' as const,
       onCancelActiveSession: noop, onToggleActiveHoliday: noop, onOpenCurrentHistory: noop, onOpenWizard: noop,
     }));
     const history = renderToStaticMarkup(createElement(HistoryView, {
@@ -50,7 +50,7 @@ describe('pay amounts in Home and History', () => {
     const home = renderToStaticMarkup(createElement(HomeView, {
       settings, pay: completePay, showAfterTax: true, onShowAfterTaxChange: noop,
       activeSession: null, hasClockedOutToday, clockOutRequest: null, onClockOutRequestHandled: noop,
-      onClockIn: noop, onClockInWithPreset: noop, onClockOut: noop,
+      onClockIn: noop, onClockInWithPreset: noop, onClockOut: noop, onGeofenceClockOut: () => 'stale' as const,
       onCancelActiveSession: noop, onToggleActiveHoliday: noop, onOpenCurrentHistory: noop, onOpenWizard: noop,
     }));
     expect(home).toContain(hasClockedOutToday ? '>퇴근<' : '>오늘 출근 전<');

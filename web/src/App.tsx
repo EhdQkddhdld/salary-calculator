@@ -7,6 +7,7 @@ import { WizardView } from './components/WizardView';
 import { closeTopOverlay, installBrowserBackGuard, useBackOverlay, type BackDecision } from './components/backNavigation';
 import { formatTime } from './domain/formatters';
 import { createPaySnapshot, projectActiveRecord } from './domain/paySnapshot';
+import { findWorkRecordConflict, workRecordConflictMessage } from './domain/workRecordValidation';
 import { PATCH_HISTORY, WEB_VERSION } from './domain/patchNotes';
 import {
   addDays,
@@ -42,6 +43,11 @@ const AFTER_TAX_KEY = 'salarycalc.wizardShowAfterTax';
 
 export function App() {
   const [state, setState] = useState<AppStateSnapshot>(() => loadInitialState());
+  const currentState = useRef(state);
+  const applyState = useCallback((next: AppStateSnapshot) => {
+    currentState.current = next;
+    setState(next);
+  }, []);
   const [tab, setActiveTab] = useState<NavTab>('home');
   const lastBackAt = useRef<number | null>(null);
   const setTab = useCallback((next: NavTab) => {
@@ -153,23 +159,25 @@ export function App() {
     };
   }, [showToast]);
 
-  const commit = useCallback((updater: (prev: AppStateSnapshot) => AppStateSnapshot) => {
-    setState((prev) => {
-      const next = updater(prev);
-      return next === prev ? prev : persistState(next);
-    });
-  }, []);
+  const commit = useCallback((updater: (prev: AppStateSnapshot) => AppStateSnapshot): boolean => {
+    // Serialize successive UI actions against the latest committed snapshot, including before React paints.
+    const prev = currentState.current;
+    const next = updater(prev);
+    if (next === prev) return false;
+    applyState(persistState(next));
+    return true;
+  }, [applyState]);
 
-  useEffect(() => {
-    return subscribeNativeStateUpdates((nativeState) => {
-      setState(nativeState);
-    });
-  }, []);
+  useEffect(() => subscribeNativeStateUpdates(applyState), [applyState]);
 
   useEffect(() => {
     const handler = (sessionStartMillis?: number, referenceMillis?: number) => {
       setTab('home');
-      setClockOutRequest({ sessionStartMillis, referenceMillis });
+      setClockOutRequest({
+        sessionStartMillis,
+        referenceMillis,
+        geofenceExitMillis: Number.isFinite(sessionStartMillis) && Number.isFinite(referenceMillis) ? referenceMillis : undefined,
+      });
     };
     window.__openManualClockOutPrompt = handler;
     return () => {
@@ -201,7 +209,8 @@ export function App() {
 
   const handleClockIn = (isHoliday: boolean) => {
     const now = Date.now();
-    commit((prev) => {
+    const started = commit((prev) => {
+      if (prev.activeSession) return prev;
       const recognized = snapClockInMillis(now, isHoliday, prev.settings);
       return {
         ...prev,
@@ -212,7 +221,7 @@ export function App() {
         },
       };
     });
-    showToast('출근 기록을 시작했습니다.');
+    if (started) showToast('출근 기록을 시작했습니다.');
   };
 
   const handleClockInWithPreset = (
@@ -265,7 +274,7 @@ export function App() {
       showToast('퇴근 시각이 출근 시각과 너무 멀어요.');
       return;
     }
-    commit((prev) => {
+    const saved = commit((prev) => {
       if (
         prev.activeSession?.rawStartEpochMillis !== requestedSession.rawStartEpochMillis ||
         prev.activeSession.recognizedStartEpochMillis !== requestedSession.recognizedStartEpochMillis
@@ -279,12 +288,63 @@ export function App() {
         activeSession: null,
       };
     });
+    if (!saved) {
+      showToast('근무 상태가 바뀌었어요. 다시 확인해 주세요.');
+      return;
+    }
     const hhmm = formatTime(roundedEnd);
     if (roundedEnd < requestedSession.recognizedStartEpochMillis) {
       showToast(`출근 시각(${formatTime(requestedSession.recognizedStartEpochMillis)})보다 빨라요. 0시간으로 기록했어요.`);
     } else {
       showToast(`${hhmm} 퇴근 완료! 근무 기록이 저장되었습니다.`);
     }
+  };
+
+  const handleGeofenceClockOut = (
+    sessionStartMillis: number,
+    exitMillis: number,
+    selectedEndMillis: number,
+  ): 'saved' | 'stale' | 'invalid' => {
+    const active = currentState.current.activeSession;
+    if (!active || active.rawStartEpochMillis !== sessionStartMillis) {
+      showToast('이미 종료됐거나 다른 근무의 퇴근 알림이에요.');
+      return 'stale';
+    }
+    const bridge = window.SalaryNativeBridge;
+    if (!bridge?.confirmGeofenceClockOut) {
+      showToast('앱을 업데이트하거나 홈의 퇴근 버튼으로 직접 기록해 주세요.');
+      return 'stale';
+    }
+    let status: string;
+    try {
+      status = bridge.confirmGeofenceClockOut(sessionStartMillis, exitMillis, selectedEndMillis, active.recognizedStartEpochMillis);
+    } catch {
+      showToast('퇴근을 저장하지 못했어요. 다시 시도해 주세요.');
+      return 'invalid';
+    }
+    if (status === 'saved' || status === 'stale') {
+      // Native performed the transaction (or rejected a stale action). Read only, do not sync over it.
+      try {
+        window.__onNativeStateUpdated?.(bridge.getState());
+      } catch {
+        // The native state notification can still refresh the WebView.
+      }
+    }
+    if (status === 'saved') {
+      const rounded = snapClockOutMillis(selectedEndMillis, currentState.current.settings.clockOutUnitMinutes);
+      if (rounded < active.recognizedStartEpochMillis) {
+        showToast(`출근 시각(${formatTime(active.recognizedStartEpochMillis)})보다 빨라요. 0시간으로 기록했어요.`);
+      } else {
+        showToast(`${formatTime(rounded)} 퇴근 완료! 근무 기록이 저장되었습니다.`);
+      }
+      return 'saved';
+    }
+    if (status === 'stale') {
+      showToast('지난 퇴근 알림이에요. 필요하면 홈에서 퇴근해 주세요.');
+      return 'stale';
+    }
+    showToast('퇴근 시각을 확인하고 다시 선택해 주세요.');
+    return 'invalid';
   };
 
   const handleCancelActiveSession = () => {
@@ -308,32 +368,49 @@ export function App() {
     });
   };
 
-  const handleAddRecord = (record: WorkRecord) => {
-    commit((prev) => ({
-      ...prev,
-      records: [record, ...prev.records].sort(
-        (a, b) => b.recognizedStartEpochMillis - a.recognizedStartEpochMillis,
-      ),
-    }));
-    showToast('근무 기록을 추가했습니다.');
+  const saveManualRecord = (record: WorkRecord, editing: boolean): boolean => {
+    let refusal: string | null = null;
+    const saved = commit((prev) => {
+      const matches = prev.records.filter((r) => r.id === record.id).length;
+      if (matches !== (editing ? 1 : 0)) {
+        refusal = '저장할 기록을 하나로 확인할 수 없어요. 기록을 다시 확인해 주세요.';
+        return prev;
+      }
+      const original = editing ? prev.records.find((r) => r.id === record.id) : undefined;
+      const timesChanged = !original || original.recognizedStartEpochMillis !== record.recognizedStartEpochMillis
+        || original.endEpochMillis !== record.endEpochMillis;
+      if (timesChanged && prev.activeSession && record.recognizedStartEpochMillis < record.endEpochMillis
+        && prev.activeSession.recognizedStartEpochMillis < record.endEpochMillis) {
+        refusal = '진행 중인 근무와 시간이 겹쳐요. 퇴근 후 다시 확인해 주세요.';
+        return prev;
+      }
+      const conflict = findWorkRecordConflict(record, prev.records, editing ? record.id : undefined);
+      if (conflict) {
+        refusal = workRecordConflictMessage(conflict);
+        return prev;
+      }
+      return {
+        ...prev,
+        records: (editing
+          ? prev.records.map((r) => (r.id === record.id ? record : r))
+          : [record, ...prev.records])
+          .sort((a, b) => b.recognizedStartEpochMillis - a.recognizedStartEpochMillis),
+      };
+    });
+    if (refusal) showToast(refusal);
+    if (saved) showToast(editing ? '근무 기록을 수정했습니다.' : '근무 기록을 추가했습니다.');
+    return saved;
   };
 
-  const handleUpdateRecord = (updated: WorkRecord) => {
-    commit((prev) => ({
-      ...prev,
-      records: prev.records
-        .map((r) => (r.id === updated.id ? updated : r))
-        .sort((a, b) => b.recognizedStartEpochMillis - a.recognizedStartEpochMillis),
-    }));
-    showToast('근무 기록을 수정했습니다.');
-  };
+  const handleAddRecord = (record: WorkRecord) => saveManualRecord(record, false);
+  const handleUpdateRecord = (updated: WorkRecord) => saveManualRecord(updated, true);
 
   const handleDeleteRecord = (id: string) => {
-    commit((prev) => ({
-      ...prev,
-      records: prev.records.filter((r) => r.id !== id),
-    }));
-    showToast('근무 기록을 삭제했습니다.');
+    const deleted = commit((prev) => {
+      if (prev.records.filter((r) => r.id === id).length !== 1) return prev;
+      return { ...prev, records: prev.records.filter((r) => r.id !== id) };
+    });
+    showToast(deleted ? '근무 기록을 삭제했습니다.' : '삭제할 기록을 하나로 확인할 수 없어요.');
   };
 
   const handleApplyBreakSchedule = (recordIds: ReadonlySet<string>, breakMinutes: number) => {
@@ -472,6 +549,7 @@ export function App() {
               onClockIn={handleClockIn}
               onClockInWithPreset={handleClockInWithPreset}
               onClockOut={handleClockOut}
+              onGeofenceClockOut={handleGeofenceClockOut}
               onCancelActiveSession={handleCancelActiveSession}
               onToggleActiveHoliday={handleToggleActiveHoliday}
               onOpenWizard={() => setTab('wizard')}

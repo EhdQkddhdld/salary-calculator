@@ -14,6 +14,7 @@ import android.widget.RemoteViews
 import android.widget.Toast
 import com.salarycalc.app.R
 import com.salarycalc.app.data.SalaryRepository
+import com.salarycalc.app.location.LocationConfigStore
 import com.salarycalc.app.location.LocationNotificationHelper
 import java.time.Instant
 import java.time.ZoneId
@@ -50,22 +51,37 @@ class SlimBarWidgetProvider : AppWidgetProvider() {
     override fun onReceive(context: Context, intent: Intent) {
         super.onReceive(context, intent)
         when (intent.action) {
-            ACTION_TOGGLE_WORK -> {
+            ACTION_CLOCK_IN, ACTION_CLOCK_OUT -> {
                 val repo = SalaryRepository(context)
-                if (repo.loadActiveSession() == null) {
-                    repo.clockIn()
+                val changed = if (intent.action == ACTION_CLOCK_IN) {
+                    repo.clockInIfIdle() != null
                 } else {
-                    val record = repo.clockOut() ?: return
-                    LocationNotificationHelper.clockOutBeforeStartWarning(
-                        context, record.recognizedStartEpochMillis, record.endEpochMillis
-                    )?.let { Toast.makeText(context, it, Toast.LENGTH_SHORT).show() }
+                    val expectedStart = intent.getLongExtra(EXTRA_SESSION_START_MILLIS, -1L)
+                    val record = if (expectedStart > 0) repo.clockOut(expectedStartMillis = expectedStart) else null
+                    if (record != null) {
+                        LocationNotificationHelper.activeClockOutPrompt(context)?.let { event ->
+                            if (event.sessionStartMillis == expectedStart) {
+                                LocationConfigStore(context).consumeClockOutPrompt(event)
+                                LocationNotificationHelper.cancelActiveClockOutPrompt(context, event)
+                            }
+                        }
+                        LocationNotificationHelper.clockOutBeforeStartWarning(
+                            context, record.recognizedStartEpochMillis, record.endEpochMillis
+                        )?.let { Toast.makeText(context, it, Toast.LENGTH_SHORT).show() }
+                    }
+                    record != null
                 }
                 refreshAllWidgets(context)
-                val notifyIntent = Intent(ACTION_STATE_CHANGED).apply {
-                    setPackage(context.packageName)
+                if (changed) {
+                    val notifyIntent = Intent(ACTION_STATE_CHANGED).apply {
+                        setPackage(context.packageName)
+                    }
+                    context.sendBroadcast(notifyIntent)
                 }
-                context.sendBroadcast(notifyIntent)
             }
+            // Old widgets/notifications do not carry a rendered action or session. A legacy
+            // click can refresh the controls after upgrading, but may not change attendance.
+            ACTION_TOGGLE_WORK -> refreshAllWidgets(context)
             ACTION_REFRESH_WIDGET -> {
                 refreshAllWidgets(context)
             }
@@ -73,7 +89,10 @@ class SlimBarWidgetProvider : AppWidgetProvider() {
     }
 
     companion object {
-        const val ACTION_TOGGLE_WORK = "com.salarycalc.app.ACTION_TOGGLE_WORK"
+        private const val ACTION_TOGGLE_WORK = "com.salarycalc.app.ACTION_TOGGLE_WORK"
+        internal const val ACTION_CLOCK_IN = "com.salarycalc.app.ACTION_WIDGET_CLOCK_IN"
+        internal const val ACTION_CLOCK_OUT = "com.salarycalc.app.ACTION_WIDGET_CLOCK_OUT"
+        internal const val EXTRA_SESSION_START_MILLIS = "rendered_session_start_millis"
         const val ACTION_REFRESH_WIDGET = "com.salarycalc.app.ACTION_REFRESH_WIDGET"
         const val ACTION_STATE_CHANGED = "com.salarycalc.app.ACTION_STATE_CHANGED"
 
@@ -136,7 +155,7 @@ class SlimBarWidgetProvider : AppWidgetProvider() {
             views.setContentDescription(R.id.slim_refresh_btn, context.getString(R.string.widget_refresh_label))
             views.setOnClickPendingIntent(
                 R.id.slim_action_button,
-                WidgetDataHelper.toggleWorkPendingIntent(context, 2232)
+                WidgetDataHelper.attendanceActionPendingIntent(context, 2232, snap.active?.rawStartEpochMillis)
             )
 
             val today = "${WidgetDataHelper.wonFormat.format(snap.todayNetWon)}원"

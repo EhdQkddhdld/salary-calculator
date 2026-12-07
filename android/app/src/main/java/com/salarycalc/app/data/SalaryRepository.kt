@@ -145,6 +145,15 @@ class SalaryRepository internal constructor(private val prefs: SharedPreferences
         session
     }
 
+    fun clockInIfIdle(
+        isHoliday: Boolean = SalaryCalculator.isWeekend(LocalDate.now()),
+        nowMillis: Long = System.currentTimeMillis(),
+        overrideRecognizedMillis: Long? = null
+    ): ActiveSession? = synchronized(stateLock) {
+        if (loadActiveSession() != null) return null
+        clockIn(isHoliday, nowMillis, overrideRecognizedMillis)
+    }
+
     fun updateActiveRecognizedStart(recognizedMillis: Long) {
         if (loadActiveSession() != null) {
             prefs.edit()
@@ -182,13 +191,22 @@ class SalaryRepository internal constructor(private val prefs: SharedPreferences
 
     fun clockOut(
         endMillis: Long? = null,
-        expectedStartMillis: Long? = null
+        expectedStartMillis: Long? = null,
+        expectedRecognizedStartMillis: Long? = null,
+        roundExplicitEnd: Boolean = false
     ): WorkRecord? = synchronized(stateLock) {
         val active = loadActiveSession() ?: return null
         if (expectedStartMillis != null && active.rawStartEpochMillis != expectedStartMillis) return null
+        if (expectedRecognizedStartMillis != null &&
+            active.recognizedStartEpochMillis != expectedRecognizedStartMillis
+        ) return null
         val savedAt = System.currentTimeMillis()
+        val target = endMillis ?: savedAt
+        if (target <= 0L || target > savedAt) return null
         val settings = loadSettings()
-        val recognizedEnd = endMillis ?: SalaryCalculator.computeExitQuarterOptions(savedAt, settings.clockOutUnitMinutes).second
+        val recognizedEnd = if (endMillis == null || roundExplicitEnd) {
+            SalaryCalculator.computeExitQuarterOptions(target, settings.clockOutUnitMinutes).second
+        } else target
         if (recognizedEnd <= 0L || recognizedEnd > savedAt) return null
         // A floored departure may precede a rounded-up arrival. Keep both times for the record
         // (pay is zero) while rejecting malformed or unrelated historic times.

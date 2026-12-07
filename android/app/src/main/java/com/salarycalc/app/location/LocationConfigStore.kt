@@ -63,7 +63,8 @@ class LocationConfigStore(private val context: Context) {
         }
     }
 
-    fun save(config: LocationConfig) {
+    fun save(config: LocationConfig) = synchronized(clockOutPromptLock) {
+        val previous = load()
         val obj = JSONObject().apply {
             put("enabled", config.enabled)
             put("mode", config.mode)
@@ -78,7 +79,14 @@ class LocationConfigStore(private val context: Context) {
             put("ongoingWorkNotification", config.ongoingWorkNotification)
             put("lastEventEpochMillis", config.lastEventEpochMillis)
         }
-        prefs.edit().putString(KEY_CONFIG, obj.toString()).commit()
+        val editor = prefs.edit().putString(KEY_CONFIG, obj.toString())
+        if (!config.enabled || !config.notifyOnExit ||
+            previous.latitude != config.latitude || previous.longitude != config.longitude ||
+            previous.radiusMeters != config.radiusMeters ||
+            previous.clockOutUnitMinutes != config.clockOutUnitMinutes
+        ) editor.remove(KEY_PENDING_CLOCK_OUT)
+        editor.commit()
+        Unit
     }
 
     fun notificationText(): JSONObject =
@@ -94,7 +102,7 @@ class LocationConfigStore(private val context: Context) {
         return prefs.edit().putString("attendance_notification_text", text.toString()).commit()
     }
 
-    fun markEventTimestamp(nowMillis: Long = System.currentTimeMillis()) {
+    fun markEventTimestamp(nowMillis: Long = System.currentTimeMillis()) = synchronized(clockOutPromptLock) {
         save(load().copy(lastEventEpochMillis = nowMillis))
     }
 
@@ -113,27 +121,65 @@ class LocationConfigStore(private val context: Context) {
             .apply()
     }
 
-    fun recordGeofenceTransition(entered: Boolean, nowMillis: Long) {
+    fun recordGeofenceTransition(entered: Boolean, nowMillis: Long) = synchronized(clockOutPromptLock) {
         prefs.edit()
             .putString("geofence_transition", if (entered) "enter" else "exit")
             .putLong("geofence_transition_at", nowMillis)
+            .remove(KEY_PENDING_CLOCK_OUT)
             .apply()
     }
 
-    internal fun shouldAutoShowClockOutPrompt(event: ClockOutPromptEvent, activeStartMillis: Long?, nowMillis: Long): Boolean {
-        val config = load()
-        val state = prefs.all
-        return event.shouldAutoShow(
-            activeStartMillis = activeStartMillis,
-            nowMillis = nowMillis,
-            enabled = config.enabled && config.notifyOnExit,
-            latestExitMillis = if (state["geofence_transition"] == "exit") state["geofence_transition_at"] as? Long else null,
-            shownToken = state["shown_clock_out_prompt"] as? String
-        )
+    private fun lastExitMillis() =
+        prefs.getLong("geofence_transition_at", -1L).takeIf {
+            prefs.getString("geofence_transition", null) == "exit"
+        }
+
+    private fun LocationConfig.promptEnabled() = enabled && notifyOnExit && hasWorkplace
+
+    internal fun armClockOutPrompt(event: ClockOutPromptEvent): Boolean = synchronized(clockOutPromptLock) {
+        if (!load().promptEnabled() || lastExitMillis() != event.exitMillis ||
+            !event.matches(event.sessionStartMillis, System.currentTimeMillis())
+        ) return false
+        prefs.edit().putString(KEY_PENDING_CLOCK_OUT, event.token).commit()
     }
 
-    internal fun markClockOutPromptShown(event: ClockOutPromptEvent) {
-        prefs.edit().putString("shown_clock_out_prompt", event.token).apply()
+    internal fun isCurrentClockOutPrompt(event: ClockOutPromptEvent, activeStartMillis: Long?, nowMillis: Long): Boolean =
+        synchronized(clockOutPromptLock) {
+            event.isCurrent(
+                activeStartMillis, nowMillis, load().promptEnabled(),
+                lastExitMillis(), prefs.getString(KEY_PENDING_CLOCK_OUT, null)
+            )
+        }
+
+    internal fun shouldAutoShowClockOutPrompt(event: ClockOutPromptEvent, activeStartMillis: Long?, nowMillis: Long): Boolean =
+        synchronized(clockOutPromptLock) {
+            event.shouldAutoShow(
+                activeStartMillis, nowMillis, load().promptEnabled(),
+                lastExitMillis(), prefs.getString(KEY_PENDING_CLOCK_OUT, null),
+                prefs.getString("shown_clock_out_prompt", null)
+            )
+        }
+
+    internal fun markClockOutPromptShown(event: ClockOutPromptEvent) = synchronized(clockOutPromptLock) {
+        if (prefs.getString(KEY_PENDING_CLOCK_OUT, null) == event.token) {
+            prefs.edit().putString("shown_clock_out_prompt", event.token).apply()
+        }
+    }
+
+    internal fun consumeClockOutPrompt(event: ClockOutPromptEvent) = synchronized(clockOutPromptLock) {
+        if (prefs.getString(KEY_PENDING_CLOCK_OUT, null) == event.token) {
+            prefs.edit().remove(KEY_PENDING_CLOCK_OUT).commit()
+        }
+    }
+
+    /** Keep the exit token current through the repository's separate, atomic session check and write. */
+    internal fun <T> confirmCurrentClockOutPrompt(
+        event: ClockOutPromptEvent,
+        activeStartMillis: Long?,
+        action: () -> T
+    ): T? = synchronized(clockOutPromptLock) {
+        if (!isCurrentClockOutPrompt(event, activeStartMillis, System.currentTimeMillis())) return null
+        action()
     }
 
     fun recordGeofenceError(errorCode: Int) {
@@ -204,5 +250,7 @@ class LocationConfigStore(private val context: Context) {
     companion object {
         private const val PREFS_NAME = "salary_location_prefs"
         private const val KEY_CONFIG = "location_config_json"
+        private const val KEY_PENDING_CLOCK_OUT = "pending_clock_out_prompt"
+        private val clockOutPromptLock = Any()
     }
 }

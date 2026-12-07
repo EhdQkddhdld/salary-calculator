@@ -40,6 +40,12 @@ export interface LocationBridgeStatus {
 
 export interface SalaryNativeBridgeApi {
   getState(): string;
+  confirmGeofenceClockOut?(
+    sessionStartMillis: number,
+    exitMillis: number,
+    selectedEndMillis: number,
+    expectedRecognizedStartMillis: number,
+  ): string;
   syncState(json: string): boolean;
   triggerWidgetRefresh(): void;
   getPayDisplayAfterTax?(): string;

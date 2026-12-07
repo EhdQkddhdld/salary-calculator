@@ -169,6 +169,9 @@ object LocationNotificationHelper {
         if (!LocationConfigStore(context).hasNotificationPermission()) return
         ensureChannel(context)
         val isTest = session == null
+        if (session != null &&
+            !LocationConfigStore(context).armClockOutPrompt(ClockOutPromptEvent(session.rawStartEpochMillis, exitMillis))
+        ) return
 
         val earlierStr = formatTime(earlierSlotMillis)
         val nearStr = formatTime(nearSlotMillis)
@@ -181,7 +184,10 @@ object LocationNotificationHelper {
         val opt1Intent = Intent(context, GeofenceBroadcastReceiver::class.java).apply {
             action = clockOutAction
             putExtra(GeofenceBroadcastReceiver.EXTRA_TIME_MILLIS, earlierSlotMillis)
-            session?.let { putExtra(GeofenceBroadcastReceiver.EXTRA_SESSION_START_MILLIS, it.rawStartEpochMillis) }
+            session?.let {
+                putExtra(GeofenceBroadcastReceiver.EXTRA_SESSION_START_MILLIS, it.rawStartEpochMillis)
+                putExtra(GeofenceBroadcastReceiver.EXTRA_EXIT_EVENT_MILLIS, exitMillis)
+            }
         }
         val opt1Pending = PendingIntent.getBroadcast(
             context,
@@ -193,7 +199,10 @@ object LocationNotificationHelper {
         val opt2Intent = Intent(context, GeofenceBroadcastReceiver::class.java).apply {
             action = clockOutAction
             putExtra(GeofenceBroadcastReceiver.EXTRA_TIME_MILLIS, nearSlotMillis)
-            session?.let { putExtra(GeofenceBroadcastReceiver.EXTRA_SESSION_START_MILLIS, it.rawStartEpochMillis) }
+            session?.let {
+                putExtra(GeofenceBroadcastReceiver.EXTRA_SESSION_START_MILLIS, it.rawStartEpochMillis)
+                putExtra(GeofenceBroadcastReceiver.EXTRA_EXIT_EVENT_MILLIS, exitMillis)
+            }
         }
         val opt2Pending = PendingIntent.getBroadcast(
             context,
@@ -306,6 +315,12 @@ object LocationNotificationHelper {
         if (endMillis < startMillis) {
             context.getString(R.string.clock_out_before_start, formatTime(startMillis))
         } else null
+
+    /** Never cancel a newer exit prompt or an auto-clock-out undo notification. */
+    internal fun cancelActiveClockOutPrompt(context: Context, expectedEvent: ClockOutPromptEvent? = null) {
+        val event = activeClockOutPrompt(context) ?: return
+        if (expectedEvent == null || event == expectedEvent) cancel(context, NOTIF_ID_CLOCK_OUT)
+    }
 
     fun cancel(context: Context, notifId: Int) {
         val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
