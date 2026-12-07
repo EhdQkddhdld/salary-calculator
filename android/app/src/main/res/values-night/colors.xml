@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="notif_amount_text">#FFFFFF</color>
+    <color name="notif_timer_text">#93C5FD</color>
+    <color name="notif_timer_idle_text">#94A3B8</color>
+    <color name="notif_sub_text">#34D399</color>
+    <color name="notif_rate_text">#6EE7B7</color>
+    <color name="notif_refresh_bg">#1FFFFFFF</color>
+    <color name="notif_refresh_text">#CBD5E1</color>
+</resources>

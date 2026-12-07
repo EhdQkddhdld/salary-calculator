@@ -115,7 +115,7 @@ object OngoingWorkNotificationHelper {
         views.setProgressBar(R.id.slim_tax_bar, 100, snap.netPct, false)
         views.setViewVisibility(
             R.id.slim_tax_bar,
-            if (snap.todayGrossWon > 0L) View.VISIBLE else View.INVISIBLE
+            if (snap.todayGrossWon > 0L) View.VISIBLE else View.GONE
         )
 
         val active = snap.active
@@ -127,7 +127,7 @@ object OngoingWorkNotificationHelper {
         )
         views.setInt(R.id.slim_status_badge, "setBackgroundResource", R.drawable.widget_badge_working)
         views.setTextViewText(R.id.slim_action_button, "퇴근")
-        views.setInt(R.id.slim_action_button, "setBackgroundResource", R.drawable.widget_btn_clock_out)
+        views.setInt(R.id.slim_action_button, "setBackgroundResource", R.drawable.notif_btn_clock_out)
 
         val elapsedBase = if (started && active != null) {
             SystemClock.elapsedRealtime() - (snap.nowMillis - active.recognizedStartEpochMillis).coerceAtLeast(0L)
@@ -152,7 +152,7 @@ object OngoingWorkNotificationHelper {
         )
         views.setViewVisibility(
             R.id.slim_rate,
-            if (!showRate) View.GONE else if (started) View.VISIBLE else View.INVISIBLE
+            if (showRate && started) View.VISIBLE else View.GONE
         )
         return views
     }
