@@ -3,7 +3,7 @@
 아이폰 · PC · 안드로이드 어디서나 쓰는 **PWA 웹앱**을 본체로 하고, 안드로이드에서는 **경량 WebView + 한 줄 홈 화면 원터치 위젯 + 선택형 위치 연동(Geofencing) 브리지 APK**로 양방향 동기화하는 하이브리드 월급 계산기입니다.
 
 - **웹앱 (PWA)**: `https://ehdqkddhdld.github.io/salary-calculator/`
-- **최신 버전**: `v2.3.1` (v1.3.0 검증 급여 계산 엔진 및 `schemaVersion: 2` 백업 100% 호환)
+- **최신 버전**: `v2.3.2` (v1.3.0 검증 급여 계산 엔진 및 `schemaVersion: 2` 백업 100% 호환)
 
 ---
 

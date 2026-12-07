@@ -1,8 +1,16 @@
-export const WEB_VERSION = '2.3.1';
+export const WEB_VERSION = '2.3.2';
 
 export const PATCH_HISTORY = [
   {
     version: WEB_VERSION,
+    title: '홈 출퇴근 화면 간결화',
+    items: [
+      '오늘 출근 전과 퇴근 상태를 구분하고, 실시간 급여 티커는 근무 중에만 보여요.',
+      '퇴근한 급여는 누적액과 기록 탭에 그대로 남아요.',
+    ],
+  },
+  {
+    version: '2.3.1',
     title: '홈 급여 카드 가독성 개선',
     items: [
       '오늘 예상 급여와 실근무 시간을 더 쉽게 구분하고 세전·공제를 두 줄에 맞췄어요.',
