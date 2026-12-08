@@ -32,9 +32,9 @@ internal object PayBarRenderer {
                 else -> 20f
             }
             else -> when {
-                len <= 7 -> 28f
-                len <= 9 -> 24f
-                else -> 20f
+                len <= 7 -> 30f
+                len <= 9 -> 25f
+                else -> 21f
             }
         }
     }

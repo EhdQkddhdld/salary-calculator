@@ -156,29 +156,28 @@ class SlimBarWidgetProvider : AppWidgetProvider() {
         ): RemoteViews {
             val views = RemoteViews(context.packageName, layout)
             val openApp = WidgetDataHelper.openAppPendingIntent(context, 2230)
+            views.setOnClickPendingIntent(R.id.widget_slim_root, openApp)
             views.setOnClickPendingIntent(R.id.slim_body_area, openApp)
-            if (layout == R.layout.widget_slim_bar) {
-                views.setOnClickPendingIntent(R.id.slim_app_icon, openApp)
-            }
-            val attendance = WidgetDataHelper.attendanceActionPendingIntent(
-                context, 2232, snap.active?.rawStartEpochMillis
-            )
-            views.setOnClickPendingIntent(R.id.slim_action_button, attendance)
-            views.setOnClickPendingIntent(R.id.slim_clock_in_button, attendance)
 
             val working = snap.active != null
             val started = working && snap.live?.isPendingStart == false
-            views.setViewVisibility(R.id.slim_action_button, if (working) View.VISIBLE else View.GONE)
-            views.setViewVisibility(R.id.slim_clock_in_button, if (working) View.GONE else View.VISIBLE)
-
             val isWide = layout == R.layout.widget_slim_bar_wide
             val isCompact = layout == R.layout.widget_slim_bar_compact
+
+            // 2x2·4x2에는 출근/퇴근 버튼 유지, 4x1은 순수 티커형(아이콘·퇴근버튼 제거, 전체 탭=앱 열기)
+            if (isWide || isCompact) {
+                val attendance = WidgetDataHelper.attendanceActionPendingIntent(
+                    context, 2232, snap.active?.rawStartEpochMillis
+                )
+                views.setOnClickPendingIntent(R.id.slim_action_button, attendance)
+                views.setOnClickPendingIntent(R.id.slim_clock_in_button, attendance)
+                views.setViewVisibility(R.id.slim_action_button, if (working) View.VISIBLE else View.GONE)
+                views.setViewVisibility(R.id.slim_clock_in_button, if (working) View.GONE else View.VISIBLE)
+            }
+
             PayBarRenderer.bindAmount(views, snap, large = isWide)
             PayBarRenderer.bindStatus(views, snap)
-            // 4x1 평일 근무 중에는 알림바처럼 아랫줄을 깔끔하게 "8:28:47   이번 달 2,507,525원"으로 통일
-            if (!isWide && !isCompact && started && snap.active?.isHoliday != true) {
-                views.setViewVisibility(R.id.slim_status_on, View.GONE)
-                views.setViewVisibility(R.id.slim_status_off, View.GONE)
+            if (!isWide && !isCompact) {
                 views.setViewVisibility(R.id.slim_status_sep, View.GONE)
             }
 
@@ -187,7 +186,7 @@ class SlimBarWidgetProvider : AppWidgetProvider() {
             views.setViewVisibility(R.id.slim_tax_bar, if (showGauge) View.VISIBLE else View.GONE)
 
             val accruedFormatted = "${WidgetDataHelper.formatWon(PayBarRenderer.accruedWon(snap))}원"
-            val subText = if (isWide) "이번 정산 누적 $accruedFormatted" else "이번 달 $accruedFormatted"
+            val subText = if (isWide) "이번 정산 누적 $accruedFormatted" else "누적 $accruedFormatted"
             views.setTextViewText(R.id.slim_sub, subText)
             views.setContentDescription(R.id.slim_sub, "이번 정산 누적 $accruedFormatted")
 

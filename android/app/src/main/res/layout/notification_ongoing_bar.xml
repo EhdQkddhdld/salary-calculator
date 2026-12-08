@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 근무 중 상시표시 알림창 (v2.5.4): 새로고침 버튼 제거 · 좌우 꽉 찬 밸런스 · 본문 탭=앱 열기 -->
+<!-- 근무 중 상시표시 알림창 (v2.5.5): 숫자 자간 여유(+0.04/+0.03) · 새로고침 없음 · 본문 탭=앱 열기 -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/widget_slim_root"
     android:layout_width="match_parent"
@@ -20,7 +20,6 @@
         android:gravity="center_vertical"
         android:orientation="vertical">
 
-        <!-- 1줄: 왼쪽 큰 금액(26sp) + 원 | 오른쪽 끝 초당 단가 -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -35,7 +34,7 @@
                 android:ellipsize="end"
                 android:fontFeatureSettings="'tnum'"
                 android:includeFontPadding="false"
-                android:letterSpacing="-0.025"
+                android:letterSpacing="0.04"
                 android:maxLines="1"
                 android:text="0"
                 android:textColor="@color/notif_amount_text"
@@ -46,7 +45,7 @@
                 android:id="@+id/slim_amount_unit"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="2dp"
+                android:layout_marginStart="3dp"
                 android:importantForAccessibility="no"
                 android:includeFontPadding="false"
                 android:text="원"
@@ -59,11 +58,12 @@
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
-                android:layout_marginStart="6dp"
+                android:layout_marginStart="8dp"
                 android:ellipsize="end"
                 android:fontFeatureSettings="'tnum'"
                 android:gravity="end"
                 android:includeFontPadding="false"
+                android:letterSpacing="0.03"
                 android:maxLines="1"
                 android:text="+0.00원/초"
                 android:textColor="@color/notif_rate_text"
@@ -71,20 +71,18 @@
                 android:textStyle="bold" />
         </LinearLayout>
 
-        <!-- 2줄: 2dp 얇은 보조 공제 게이지 -->
         <ProgressBar
             android:id="@+id/slim_tax_bar"
             style="?android:attr/progressBarStyleHorizontal"
             android:layout_width="match_parent"
             android:layout_height="2dp"
-            android:layout_marginTop="3dp"
-            android:layout_marginBottom="3dp"
+            android:layout_marginTop="4dp"
+            android:layout_marginBottom="4dp"
             android:max="100"
             android:progress="85"
             android:progressDrawable="@drawable/widget_tax_progress"
             android:visibility="gone" />
 
-        <!-- 3줄: 왼쪽 실근무 타이머 | 오른쪽 끝 이번 달 누적 -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -134,6 +132,7 @@
                     android:layout_height="wrap_content"
                     android:fontFeatureSettings="'tnum'"
                     android:includeFontPadding="false"
+                    android:letterSpacing="0.03"
                     android:singleLine="true"
                     android:textColor="@color/notif_timer_text"
                     android:textSize="13sp"
@@ -145,6 +144,7 @@
                     android:layout_height="wrap_content"
                     android:fontFeatureSettings="'tnum'"
                     android:includeFontPadding="false"
+                    android:letterSpacing="0.03"
                     android:singleLine="true"
                     android:text="00:00:00"
                     android:textColor="@color/notif_timer_idle_text"
@@ -156,7 +156,7 @@
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
-                android:layout_marginStart="6dp"
+                android:layout_marginStart="8dp"
                 android:gravity="end|center_vertical"
                 android:orientation="horizontal">
 
@@ -176,6 +176,7 @@
                     android:ellipsize="end"
                     android:fontFeatureSettings="'tnum'"
                     android:includeFontPadding="false"
+                    android:letterSpacing="0.03"
                     android:maxLines="1"
                     android:text="0원"
                     android:textColor="@color/notif_sub_text"
