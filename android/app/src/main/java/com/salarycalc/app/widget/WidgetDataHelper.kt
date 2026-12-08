@@ -21,6 +21,7 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.math.roundToInt
+import kotlin.math.roundToLong
 
 data class WidgetDisplaySnapshot(
     val period: BillingPeriod,
@@ -39,7 +40,10 @@ data class WidgetDisplaySnapshot(
     /** 오늘 근무 시간(시간 단위, 표시용). 퇴근 후 위젯 보조 줄 "퇴근 · 8시간 15분"에 쓴다. */
     val todayWorkedHours: Double = 0.0,
     /** 오늘 완료된 퇴근 기록 존재 여부 (0분 퇴근 기록도 "퇴근"으로 표시). */
-    val hasTodayCompletedRecord: Boolean = false
+    val hasTodayCompletedRecord: Boolean = false,
+    /** 진행 중 근무의 휴게 차감 실근무 시간(ms). 위젯·상시알림 Chronometer 기준에 사용. */
+    val liveWorkedMillis: Long = 0L,
+    val liveTimerPaused: Boolean = false
 )
 
 object WidgetDataHelper {
@@ -71,12 +75,15 @@ object WidgetDataHelper {
         ) ?: context.getSharedPreferences("salary_ui_prefs", Context.MODE_PRIVATE)
             .getString("pay_display_after_tax", "false")
         val showAfterTax = rawAfterTax == "true"
+        val projectedShift = projected?.let { record ->
+            SalaryCalculator.calculateRecordShift(record, settings, precise = true)
+        }
         val live = active?.let {
             SalaryCalculator.calculateLiveEarnings(
-                it.recognizedStartEpochMillis, nowMillis, it.isHoliday, settings,
-                projected?.let { record -> SalaryCalculator.calculateRecordShift(record, settings, precise = true) }
+                it.recognizedStartEpochMillis, nowMillis, it.isHoliday, settings, projectedShift
             )
         }
+        val liveWorkedMillis = ((projectedShift?.totalWorkedHours ?: 0.0) * 3_600_000.0).roundToLong().coerceAtLeast(0L)
         val workDate = projected?.let { SalaryCalculator.recordDate(it) } ?: today
         val completedTodayRecords = records.filter { SalaryCalculator.recordDate(it) == workDate }
         val todayRecords = if (projected != null) listOf(projected) + completedTodayRecords else completedTodayRecords
@@ -124,7 +131,11 @@ object WidgetDataHelper {
             showAfterTax = showAfterTax,
             nowMillis = nowMillis,
             todayWorkedHours = todayWorkedHours,
-            hasTodayCompletedRecord = completedTodayRecords.isNotEmpty()
+            hasTodayCompletedRecord = completedTodayRecords.isNotEmpty(),
+            liveWorkedMillis = liveWorkedMillis,
+            liveTimerPaused = active != null && SalaryCalculator.isLiveTimerPaused(
+                nowMillis - active.recognizedStartEpochMillis, settings.defaultBreakMinutes
+            )
         )
     }
 

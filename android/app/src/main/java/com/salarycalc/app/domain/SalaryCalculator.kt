@@ -421,6 +421,26 @@ object SalaryCalculator {
         return if (sH == eH) false else if (sH > eH) (hour >= sH || hour < eH) else (hour in sH until eH)
     }
 
+    private fun effectiveBreakMinutes(rawMinutes: Double, breakMinutes: Int): Double = when {
+        breakMinutes <= 0 -> 0.0
+        rawMinutes >= 240.0 && breakMinutes >= rawMinutes -> rawMinutes
+        rawMinutes < 240.0 -> 0.0
+        rawMinutes < 480.0 -> min(rawMinutes - 240.0, min(breakMinutes, 30).toDouble())
+        else -> {
+            val firstTierBreak = min(breakMinutes, 30).toDouble()
+            min(rawMinutes - 480.0 + firstTierBreak, breakMinutes.toDouble())
+        }
+    }
+
+    /** A Chronometer ticks only while the existing shift clock is gaining paid time. */
+    internal fun isLiveTimerPaused(elapsedMillis: Long, breakMinutes: Int): Boolean {
+        if (elapsedMillis < 0L || breakMinutes <= 0) return false
+        val elapsed = elapsedMillis / 60_000.0
+        val next = (elapsedMillis + 1L) / 60_000.0
+        return (next - effectiveBreakMinutes(next, breakMinutes)) -
+            (elapsed - effectiveBreakMinutes(elapsed, breakMinutes)) < 0.5 / 60_000.0
+    }
+
     fun calculateShift(
         recognizedStartMillis: Long,
         endEpochMillis: Long,
@@ -436,16 +456,7 @@ object SalaryCalculator {
             return ShiftBreakdown(0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0L, 0L, 0.0)
         }
 
-        val effectiveBreak = when {
-            breakMinutes <= 0 -> 0.0
-            rawMinutes >= 240.0 && breakMinutes >= rawMinutes -> rawMinutes
-            rawMinutes < 240.0 -> 0.0
-            rawMinutes < 480.0 -> min(rawMinutes - 240.0, min(breakMinutes, 30).toDouble())
-            else -> {
-                val firstTierBreak = min(breakMinutes, 30).toDouble()
-                min(rawMinutes - 480.0 + firstTierBreak, breakMinutes.toDouble())
-            }
-        }
+        val effectiveBreak = effectiveBreakMinutes(rawMinutes, breakMinutes)
 
         val startZdt = Instant.ofEpochMilli(recognizedStartMillis).atZone(zoneId)
         val regularStartMillis = LocalDateTime.of(
@@ -573,7 +584,7 @@ object SalaryCalculator {
             )
         }
 
-        val elapsedSec = max(0.0, (nowMillis - recognizedStartMillis) / 1000.0)
+        // 타이머·누적시간·급여 일치를 위해 휴게 차감 실근무 시간(workedHoursNow) 기준 사용
         val b = projectedShift ?: calculateShift(
             recognizedStartMillis, nowMillis, isHoliday, settings.defaultBreakMinutes,
             settings, settings.defaultBreakMinutes, precise = true
@@ -632,7 +643,7 @@ object SalaryCalculator {
             (workedHoursNow / regularCap).toFloat().coerceIn(0f, 1f)
         } else 1f
 
-        val totalSecInt = elapsedSec.toLong()
+        val totalSecInt = (workedHoursNow * 3_600_000.0).roundToLong().coerceAtLeast(0L) / 1_000L
         val hh = totalSecInt / 3600L
         val mm = (totalSecInt % 3600L) / 60L
         val ss = totalSecInt % 60L

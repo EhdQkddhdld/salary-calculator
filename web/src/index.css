@@ -335,10 +335,40 @@ header button.tabular-nums:hover::before {
 .ds-wage .ds-cap { font-weight: 400; }
 .ds-status { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 22px; }
 .ds-holiday {
-  min-height: 44px; margin-block: -11px; padding: 0 0 0 12px; font-size: 13px; color: var(--text2);
+  display: inline-flex; align-items: center; justify-content: flex-end;
+  min-height: 44px; margin-block: -11px; padding: 0; font-size: 13px; color: var(--text2);
   background: none; white-space: nowrap;
 }
-.ds-holiday[aria-pressed='true'] { color: var(--ot-low); font-weight: 700; }
+.ds-holiday-pill {
+  display: inline-flex; align-items: center; gap: 7px;
+  height: 30px; padding: 0 7px 0 10px; border-radius: 999px;
+  border: 1px solid var(--line); background: var(--surface);
+  color: var(--text2); font-size: 13px; font-weight: 600;
+  transition: border-color 140ms ease, background-color 140ms ease, color 140ms ease;
+}
+.ds-holiday-track {
+  position: relative; display: inline-flex; align-items: center;
+  width: 28px; height: 16px; border-radius: 999px;
+  background: #353a43; transition: background-color 140ms ease;
+}
+.ds-holiday-thumb {
+  width: 12px; height: 12px; border-radius: 999px;
+  background: #c3c8d0; transform: translateX(2px);
+  transition: transform 140ms ease, background-color 140ms ease;
+}
+.ds-holiday[aria-pressed='true'] .ds-holiday-pill {
+  border-color: rgba(251, 191, 36, 0.55);
+  background: rgba(251, 191, 36, 0.14);
+  color: var(--ot-low);
+  font-weight: 700;
+}
+.ds-holiday[aria-pressed='true'] .ds-holiday-track {
+  background: var(--ot-low);
+}
+.ds-holiday[aria-pressed='true'] .ds-holiday-thumb {
+  background: #0f1115;
+  transform: translateX(14px);
+}
 .ds-herorow { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 8px 12px; }
 .ds-ratebox {
   display: flex; flex-direction: column; align-items: flex-end; flex: none; margin-left: auto; padding-bottom: 6px;

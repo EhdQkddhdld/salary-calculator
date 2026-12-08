@@ -252,6 +252,8 @@ export function HomeView({
         <button
           id="btn-toggle-holiday"
           type="button"
+          role="switch"
+          aria-checked={currentHoliday}
           aria-pressed={currentHoliday}
           onClick={() => {
             if (activeSession) {
@@ -262,7 +264,12 @@ export function HomeView({
           }}
           className="ds-holiday"
         >
-          {currentHoliday ? '휴일 근무 ON' : '휴일 근무'}
+          <span className="ds-holiday-pill">
+            <span>휴일 근무</span>
+            <span className="ds-holiday-track" aria-hidden="true">
+              <span className="ds-holiday-thumb" />
+            </span>
+          </span>
         </button>
       </div>
       <div className="ds-cap ds-tnum mt-1">

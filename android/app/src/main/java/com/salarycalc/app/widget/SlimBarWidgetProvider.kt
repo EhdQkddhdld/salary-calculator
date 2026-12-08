@@ -182,21 +182,23 @@ class SlimBarWidgetProvider : AppWidgetProvider() {
             views.setViewVisibility(R.id.slim_tax_bar, if (showGauge) View.VISIBLE else View.GONE)
 
             val accruedFormatted = "${WidgetDataHelper.formatWon(PayBarRenderer.accruedWon(snap))}원"
-            val subText = when {
-                isWide -> "이번 정산 누적 $accruedFormatted"
-                isCompact -> "누적 $accruedFormatted"
-                else -> "· 누적 $accruedFormatted"
-            }
+            val subText = if (isWide) "이번 정산 누적 $accruedFormatted" else "누적 $accruedFormatted"
             views.setTextViewText(R.id.slim_sub, subText)
             views.setContentDescription(R.id.slim_sub, "이번 정산 누적 $accruedFormatted")
 
             if (!isCompact) {
                 val modeTag = if (snap.showAfterTax) "세후" else "세전"
-                views.setTextViewText(R.id.slim_mode_tag, if (isWide) "· $modeTag" else modeTag)
-            }
-            if (isWide) {
-                views.setTextViewText(R.id.slim_rate, if (started) PayBarRenderer.perSecRateText(snap) else "")
-                views.setViewVisibility(R.id.slim_rate, if (started) View.VISIBLE else View.GONE)
+                if (isWide) {
+                    views.setTextViewText(R.id.slim_mode_tag, "· $modeTag")
+                    views.setTextViewText(R.id.slim_rate, if (started) PayBarRenderer.perSecRateText(snap) else "")
+                    views.setViewVisibility(R.id.slim_rate, if (started) View.VISIBLE else View.GONE)
+                } else {
+                    // 4x1: 근무 중이면 우측에 +원/초, 퇴근/대기 중이면 세후/세전 태그로 빈칸 없이 채움
+                    views.setTextViewText(R.id.slim_rate, if (started) PayBarRenderer.perSecRateText(snap) else "")
+                    views.setViewVisibility(R.id.slim_rate, if (started) View.VISIBLE else View.GONE)
+                    views.setTextViewText(R.id.slim_mode_tag, modeTag)
+                    views.setViewVisibility(R.id.slim_mode_tag, if (started) View.GONE else View.VISIBLE)
+                }
             }
             return views
         }

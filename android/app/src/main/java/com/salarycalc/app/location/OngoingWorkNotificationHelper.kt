@@ -167,7 +167,10 @@ object OngoingWorkNotificationHelper {
             WidgetDataHelper.refreshPendingIntent(context, 2241)
         )
 
-        PayBarRenderer.bindAmount(views, snap, large = false)
+        PayBarRenderer.bindAmount(views, snap, large = false, notification = true)
+        val showGauge = snap.showAfterTax && snap.todayGrossWon > 0L
+        views.setProgressBar(R.id.slim_tax_bar, 100, snap.netPct, false)
+        views.setViewVisibility(R.id.slim_tax_bar, if (showGauge) View.VISIBLE else View.GONE)
         val startedForLine = snap.active != null && snap.live?.isPendingStart == false
         PayBarRenderer.bindStatus(views, snap)
         // 평일 근무 중일 때만 라벨 축약, 휴일 근무 중에는 "휴일 근무 중" 표시 유지

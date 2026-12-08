@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 근무 중 상시표시 알림창 (v2.5.2): 알림 본문 탭 = 앱 열기, 우측 새로고침 버튼 분리, Android 12+ 접힘 높이 안전 -->
+<!-- 근무 중 상시표시 알림창 (v2.5.2 R3): 좌우 꽉 찬 밸런스 · 큰 금액(26sp) · 2dp 보조 게이지 · 본문 탭=앱 열기 -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/widget_slim_root"
     android:layout_width="match_parent"
@@ -8,10 +8,10 @@
     android:background="@android:color/transparent"
     android:gravity="center_vertical"
     android:orientation="horizontal"
-    android:paddingStart="6dp"
-    android:paddingTop="4dp"
-    android:paddingEnd="6dp"
-    android:paddingBottom="4dp">
+    android:paddingStart="4dp"
+    android:paddingTop="3dp"
+    android:paddingEnd="4dp"
+    android:paddingBottom="3dp">
 
     <LinearLayout
         android:id="@+id/slim_body_area"
@@ -21,6 +21,7 @@
         android:gravity="center_vertical"
         android:orientation="vertical">
 
+        <!-- 1줄: 왼쪽 큰 금액(26sp) + 원 | 오른쪽 끝 초당 단가 -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -35,11 +36,11 @@
                 android:ellipsize="end"
                 android:fontFeatureSettings="'tnum'"
                 android:includeFontPadding="false"
-                android:letterSpacing="-0.02"
+                android:letterSpacing="-0.025"
                 android:maxLines="1"
                 android:text="0"
                 android:textColor="@color/notif_amount_text"
-                android:textSize="22sp"
+                android:textSize="26sp"
                 android:textStyle="bold" />
 
             <TextView
@@ -51,7 +52,7 @@
                 android:includeFontPadding="false"
                 android:text="원"
                 android:textColor="@color/notif_sub_text"
-                android:textSize="13sp"
+                android:textSize="14sp"
                 android:textStyle="bold" />
 
             <TextView
@@ -62,18 +63,32 @@
                 android:layout_marginStart="6dp"
                 android:ellipsize="end"
                 android:fontFeatureSettings="'tnum'"
+                android:gravity="end"
                 android:includeFontPadding="false"
                 android:maxLines="1"
                 android:text="+0.00원/초"
                 android:textColor="@color/notif_rate_text"
-                android:textSize="13sp"
+                android:textSize="14sp"
                 android:textStyle="bold" />
         </LinearLayout>
 
+        <!-- 2줄: 2dp 얇은 보조 공제 게이지 -->
+        <ProgressBar
+            android:id="@+id/slim_tax_bar"
+            style="?android:attr/progressBarStyleHorizontal"
+            android:layout_width="match_parent"
+            android:layout_height="2dp"
+            android:layout_marginTop="3dp"
+            android:layout_marginBottom="3dp"
+            android:max="100"
+            android:progress="85"
+            android:progressDrawable="@drawable/widget_tax_progress"
+            android:visibility="gone" />
+
+        <!-- 3줄: 왼쪽 실근무 타이머 | 오른쪽 끝 이번 달 누적 -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="2dp"
             android:gravity="center_vertical"
             android:orientation="horizontal">
 
@@ -85,7 +100,7 @@
                 android:singleLine="true"
                 android:text="근무 중"
                 android:textColor="@color/notif_rate_text"
-                android:textSize="12sp"
+                android:textSize="13sp"
                 android:textStyle="bold" />
 
             <TextView
@@ -96,7 +111,7 @@
                 android:singleLine="true"
                 android:text="출근 전"
                 android:textColor="@color/notif_sub_text"
-                android:textSize="12sp"
+                android:textSize="13sp"
                 android:visibility="gone" />
 
             <TextView
@@ -107,7 +122,7 @@
                 android:includeFontPadding="false"
                 android:text=" · "
                 android:textColor="@color/notif_sub_text"
-                android:textSize="12sp" />
+                android:textSize="13sp" />
 
             <FrameLayout
                 android:id="@+id/slim_timer_area"
@@ -122,7 +137,7 @@
                     android:includeFontPadding="false"
                     android:singleLine="true"
                     android:textColor="@color/notif_timer_text"
-                    android:textSize="12sp"
+                    android:textSize="13sp"
                     android:visibility="gone" />
 
                 <TextView
@@ -134,7 +149,7 @@
                     android:singleLine="true"
                     android:text="00:00:00"
                     android:textColor="@color/notif_timer_idle_text"
-                    android:textSize="12sp" />
+                    android:textSize="13sp" />
             </FrameLayout>
 
             <LinearLayout
@@ -142,7 +157,8 @@
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
-                android:gravity="center_vertical"
+                android:layout_marginStart="6dp"
+                android:gravity="end|center_vertical"
                 android:orientation="horizontal">
 
                 <TextView
@@ -150,9 +166,9 @@
                     android:layout_height="wrap_content"
                     android:importantForAccessibility="no"
                     android:includeFontPadding="false"
-                    android:text=" · 이번 달 "
+                    android:text="이번 달 "
                     android:textColor="@color/notif_sub_text"
-                    android:textSize="12sp" />
+                    android:textSize="13sp" />
 
                 <TextView
                     android:id="@+id/slim_month_amount"
@@ -164,16 +180,16 @@
                     android:maxLines="1"
                     android:text="0원"
                     android:textColor="@color/notif_sub_text"
-                    android:textSize="12sp" />
+                    android:textSize="13sp" />
             </LinearLayout>
         </LinearLayout>
     </LinearLayout>
 
     <TextView
         android:id="@+id/slim_refresh_btn"
-        android:layout_width="32dp"
-        android:layout_height="32dp"
-        android:layout_marginStart="6dp"
+        android:layout_width="34dp"
+        android:layout_height="34dp"
+        android:layout_marginStart="10dp"
         android:background="@drawable/widget_refresh_circle"
         android:clickable="true"
         android:contentDescription="@string/widget_refresh_label"
@@ -181,6 +197,6 @@
         android:gravity="center"
         android:text="↻"
         android:textColor="@color/notif_refresh_text"
-        android:textSize="14sp"
+        android:textSize="15sp"
         android:textStyle="bold" />
 </LinearLayout>

@@ -1,8 +1,17 @@
-export const WEB_VERSION = '2.5.2';
+export const WEB_VERSION = '2.5.3';
 
 export const PATCH_HISTORY = [
   {
     version: WEB_VERSION,
+    title: '위젯·알림 가독성과 실근무 타이머',
+    items: [
+      '홈 위젯과 상시알림의 오늘 급여를 더 크게 표시해요.',
+      '홈에서 휴일근무 설정을 스위치로 바꿀 수 있어요.',
+      '실근무 타이머는 공제된 휴게시간을 제외해요.',
+    ],
+  },
+  {
+    version: '2.5.2',
     title: '앱 디자인 통일 홈 위젯 및 v2.5.1 QC 전수 보완',
     items: [
       'Android 홈 위젯(4×1·2×2·4×2)을 앱 v2.5 디자인 시스템(#181b21 카드·1dp 보더·에메랄드/코랄 공제 게이지·정산 누적·앱 열기·새로고침)으로 전면 리디자인했어요.',

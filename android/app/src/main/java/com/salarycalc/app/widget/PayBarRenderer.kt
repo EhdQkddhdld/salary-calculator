@@ -18,19 +18,23 @@ import kotlin.math.roundToInt
 internal object PayBarRenderer {
 
     /** 금액 글자 크기(sp). 큰 크기에서 자릿수가 늘면 한 단계씩 줄이고, 4×1 · 2×2는 22sp 밑으로 내리지 않는다. */
-    fun amountTextSizeSp(amountText: String, large: Boolean): Float {
-        val len = amountText.length // "45,987" = 6, "1,234,567" = 9
-        return if (large) {
-            when {
-                len <= 7 -> 32f
-                len <= 9 -> 28f
-                else -> 24f
+    fun amountTextSizeSp(amountText: String, large: Boolean, notification: Boolean = false): Float {
+        val len = amountText.length // "101,798" = 7, "1,234,567" = 9
+        return when {
+            large -> when {
+                len <= 7 -> 36f
+                len <= 9 -> 32f
+                else -> 26f
             }
-        } else {
-            when {
-                len <= 7 -> 22f
-                len <= 9 -> 19f
-                else -> 17f
+            notification -> when {
+                len <= 7 -> 26f
+                len <= 9 -> 23f
+                else -> 20f
+            }
+            else -> when {
+                len <= 7 -> 28f
+                len <= 9 -> 24f
+                else -> 20f
             }
         }
     }
@@ -42,10 +46,10 @@ internal object PayBarRenderer {
         if (snap.showAfterTax) snap.accruedNetPay else snap.accruedGrossPay
 
     /** 금액 숫자와 "원"을 따로 넣는다 ("원"은 XML에서 0.55배 · 보조색). */
-    fun bindAmount(views: RemoteViews, snap: WidgetDisplaySnapshot, large: Boolean) {
+    fun bindAmount(views: RemoteViews, snap: WidgetDisplaySnapshot, large: Boolean, notification: Boolean = false) {
         val modeLabel = if (snap.showAfterTax) "세후" else "세전"
         val number = WidgetDataHelper.formatWon(todayWon(snap))
-        val size = amountTextSizeSp(number, large)
+        val size = amountTextSizeSp(number, large, notification)
         views.setTextViewText(R.id.slim_amount, number)
         views.setTextViewTextSize(R.id.slim_amount, TypedValue.COMPLEX_UNIT_SP, size)
         views.setTextViewTextSize(
@@ -86,15 +90,17 @@ internal object PayBarRenderer {
             views.setViewVisibility(R.id.slim_status_off, View.VISIBLE)
         }
 
-        val elapsedBase = if (started && active != null) {
-            SystemClock.elapsedRealtime() - (snap.nowMillis - active.recognizedStartEpochMillis).coerceAtLeast(0L)
+        val ticking = started && !snap.liveTimerPaused
+        val elapsedBase = if (ticking) {
+            SystemClock.elapsedRealtime() - snap.liveWorkedMillis.coerceAtLeast(0L)
         } else {
             SystemClock.elapsedRealtime()
         }
-        views.setChronometer(R.id.slim_chronometer, elapsedBase, null, started)
+        views.setChronometer(R.id.slim_chronometer, elapsedBase, null, ticking)
 
         val idleText: String? = when {
-            started -> null
+            ticking -> null
+            started -> live?.timerText
             working && active != null -> Instant.ofEpochMilli(active.recognizedStartEpochMillis)
                 .atZone(ZoneId.systemDefault())
                 .format(WidgetDataHelper.timeFormat)
@@ -104,13 +110,17 @@ internal object PayBarRenderer {
         val showTimerArea = started || idleText != null
         views.setViewVisibility(R.id.slim_status_sep, if (showTimerArea) View.VISIBLE else View.GONE)
         views.setViewVisibility(R.id.slim_timer_area, if (showTimerArea) View.VISIBLE else View.GONE)
-        views.setViewVisibility(R.id.slim_chronometer, if (started) View.VISIBLE else View.GONE)
-        views.setViewVisibility(R.id.slim_timer_idle, if (!started && idleText != null) View.VISIBLE else View.GONE)
+        views.setViewVisibility(R.id.slim_chronometer, if (ticking) View.VISIBLE else View.GONE)
+        views.setViewVisibility(R.id.slim_timer_idle, if (!ticking && idleText != null) View.VISIBLE else View.GONE)
         if (idleText != null) {
             views.setTextViewText(R.id.slim_timer_idle, idleText)
             views.setContentDescription(
                 R.id.slim_timer_idle,
-                if (working) "$idleText 출근 대기" else "오늘 $idleText 근무"
+                when {
+                    started -> "실근무 $idleText"
+                    working -> "$idleText 출근 대기"
+                    else -> "오늘 $idleText 근무"
+                }
             )
         }
     }

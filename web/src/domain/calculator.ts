@@ -701,7 +701,7 @@ export function calculateLiveEarnings(
     };
   }
 
-  const elapsedSec = Math.max(0, (nowMillis - recognizedStartMillis) / 1000.0);
+  // 타이머·누적시간·급여 일치를 위해 휴게 차감 실근무 시간(workedHoursNow) 기준 사용
   const b = projectedShift ?? calculateShift(
     recognizedStartMillis, nowMillis, isHoliday, settings.defaultBreakMinutes, settings,
     settings.defaultBreakMinutes, true,
@@ -750,7 +750,7 @@ export function calculateLiveEarnings(
   const totalLiveWon = baseAccrued + extraAccrued;
   const progressFraction = regularCap > 0 ? clamp(workedHoursNow / regularCap, 0, 1) : 1;
 
-  const totalSecInt = Math.floor(elapsedSec);
+  const totalSecInt = Math.floor(Math.max(0, Math.round(workedHoursNow * 3_600_000)) / 1000);
   const hh = Math.floor(totalSecInt / 3600);
   const mm = Math.floor((totalSecInt % 3600) / 60);
   const ss = totalSecInt % 60;
