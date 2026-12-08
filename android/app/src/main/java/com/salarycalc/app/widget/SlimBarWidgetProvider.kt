@@ -123,14 +123,22 @@ class SlimBarWidgetProvider : AppWidgetProvider() {
             val views = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 RemoteViews(
                     mapOf(
-                        SizeF(200f, 40f) to buildViews(context, snap, compact = true),
-                        SizeF(NOTIFICATION_STYLE_MIN_WIDTH_DP, 40f) to buildViews(context, snap, compact = false)
+                        SizeF(200f, 40f) to buildViews(context, snap, R.layout.widget_slim_bar_compact),
+                        SizeF(NOTIFICATION_STYLE_MIN_WIDTH_DP, 40f) to buildViews(context, snap, R.layout.widget_slim_bar),
+                        SizeF(440f, 60f) to buildViews(context, snap, R.layout.widget_slim_bar_wide)
                     )
                 )
             } else {
                 val width = appWidgetManager.getAppWidgetOptions(appWidgetId)
                     .getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH)
-                buildViews(context, snap, compact = width < NOTIFICATION_STYLE_MIN_WIDTH_DP)
+                val height = appWidgetManager.getAppWidgetOptions(appWidgetId)
+                    .getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT)
+                val layout = when {
+                    width >= 440 && height >= 60 -> R.layout.widget_slim_bar_wide
+                    width >= NOTIFICATION_STYLE_MIN_WIDTH_DP -> R.layout.widget_slim_bar
+                    else -> R.layout.widget_slim_bar_compact
+                }
+                buildViews(context, snap, layout)
             }
             appWidgetManager.updateAppWidget(appWidgetId, views)
         }
@@ -138,11 +146,11 @@ class SlimBarWidgetProvider : AppWidgetProvider() {
         private fun buildViews(
             context: Context,
             snap: WidgetDisplaySnapshot,
-            compact: Boolean
+            layout: Int
         ): RemoteViews {
             val views = RemoteViews(
                 context.packageName,
-                if (compact) R.layout.widget_slim_bar_compact else R.layout.widget_slim_bar
+                layout
             )
             views.setOnClickPendingIntent(
                 R.id.slim_body_area,

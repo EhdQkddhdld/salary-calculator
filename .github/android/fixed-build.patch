@@ -35,7 +35,7 @@
 --- a/android/app/src/main/res/values/strings.xml
 +++ b/android/app/src/main/res/values/strings.xml
 @@ -3,3 +3,3 @@
-     <string name="widget_refresh_label">근무 정보 새로고침</string>
+     <string name="clock_out_before_start">출근 시각(%1$s)보다 빨라요</string>
 -    <string name="app_name">월급 계산기</string>
 +    <string name="app_name">월급 계산기 고정판</string>
      <string name="widget_slim_bar_name">슬림 티커 바 (가로 4칸)</string>
@@ -66,12 +66,18 @@
          const val EXTRA_TIME_MILLIS = "extra_time_millis"
 --- a/android/app/src/main/java/com/salarycalc/app/widget/SlimBarWidgetProvider.kt
 +++ b/android/app/src/main/java/com/salarycalc/app/widget/SlimBarWidgetProvider.kt
-@@ -73,6 +73,6 @@
+@@ -90,10 +90,10 @@
+
      companion object {
--        const val ACTION_TOGGLE_WORK = "com.salarycalc.app.ACTION_TOGGLE_WORK"
+-        private const val ACTION_TOGGLE_WORK = "com.salarycalc.app.ACTION_TOGGLE_WORK"
+-        internal const val ACTION_CLOCK_IN = "com.salarycalc.app.ACTION_WIDGET_CLOCK_IN"
+-        internal const val ACTION_CLOCK_OUT = "com.salarycalc.app.ACTION_WIDGET_CLOCK_OUT"
++        private const val ACTION_TOGGLE_WORK = "com.salarycalc.app.fixed.ACTION_TOGGLE_WORK"
++        internal const val ACTION_CLOCK_IN = "com.salarycalc.app.fixed.ACTION_WIDGET_CLOCK_IN"
++        internal const val ACTION_CLOCK_OUT = "com.salarycalc.app.fixed.ACTION_WIDGET_CLOCK_OUT"
+         internal const val EXTRA_SESSION_START_MILLIS = "rendered_session_start_millis"
 -        const val ACTION_REFRESH_WIDGET = "com.salarycalc.app.ACTION_REFRESH_WIDGET"
 -        const val ACTION_STATE_CHANGED = "com.salarycalc.app.ACTION_STATE_CHANGED"
-+        const val ACTION_TOGGLE_WORK = "com.salarycalc.app.fixed.ACTION_TOGGLE_WORK"
 +        const val ACTION_REFRESH_WIDGET = "com.salarycalc.app.fixed.ACTION_REFRESH_WIDGET"
 +        const val ACTION_STATE_CHANGED = "com.salarycalc.app.fixed.ACTION_STATE_CHANGED"
 
