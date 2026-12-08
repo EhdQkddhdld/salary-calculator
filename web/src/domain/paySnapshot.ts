@@ -118,6 +118,7 @@ export function createPaySnapshot(
   const liveMeta = active ? calculateLiveEarnings(active.recognizedStartEpochMillis, activeEndMillis, active.isHoliday, settings, projectedValue?.shift) : null;
   const todayLiveSnapshot = active && liveMeta ? {
     ...liveMeta, workDate: localDateFromMillis(active.recognizedStartEpochMillis),
+    startMillis: active.recognizedStartEpochMillis,
     shift: projectedValue?.shift ?? null,
     net: projectedValue ? shiftNet(projectedValue) : 0,
   } : null;
@@ -147,6 +148,23 @@ export function createPaySnapshot(
   }
   const dailyValues = actual.filter(v => v.workDate === today);
   const dailyTotal = totalWork(dailyValues);
+  // Read-only breakdown for the "오늘 명세서" card. Reuses the same per-shift settlement as shiftNet.
+  const dailySlip = dailyValues.reduce((a, v) => {
+    const s = settle(totalWork([v]), referenceFor(getBillingPeriod(v.workDate, settings.periodStartDay)), settings, false);
+    const tax = s.incomeTax + s.localIncomeTax;
+    const other = s.unionFee;
+    return {
+      base: a.base + v.base,
+      overtime: a.overtime + v.shift.overtimePay,
+      nightHoliday: a.nightHoliday + v.shift.holidayAndNightPay,
+      gross: a.gross + s.gross,
+      tax: a.tax + tax,
+      insurance: a.insurance + Math.max(0, s.totalDeduction - tax - other),
+      other: a.other + other,
+      net: a.net + s.netPay,
+    };
+  }, {base: 0, overtime: 0, nightHoliday: 0, gross: 0, tax: 0, insurance: 0, other: 0, net: 0});
+  const todayRecords = records.filter(r => recordDate(r) === today);
   return {
     previewClockOut: (end: number): ClockOutPayPreview => {
       const next = createPaySnapshot(records, active, settings, adjustments, nowMillis, end);
@@ -158,7 +176,10 @@ export function createPaySnapshot(
     daily: { totalWorkedHours: dailyTotal.hours, dailyBasePay: dailyTotal.baseAccrued,
       extraPay: dailyTotal.extraAccrued, gross: dailyValues.reduce((a,v) => a + v.gross, 0),
       net: dailyValues.reduce((a,v) => a + shiftNet(v), 0),
-      hasWork: dailyValues.length > 0 },
+      hasWork: dailyValues.length > 0,
+      slip: dailySlip,
+      firstStartMillis: todayRecords.length ? Math.min(...todayRecords.map(r => r.recognizedStartEpochMillis)) : null,
+      lastEndMillis: todayRecords.length ? Math.max(...todayRecords.map(r => r.endEpochMillis)) : null },
   };
 }
 type ClockOutPayPreview = {

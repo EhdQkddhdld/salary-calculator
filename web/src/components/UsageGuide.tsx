@@ -16,7 +16,7 @@ export function UsageGuide({ locationSupported }: { locationSupported: boolean }
   };
 
   return (
-    <details ref={guide} id="settings-usage-guide" className="group/guide rounded-2xl bg-[#111827] ring-1 ring-white/10">
+    <details ref={guide} id="settings-usage-guide" className="group/guide rounded-2xl bg-[var(--bg)] ring-1 ring-white/10">
       <summary className={`${summaryClass} min-h-12 rounded-2xl px-4 py-3 text-sm font-bold text-slate-100`}>
         <span className="flex min-w-0 items-center gap-2">
           <BookOpen className="h-4 w-4 shrink-0 text-sky-300" aria-hidden="true" />
@@ -30,7 +30,7 @@ export function UsageGuide({ locationSupported }: { locationSupported: boolean }
         <ol className="list-decimal space-y-2.5 pl-5 text-sm marker:font-bold marker:text-sky-300">
           <li>
             <h3 className="app-wrap text-sm font-semibold text-slate-100">내 급여 설정하기</h3>
-            <p className="app-help mt-0.5">아래 <strong>급여산출</strong> 탭에서 계약 연봉과 분할 횟수를 입력하고 계산해요. 예상 설정으로 시작하거나, 월급명세서를 입력해 비교한 뒤 저장할 수 있어요.</p>
+            <p className="app-help mt-0.5">아래 <strong>급여산출기</strong> 탭에서 계약 연봉과 분할 횟수를 입력하고 계산해요. 예상 설정으로 시작하거나, 월급명세서를 입력해 비교한 뒤 저장할 수 있어요.</p>
           </li>
           <li>
             <h3 className="app-wrap text-sm font-semibold text-slate-100">출근·퇴근 기록하기</h3>
@@ -38,7 +38,7 @@ export function UsageGuide({ locationSupported }: { locationSupported: boolean }
           </li>
           <li>
             <h3 className="app-wrap text-sm font-semibold text-slate-100">홈과 기록 탭의 금액 읽기</h3>
-            <p className="app-help mt-1">세전·세후를 바꾸면 홈·기록·급여산출의 대표 금액에 같은 보기 기준이 적용돼요. 명세서 실제 금액은 바뀌지 않아요.</p>
+            <p className="app-help mt-1">세전·세후를 바꾸면 홈·기록·급여산출기의 대표 금액에 같은 보기 기준이 적용돼요. 명세서 실제 금액은 바뀌지 않아요.</p>
             <p className="app-help mt-0.5"><strong>홈</strong>은 근무일 기본급과 수당으로 계산한 정산 누적 예상 실수령액, <strong>기록</strong>은 실제 일한 시간의 기본급과 수당에서 예상 공제를 뺀 환산액이에요.</p>
             <p className="app-help mt-1">예를 들어 하루 4시간만 일한 기록이 있다면, 기록 탭은 그 4시간을 기준으로 계산해요. 홈과 기준이 달라 두 금액이 같을 필요는 없어요.</p>
           </li>
@@ -74,7 +74,7 @@ export function UsageGuide({ locationSupported }: { locationSupported: boolean }
 
 function GuideTopic({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <details className="group/topic rounded-xl bg-[#0b1120] ring-1 ring-white/8">
+    <details className="group/topic rounded-xl bg-[var(--surface)] ring-1 ring-white/8">
       <summary className={`${summaryClass} min-h-11 rounded-xl px-3 py-2.5 text-xs font-semibold text-slate-100`}>
         <span className="app-wrap">{title}</span>
         <ChevronDown className="h-3.5 w-3.5 shrink-0 text-slate-400 transition-transform group-open/topic:rotate-180" aria-hidden="true" />

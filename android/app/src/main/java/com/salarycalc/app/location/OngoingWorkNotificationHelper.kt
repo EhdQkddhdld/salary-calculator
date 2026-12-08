@@ -4,19 +4,16 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
 import android.os.Build
-import android.os.SystemClock
 import android.view.View
 import android.widget.RemoteViews
 import androidx.core.app.NotificationCompat
 import com.salarycalc.app.R
+import com.salarycalc.app.widget.PayBarRenderer
 import com.salarycalc.app.widget.WidgetDataHelper
 import com.salarycalc.app.widget.WidgetDisplaySnapshot
-import java.time.Instant
-import java.time.ZoneId
-import java.util.Locale
 
 /**
- * 근무 중 상시표시 알림창 (4×1 슬림 위젯과 동일한 디자인)
+ * 근무 중 상시표시 알림창 (design v2.5 spec 8A: 4×1 한 가지, 접힘 · 펼침 같은 레이아웃)
  * - 별도 무음 채널(IMPORTANCE_LOW) 사용, 출퇴근 알림 기록(AttendanceNotificationHistory)에는 쌓지 않음
  * - 근무 중일 때만 표시하고, 퇴근하거나 스위치를 끄면 즉시 제거
  */
@@ -58,8 +55,9 @@ object OngoingWorkNotificationHelper {
 
         ensureChannel(context)
 
-        val compactView = buildBarViews(context, snap, R.layout.notification_ongoing_bar, showRate = false)
-        val expandedView = buildBarViews(context, snap, R.layout.notification_ongoing_bar_big, showRate = true)
+        // spec 8A-2: 펼침 레이아웃 없음. 접힘 · 펼침 모두 같은 4×1 레이아웃 (방법 A).
+        val compactView = buildBarViews(context, snap)
+        val expandedView = buildBarViews(context, snap)
 
         val todayWon = if (snap.showAfterTax) snap.todayNetWon else snap.todayGrossWon
         val accruedWon = if (snap.showAfterTax) snap.accruedNetPay else snap.accruedGrossPay
@@ -90,19 +88,20 @@ object OngoingWorkNotificationHelper {
         }
     }
 
+    /**
+     * 보조 줄 전체가 이 글자 수를 넘으면 " · 이번 달 …원" 덩어리만 숨긴다 (spec 8A-2 "약 30자", 기기에서 기준값 확인).
+     * 34 = spec 기준 문자열 "근무 중 · 00:00:00 · 이번 달 00,000,000원"의 길이. 시안 측정상 이 길이까지 360dp에서 잘리지 않았다.
+     */
+    private const val STATUS_LINE_MAX_CHARS = 34
+
     private fun buildBarViews(
         context: Context,
-        snap: WidgetDisplaySnapshot,
-        layoutRes: Int,
-        showRate: Boolean
+        snap: WidgetDisplaySnapshot
     ): RemoteViews {
-        val views = RemoteViews(context.packageName, layoutRes)
+        val views = RemoteViews(context.packageName, R.layout.notification_ongoing_bar)
+        // 금액 영역 탭 = 새로고침 (앱 열기 아님). 알림 전체 setContentIntent(앱 열기)는 그대로 둔다.
         views.setOnClickPendingIntent(
             R.id.slim_body_area,
-            WidgetDataHelper.openAppPendingIntent(context, 2240)
-        )
-        views.setOnClickPendingIntent(
-            R.id.slim_refresh_btn,
             WidgetDataHelper.refreshPendingIntent(context, 2241)
         )
         snap.active?.let { session ->
@@ -112,65 +111,27 @@ object OngoingWorkNotificationHelper {
             )
         }
 
-        val todayWon = if (snap.showAfterTax) snap.todayNetWon else snap.todayGrossWon
-        val accruedWon = if (snap.showAfterTax) snap.accruedNetPay else snap.accruedGrossPay
-        val modeLabel = if (snap.showAfterTax) "세후" else "세전"
-        val today = "${WidgetDataHelper.formatWon(todayWon)}원"
-        views.setTextViewText(R.id.slim_amount, today)
-        views.setContentDescription(R.id.slim_amount, "오늘 $modeLabel 급여 $today")
-        val accruedPrefix = if (snap.showAfterTax) "누적" else "세전 누적"
-        views.setTextViewText(R.id.slim_sub, "$accruedPrefix ${WidgetDataHelper.formatWon(accruedWon)}원")
-        views.setProgressBar(R.id.slim_tax_bar, 100, snap.netPct, false)
+        PayBarRenderer.bindAmount(views, snap, large = false)
+        PayBarRenderer.bindStatus(views, snap)
+
+        val started = snap.active != null && snap.live?.isPendingStart == false
+        views.setTextViewText(R.id.slim_rate, PayBarRenderer.perSecRateText(snap))
+        views.setViewVisibility(R.id.slim_rate, if (started) View.VISIBLE else View.GONE)
+
+        // 아랫줄 뒤 덩어리: " · 이번 달 2,442,365원" (세전/세후 보기 설정을 따르는 정산 누적).
+        val monthAmount = "${WidgetDataHelper.formatWon(PayBarRenderer.accruedWon(snap))}원"
+        views.setTextViewText(R.id.slim_month_amount, monthAmount)
+        val statusLabel = when {
+            !started -> "출근 대기"
+            snap.active?.isHoliday == true -> "휴일 근무 중"
+            else -> "근무 중"
+        }
+        val lineChars = "$statusLabel · 00:00:00 · 이번 달 $monthAmount".length
         views.setViewVisibility(
-            R.id.slim_tax_bar,
-            if (snap.todayGrossWon > 0L) View.VISIBLE else View.GONE
+            R.id.slim_month_group,
+            if (lineChars <= STATUS_LINE_MAX_CHARS) View.VISIBLE else View.GONE
         )
-
-        val active = snap.active
-        val live = snap.live
-        val started = active != null && live != null && !live.isPendingStart
-        views.setTextViewText(
-            R.id.slim_status_badge,
-            if (!started) "대기" else if (active?.isHoliday == true) "휴일" else "근무"
-        )
-        val (badgeTextColor, badgeBgRes) = when {
-            !started -> 0xFFFEF08A.toInt() to R.drawable.widget_badge_pending
-            active?.isHoliday == true -> 0xFFF3E8FF.toInt() to R.drawable.widget_badge_holiday
-            else -> 0xFFDCFCE7.toInt() to R.drawable.widget_badge_working
-        }
-        views.setTextColor(R.id.slim_status_badge, badgeTextColor)
-        views.setInt(R.id.slim_status_badge, "setBackgroundResource", badgeBgRes)
-        views.setTextViewText(R.id.slim_action_button, "퇴근")
-        views.setInt(R.id.slim_action_button, "setBackgroundResource", R.drawable.notif_btn_clock_out)
-
-        val elapsedBase = if (started && active != null) {
-            SystemClock.elapsedRealtime() - (snap.nowMillis - active.recognizedStartEpochMillis).coerceAtLeast(0L)
-        } else {
-            SystemClock.elapsedRealtime()
-        }
-        val idleTimer = if (!started && active != null) {
-            Instant.ofEpochMilli(active.recognizedStartEpochMillis)
-                .atZone(ZoneId.systemDefault())
-                .format(WidgetDataHelper.timeFormat)
-        } else {
-            "00:00:00"
-        }
-
-        views.setChronometer(R.id.slim_chronometer, elapsedBase, null, started)
-        views.setTextViewText(R.id.slim_timer_idle, idleTimer)
-        if (!started && active != null) {
-            views.setContentDescription(R.id.slim_timer_idle, "$idleTimer 출근 대기")
-        }
-        views.setViewVisibility(R.id.slim_chronometer, if (started) View.VISIBLE else View.INVISIBLE)
-        views.setViewVisibility(R.id.slim_timer_idle, if (started) View.INVISIBLE else View.VISIBLE)
-        views.setTextViewText(
-            R.id.slim_rate,
-            String.format(Locale.KOREA, "+%.2f원/초", snap.perSecNetRate)
-        )
-        views.setViewVisibility(
-            R.id.slim_rate,
-            if (showRate && started) View.VISIBLE else View.GONE
-        )
+        views.setContentDescription(R.id.slim_month_group, "이번 달 누적 $monthAmount")
         return views
     }
 }

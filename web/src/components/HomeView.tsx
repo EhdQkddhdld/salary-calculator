@@ -1,13 +1,9 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   ChevronDown,
   ChevronUp,
   Clock,
-  Moon,
-  Play,
-  RotateCcw,
   Sparkles,
-  Square,
   X,
 } from 'lucide-react';
 import {
@@ -24,6 +20,7 @@ import {
   formatHours,
   formatTime,
   formatWon,
+  formatWonPlain,
 } from '../domain/formatters';
 import {
   type ActiveSession,
@@ -31,10 +28,11 @@ import {
   getFixedBaseTotal,
   getRegularHoursPerDay,
 } from '../domain/models';
-import { daysUntilClose, type PaySnapshot } from '../domain/paySnapshot';
+import { type PaySnapshot } from '../domain/paySnapshot';
 import { ConfirmModal } from './FormControls';
 import { PayDisplayToggle } from './PayDisplayToggle';
 import { useBackOverlay } from './backNavigation';
+import { formatKoreanDayLabel } from './TodaySlipCard';
 
 export interface ClockOutPromptRequest {
   sessionStartMillis?: number;
@@ -47,7 +45,8 @@ interface HomeViewProps {
   onShowAfterTaxChange: (value: boolean) => void;
   settings: SalarySettings;
   pay: PaySnapshot;
-  onOpenCurrentHistory: () => void;
+  /** Kept for callers; the home shortcut to 기록 was removed (spec 5-6). */
+  onOpenCurrentHistory?: () => void;
   activeSession: ActiveSession | null;
   hasClockedOutToday: boolean;
   clockOutRequest: ClockOutPromptRequest | null;
@@ -60,11 +59,13 @@ interface HomeViewProps {
   onCancelActiveSession: () => void;
   onToggleActiveHoliday: (isHoliday: boolean) => void;
   onOpenWizard: () => void;
+  /** Hourly wage text already formatted for the current 세전/세후 view (e.g. "17,241원"). */
+  hourlyWageLabel?: string;
+  /** Reopens "오늘 명세서" after clock-out. */
+  onOpenSlip?: () => void;
 }
 
-const PAY_CARD = 'mt-3.5 rounded-2xl bg-[#0b1120] p-4 ring-1 ring-white/10';
-const PAY_AMOUNT = 'whitespace-nowrap tabular-nums text-4xl font-black tracking-tight text-white sm:text-5xl';
-const PAY_CHIP = 'rounded-full bg-emerald-500/15 px-2.5 py-1 tabular-nums text-xs font-bold text-emerald-300';
+const HERO_SIZES = [56, 48, 44, 40] as const;
 
 const PRESETS = [
   { label: '06:30', sub: '조출', hour: 6, minute: 30 },
@@ -78,7 +79,6 @@ export function HomeView({
   onShowAfterTaxChange,
   settings,
   pay,
-  onOpenCurrentHistory,
   activeSession,
   hasClockedOutToday,
   clockOutRequest,
@@ -90,6 +90,8 @@ export function HomeView({
   onCancelActiveSession,
   onToggleActiveHoliday,
   onOpenWizard,
+  hourlyWageLabel,
+  onOpenSlip,
 }: HomeViewProps) {
   const [idleHoliday, setIdleHoliday] = useState(() => isWeekend(todayLocalDateStr()));
   const [showCancelModal, setShowCancelModal] = useState(false);
@@ -116,11 +118,10 @@ export function HomeView({
     onClockOutRequestHandled();
   }, [clockOutRequest, activeSession, onClockOutRequestHandled]);
 
-  const { today: todayStr, nowMillis, week, currentAccrued, currentPeriod, todayLiveSnapshot: liveSnapshot } = pay;
+  const { today: todayStr, nowMillis, week, todayLiveSnapshot: liveSnapshot } = pay;
   const nowDate = new Date(nowMillis);
   const isNightNow = isNightHour(nowDate.getHours(), settings);
   const liveShift = liveSnapshot?.shift;
-  const closeDays = daysUntilClose(todayStr, currentPeriod);
   const fixedBaseTotal = getFixedBaseTotal(settings);
   const currentHoliday = activeSession ? activeSession.isHoliday : idleHoliday;
   const activeRecLabel = activeSession ? formatTime(activeSession.recognizedStartEpochMillis) : null;
@@ -131,26 +132,66 @@ export function HomeView({
   const weeklyOtPct = Math.min(100, Math.round(weeklyOtRatio * 100));
   const weeklyOtRemaining = Math.max(0, weeklyOtLimit - weeklyOtHours);
   const weeklyOtOver = Math.max(0, weeklyOtHours - weeklyOtLimit);
-  const weeklyBarColor =
+  // OT state thresholds are the existing ratio rules (spec 5-6): < 8/12 ok, < 10.5/12 low, else over.
+  const weeklyOtClass =
     weeklyOtRatio >= 10.5 / 12
-      ? 'bg-rose-500'
+      ? 'ds-ot-over'
       : weeklyOtRatio >= 8 / 12
-        ? 'bg-amber-400'
-        : 'bg-emerald-500';
-  const weeklyTextColor =
-    weeklyOtRatio >= 10.5 / 12
-      ? 'text-rose-400'
-      : weeklyOtRatio >= 8 / 12
-        ? 'text-amber-300'
-        : 'text-emerald-400';
+        ? 'ds-ot-low'
+        : 'ds-ot-ok';
+  const dayLabel = formatKoreanDayLabel(nowMillis);
+  const holidayLabel = currentHoliday ? '휴일' : '평일';
+  const weekWon = showAfterTax ? week.netPay : week.gross;
+  const slipStart = pay.daily.firstStartMillis;
+  const slipEnd = pay.daily.lastEndMillis;
 
+  const live = activeSession && liveSnapshot ? (() => {
+    const liveGross = liveSnapshot.totalLiveWon;
+    const liveNet = liveSnapshot.net;
+    const displayWon = showAfterTax ? liveNet : liveGross;
+    const displayPerSec = showAfterTax
+      ? (liveGross > 0 ? liveSnapshot.perSecRate * liveNet / liveGross : liveSnapshot.perSecRate)
+      : liveSnapshot.perSecRate;
+    return { displayWon, displayPerSec };
+  })() : null;
+
+  // Hero auto-shrink 56 → 48 → 44 → 40 when the amount and the rate/timer stack crowd one row (spec 5-4).
+  const heroRowRef = useRef<HTMLDivElement>(null);
+  const heroText = live ? formatWonPlain(live.displayWon) : '';
+  useLayoutEffect(() => {
+    const row = heroRowRef.current;
+    if (!row) return;
+    const fit = () => {
+      const hero = row.querySelector<HTMLElement>('.ds-hero');
+      const box = row.querySelector<HTMLElement>('.ds-ratebox');
+      if (!hero || !box) return;
+      for (const size of HERO_SIZES) {
+        hero.style.setProperty('--hero', `${size}px`);
+        const range = document.createRange();
+        range.selectNodeContents(hero);
+        const amount = range.getBoundingClientRect();
+        const b = box.getBoundingClientRect();
+        const sameLine = b.top < amount.bottom;
+        if (sameLine && b.left - amount.right >= 12 && b.right <= row.getBoundingClientRect().right + 0.5) break;
+      }
+    };
+    fit();
+    const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(fit) : null;
+    observer?.observe(row);
+    let cancelled = false;
+    document.fonts?.ready.then(() => { if (!cancelled) fit(); }).catch(() => undefined);
+    return () => {
+      cancelled = true;
+      observer?.disconnect();
+    };
+  }, [heroText]);
 
   return (
-    <div className="space-y-3.5">
-      {/* 최초 실행 (0원 상태) 안내 배너 */}
+    <div className="ds-home">
+      {/* 최초 실행 (0원 상태) 안내 */}
       {!settings.isConfigured && fixedBaseTotal === 0 && (
-        <section className="rounded-2xl bg-[#0e2230] p-3.5 ring-1 ring-sky-400/35">
-          <div className="flex items-center gap-1.5 text-sm font-bold text-sky-300">
+        <section className="mb-4 border-b border-[var(--line)] pb-4">
+          <div className="flex items-center gap-1.5 text-sm font-bold text-[var(--accent)]">
             <Sparkles className="h-4 w-4 shrink-0" />
             <span>내 급여 정보를 먼저 설정해 주세요 (0원 시작)</span>
           </div>
@@ -158,228 +199,126 @@ export function HomeView({
             근로계약서 연봉이나 직전 월급명세서를 넣으면 통상시급(1.0배)과 2026 간이세액표를
             자동으로 맞춰 드립니다.
           </p>
-          <button
-            id="btn-open-wizard-banner"
-            type="button"
-            onClick={onOpenWizard}
-            className="mt-2.5 w-full rounded-xl bg-emerald-500 py-2.5 text-xs font-bold text-slate-950 transition hover:bg-emerald-400 active:scale-[0.99]"
-          >
-            급여산출 마법사 시작하기
+          <button id="btn-open-wizard-banner" type="button" onClick={onOpenWizard} className="ds-btn mt-3">
+            급여산출기 시작하기
           </button>
         </section>
       )}
 
-      {/* 최상단 메인 카드: 오늘 출퇴근 + 대형 실시간 티커 */}
-      <section className="rounded-2xl bg-[#111827] p-4 shadow-lg ring-1 ring-white/8">
-        {/* 상단 헤더: 왼쪽 근무 상태 + 오른쪽 큰 현재 시각/날짜 & 평일/휴일 토글 */}
-        <div className="flex items-start justify-between gap-3">
-          <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-2">
-              <span
-                className={`h-2.5 w-2.5 shrink-0 rounded-full ${
-                  activeSession ? 'bg-emerald-400 animate-pulse' : 'bg-slate-500'
-                }`}
-              />
-              <span
-                className={`text-base font-extrabold ${
-                  activeSession ? 'text-emerald-400' : 'text-white'
-                }`}
-              >
-                {activeSession ? '현재 근무 중' : hasClockedOutToday ? '퇴근' : '오늘 출근 전'}
-              </span>
-              <button
-                id="btn-toggle-holiday"
-                type="button"
-                onClick={() => {
-                  if (activeSession) {
-                    onToggleActiveHoliday(!activeSession.isHoliday);
-                  } else {
-                    setIdleHoliday((v) => !v);
-                  }
-                }}
-                className={`rounded-lg px-2 py-0.5 text-[11px] font-bold transition ${
-                  currentHoliday
-                    ? 'bg-amber-500/20 text-amber-300 ring-1 ring-amber-400/50'
-                    : 'bg-[#0b1120] text-slate-400 ring-1 ring-white/10 hover:text-slate-200'
-                }`}
-              >
-                {currentHoliday ? '휴일 ON' : '평일'}
-              </button>
-            </div>
+      {/* 맨 윗줄: 날짜 · 시급 (앱 헤더 대신) */}
+      <div className="ds-topbar">
+        <span className="ds-lbl ds-tnum">{dayLabel}</span>
+        <span id="home-hourly-wage" className="ds-wage ds-tnum" aria-label={settings.hourlyWage > 0 ? `${showAfterTax ? '세후' : '세전'} 시급 ${hourlyWageLabel ?? formatWon(settings.hourlyWage)}` : undefined}>
+          {settings.hourlyWage > 0 ? (
+            <>시급 {hourlyWageLabel ?? formatWon(settings.hourlyWage)} <span className="ds-cap">{showAfterTax ? '세후' : '세전'}</span></>
+          ) : (
+            <span className="ds-cap">급여 미설정</span>
+          )}
+        </span>
+      </div>
 
-            <div className="mt-1.5 text-xs text-slate-400 tabular-nums">
-              {activeSession ? (
-                <span>
-                  출근{' '}
-                  <strong className="text-slate-200">
-                    {todayLocalDateStr(activeSession.recognizedStartEpochMillis) !== todayStr
-                      ? '어제 '
-                      : ''}
-                    {formatTime(activeSession.recognizedStartEpochMillis)}
-                  </strong>
-                  {liveShift ? ` · 누적 ${formatHours(liveShift.totalWorkedHours)}` : ''}
-                </span>
-              ) : (
-                <span>
-                  정규 {String(settings.regularStartHour).padStart(2, '0')}:
-                  {String(settings.regularStartMinute).padStart(2, '0')} ·{' '}
-                  {settings.enableClockInSnap ? `${settings.clockInUnitMinutes}분 스냅 ON` : '실제 시각'}
-                </span>
-              )}
-            </div>
-          </div>
-
-          {/* 큼직한 현재 시각 & 날짜 */}
-          <div className="shrink-0 text-right">
-            <div className="tabular-nums text-2xl font-extrabold leading-none tracking-tight text-sky-300">
-              {formatTime(nowMillis)}
-            </div>
-            <div className="mt-1 text-xs font-semibold text-slate-300">
-              {`${nowDate.getMonth() + 1}월 ${nowDate.getDate()}일 (${['일', '월', '화', '수', '목', '금', '토'][nowDate.getDay()]})`}
-            </div>
-          </div>
+      {/* 상태 줄 */}
+      <div className="ds-status mt-2">
+        <div className="min-w-0">
+          {activeSession ? (
+            <><span className="ds-acc ds-b">근무 중</span> <span className="ds-t2">· {liveSnapshot ? liveSnapshot.modeLabel.replace(' (1.0배)', '') : holidayLabel}</span></>
+          ) : hasClockedOutToday ? (
+            <><span className="ds-b">퇴근</span> <span className="ds-t2">· {holidayLabel}</span></>
+          ) : (
+            <><span className="ds-b">오늘 출근 전</span> <span className="ds-t2">· {holidayLabel}</span></>
+          )}
         </div>
+        <button
+          id="btn-toggle-holiday"
+          type="button"
+          aria-pressed={currentHoliday}
+          onClick={() => {
+            if (activeSession) {
+              onToggleActiveHoliday(!activeSession.isHoliday);
+            } else {
+              setIdleHoliday((v) => !v);
+            }
+          }}
+          className="ds-holiday"
+        >
+          {currentHoliday ? '휴일 근무 ON' : '휴일 근무'}
+        </button>
+      </div>
+      <div className="ds-cap ds-tnum mt-1">
+        {activeSession ? (
+          <>
+            출근 {todayLocalDateStr(activeSession.recognizedStartEpochMillis) !== todayStr ? '어제 ' : ''}
+            {formatTime(activeSession.recognizedStartEpochMillis)}
+            {liveShift ? ` · 누적 ${formatHours(liveShift.totalWorkedHours)}` : ''}
+            {isNightNow ? ` · 야간 +${settings.nightAddMultiplier}배` : ''}
+          </>
+        ) : hasClockedOutToday && slipStart !== null && slipEnd !== null ? (
+          <>출근 {formatTime(slipStart)} → 퇴근 {formatTime(slipEnd)} · {formatDurationKorean(pay.daily.totalWorkedHours)}</>
+        ) : (
+          <>
+            정규 {String(settings.regularStartHour).padStart(2, '0')}:{String(settings.regularStartMinute).padStart(2, '0')} ·{' '}
+            {settings.enableClockInSnap ? `${settings.clockInUnitMinutes}분 스냅 ON` : '실제 시각'}
+          </>
+        )}
+      </div>
 
-        {/* 근무 중에만 티커 표시. 퇴근 후에는 누적액과 기록에서 확인한다. */}
-        {(() => {
-          if (activeSession && liveSnapshot) {
-            const liveGross = liveSnapshot.totalLiveWon;
-            const liveNet = liveSnapshot.net;
-            const liveTax = Math.max(0, liveGross - liveNet);
-            const displayWon = showAfterTax ? liveNet : liveGross;
-            const displayPerSec = showAfterTax
-              ? (liveGross > 0 ? liveSnapshot.perSecRate * liveNet / liveGross : liveSnapshot.perSecRate)
-              : liveSnapshot.perSecRate;
-            const liveNetPct =
-              liveGross > 0 ? Math.min(100, Math.max(0, Math.round((liveNet / liveGross) * 100))) : 100;
-            const liveTaxPct = liveGross > 0 ? 100 - liveNetPct : 0;
-
-            return (
-              <div className={PAY_CARD}>
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-1.5">
-                    <span className="rounded-md bg-emerald-500/15 px-2 py-0.5 text-xs font-bold text-emerald-300">
-                      {liveSnapshot.modeLabel}
-                    </span>
-                    <PayDisplayToggle
-                      idPrefix="btn-home-pay"
-                      showAfterTax={showAfterTax}
-                      onShowAfterTaxChange={onShowAfterTaxChange}
-                    />
-                  </div>
-                  <span className="tabular-nums font-mono text-base font-bold text-slate-200">
-                    {liveSnapshot.timerText}
-                  </span>
-                </div>
-
-                <div className="mt-3 flex flex-wrap items-baseline justify-between gap-2">
-                  <div id="home-live-pay" className={PAY_AMOUNT}>
-                    {formatWon(displayWon)}
-                  </div>
-                  <span className={PAY_CHIP}>
-                    +{displayPerSec.toFixed(2)}원/초
-                  </span>
-                </div>
-
-                <div className="mt-2.5 flex flex-wrap items-center justify-between gap-1 text-xs text-slate-400 tabular-nums">
-                  {showAfterTax ? (
-                    <span>
-                      세전 {formatWon(liveGross)} · 세금·공제{' '}
-                      <strong className="text-rose-400">
-                        {liveTax > 0 ? `-${formatWon(liveTax)}` : '0원'}
-                      </strong>
-                    </span>
-                  ) : (
-                    <span>
-                      정규 {formatWon(liveSnapshot.baseAccrued)} + 수당{' '}
-                      <strong className="text-emerald-400">
-                        {formatWon(liveSnapshot.extraAccrued)}
-                      </strong>
-                    </span>
-                  )}
-                  <span>
-                    정규 {formatHours(getRegularHoursPerDay(settings))}{' '}
-                    {Math.round(liveSnapshot.progressFraction * 100)}%
-                  </span>
-                </div>
-
-                {showAfterTax ? (
-                  <div id="ticker-tax-gauge" className="mt-2">
-                    <div className="flex h-2 w-full overflow-hidden rounded-full bg-slate-800">
-                      <div
-                        className="h-full bg-emerald-500 transition-all duration-500"
-                        style={{ width: `${liveGross > 0 ? liveNetPct : 0}%` }}
-                      />
-                      <div
-                        className="h-full bg-rose-500/85 transition-all duration-500"
-                        style={{ width: `${liveGross > 0 ? liveTaxPct : 0}%` }}
-                      />
-                    </div>
-                    {liveGross > 0 && (
-                      <div className="mt-1 flex items-center justify-between tabular-nums text-caption">
-                        <span className="text-emerald-400">실수령 {liveNetPct}%</span>
-                        <span className="text-rose-400">세금·공제 {liveTaxPct}%</span>
-                      </div>
-                    )}
-                  </div>
-                ) : (
-                  <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-slate-800">
-                    <div
-                      className="h-full rounded-full bg-emerald-500 transition-all duration-500"
-                      style={{ width: `${Math.round(liveSnapshot.progressFraction * 100)}%` }}
-                    />
-                  </div>
-                )}
-              </div>
-            );
-          }
-
-          return null;
-        })()}
-
-        {/* 조출 / 정규 + 새벽·야간 직접 지정 5칸 프리셋 */}
-        <div className="mt-3.5">
-          <div className="mb-1.5 flex items-center justify-between text-[11px]">
-            <span className="text-slate-400">
-              {activeSession ? '출근 시각 변경' : '출근 시각 빠른 지정'}
-            </span>
-            <span
-              className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-caption font-semibold tabular-nums ${
-                isNightNow
-                  ? 'bg-amber-500/20 text-amber-300 ring-1 ring-amber-400/40'
-                  : 'bg-slate-800/90 text-slate-400'
-              }`}
-            >
-              <Moon className="h-2.5 w-2.5" />
-              {isNightNow
-                ? `야간 +${settings.nightAddMultiplier}배 적용 중`
-                : `야간 ${String(settings.nightStartHour).padStart(2, '0')}~${String(settings.nightEndHour).padStart(2, '0')}시 (+${settings.nightAddMultiplier}배)`}
-            </span>
+      {/* 금액 줄: 왼쪽 오늘 금액, 오른쪽 초당 금액 + 근무 시간 스택 */}
+      {live && liveSnapshot && (
+        <>
+          <div className="ds-rowflex mt-4">
+            <span className="ds-lbl">오늘 번 금액</span>
+            <PayDisplayToggle idPrefix="btn-home-pay" showAfterTax={showAfterTax} onShowAfterTaxChange={onShowAfterTaxChange} />
           </div>
+          <div ref={heroRowRef} className="ds-herorow">
+            <div id="home-live-pay" className="ds-hero">
+              {formatWonPlain(live.displayWon)}<span className="ds-u">원</span>
+            </div>
+            <div className="ds-ratebox">
+              <div className="ds-rate">+{live.displayPerSec.toFixed(2)}원/초</div>
+              <div className="ds-timer">{liveSnapshot.timerText}</div>
+            </div>
+          </div>
+          <div className="ds-bar mt-4" role="progressbar" aria-label="정규 근무 진행" aria-valuemin={0} aria-valuemax={100}
+            aria-valuenow={Math.round(liveSnapshot.progressFraction * 100)}>
+            <i style={{ width: `${Math.round(liveSnapshot.progressFraction * 100)}%` }} />
+          </div>
+          <div className="ds-rowflex ds-cap ds-tnum mt-2">
+            <span>정규 {formatHours(getRegularHoursPerDay(settings))}</span>
+            <span>{Math.round(liveSnapshot.progressFraction * 100)}%</span>
+          </div>
+        </>
+      )}
 
-          <div className="grid grid-cols-5 gap-1.5">
-            {PRESETS.map((p) => {
-              const isSelected = activeRecLabel === p.label;
-              return (
-                <button
-                  key={p.label}
-                  type="button"
-                  onClick={() => onClockInWithPreset(p.hour, p.minute, currentHoliday, 0)}
-                  className={`rounded-xl py-2 text-center transition active:scale-[0.98] ${
-                    isSelected
-                      ? 'bg-sky-500/20 text-sky-300 ring-1 ring-sky-400/70'
-                      : 'bg-[#0b1120] text-slate-200 ring-1 ring-white/8 hover:bg-slate-800'
-                  }`}
-                >
-                  <div className="tabular-nums text-xs font-bold">{p.label}</div>
-                  <div
-                    className={`text-caption ${isSelected ? 'text-sky-300' : 'text-slate-400'}`}
-                  >
-                    {p.sub}
-                  </div>
-                </button>
-              );
-            })}
+      {/* 퇴근 후: 오늘 금액 */}
+      {!activeSession && hasClockedOutToday && (
+        <>
+          <div className="ds-rowflex mt-6">
+            <span className="ds-lbl">오늘 번 금액</span>
+            <PayDisplayToggle idPrefix="btn-home-pay" showAfterTax={showAfterTax} onShowAfterTaxChange={onShowAfterTaxChange} />
+          </div>
+          <div id="home-today-pay" className="ds-hero">
+            {formatWonPlain(showAfterTax ? pay.daily.net : pay.daily.gross)}<span className="ds-u">원</span>
+          </div>
+        </>
+      )}
+
+      {/* 출근 시각 칩 5칸 (근무 중: 변경 / 출근 전: 빠른 지정) */}
+      {!(hasClockedOutToday && !activeSession) && (
+        <>
+          <div className="ds-lbl mt-4">{activeSession ? '출근 시각 변경' : '출근 시각 빠른 지정'}</div>
+          <div className="ds-chips mt-2">
+            {PRESETS.map((p) => (
+              <button
+                key={p.label}
+                type="button"
+                aria-pressed={activeRecLabel === p.label}
+                onClick={() => onClockInWithPreset(p.hour, p.minute, currentHoliday, 0)}
+                className="ds-chip"
+              >
+                {p.label}
+                <small>{p.sub}</small>
+              </button>
+            ))}
             {(() => {
               const isCustomActive =
                 activeRecLabel !== null && !PRESETS.some((p) => p.label === activeRecLabel);
@@ -387,124 +326,80 @@ export function HomeView({
                 <button
                   id="btn-custom-start-time"
                   type="button"
+                  aria-pressed={isCustomActive}
                   onClick={() => setShowCustomStartModal(true)}
-                  className={`rounded-xl py-2 text-center transition active:scale-[0.98] ${
-                    isCustomActive
-                      ? 'bg-amber-500/20 text-amber-300 ring-1 ring-amber-400/70'
-                      : 'bg-[#0b1120] text-slate-200 ring-1 ring-white/8 hover:bg-slate-800'
-                  }`}
+                  className="ds-chip"
                 >
-                  <div className="tabular-nums text-xs font-bold">
-                    {isCustomActive ? activeRecLabel : '직접'}
-                  </div>
-                  <div
-                    className={`text-caption ${isCustomActive ? 'text-amber-300' : 'text-slate-400'}`}
-                  >
-                    새벽·야간
-                  </div>
+                  {isCustomActive ? activeRecLabel : '직접'}
+                  <small>새벽·야간</small>
                 </button>
               );
             })()}
           </div>
-        </div>
+        </>
+      )}
 
-        {/* 원터치 출근하기 / 퇴근하기 버튼 (+ 출근 취소) */}
-        <div className="mt-3 flex gap-2">
-          <button
-            id="btn-clock-toggle"
-            type="button"
-            onClick={() => {
-              if (activeSession) {
-                const clockOutAt = Date.now();
-                if (settings.promptOnManualClockOut) {
-                  setClockOutPrompt({
-                    referenceMillis: clockOutAt,
-                    sessionStartMillis: activeSession.rawStartEpochMillis,
-                  });
-                } else {
-                  onClockOut();
-                }
+      {/* 출근하기 / 퇴근하기 */}
+      <div className={hasClockedOutToday && !activeSession ? 'mt-6' : 'mt-3'}>
+        <button
+          id="btn-clock-toggle"
+          type="button"
+          onClick={() => {
+            if (activeSession) {
+              const clockOutAt = Date.now();
+              if (settings.promptOnManualClockOut) {
+                setClockOutPrompt({
+                  referenceMillis: clockOutAt,
+                  sessionStartMillis: activeSession.rawStartEpochMillis,
+                });
               } else {
-                onClockIn(idleHoliday);
+                onClockOut();
               }
-            }}
-            className={`flex flex-1 items-center justify-center gap-2 rounded-xl py-3 text-sm font-bold transition active:scale-[0.99] ${
-              activeSession
-                ? 'bg-rose-600 text-white hover:bg-rose-400'
-                : 'bg-emerald-500 text-slate-950 hover:bg-emerald-400'
-            }`}
-          >
-            {activeSession ? (
-              <>
-                <Square className="h-4 w-4 fill-current" />
-                <span>
-                  {settings.promptOnManualClockOut ? '퇴근하기 (시각 선택)' : '퇴근하기 (기록 저장)'}
-                </span>
-              </>
-            ) : (
-              <>
-                <Play className="h-4 w-4 fill-current" />
-                <span>출근하기{settings.enableClockInSnap ? ` (${settings.clockInUnitMinutes}분 스냅)` : ''}</span>
-              </>
-            )}
-          </button>
+            } else {
+              onClockIn(idleHoliday);
+            }
+          }}
+          className={`ds-btn${activeSession ? ' ds-btn-stop' : ''}`}
+        >
+          {activeSession ? '퇴근하기' : `출근하기${settings.enableClockInSnap ? ` (${settings.clockInUnitMinutes}분 스냅)` : ''}`}
+        </button>
+      </div>
+      {!activeSession && hasClockedOutToday && onOpenSlip && (
+        <div className="mt-1">
+          <button id="btn-open-slip" type="button" className="ds-btn2" onClick={onOpenSlip}>명세서 보기</button>
+        </div>
+      )}
 
+      {/* 이번 주 누적 + 이번 주 OT */}
+      <div className="ds-weekbox">
+        <div className="ds-wkrow">
+          <span className="ds-lbl">
+            이번 주 누적
+            {week.crossesPeriod && <span className="ds-cap block">(이전 정산분 포함)</span>}
+          </span>
+          <span id="home-week-pay" className="ds-wkamt">{formatWonPlain(weekWon)}<span className="ds-u">원</span></span>
           {activeSession && (
-            <button
-              type="button"
-              aria-label="출근 취소"
-              title="출근 취소"
-              onClick={() => setShowCancelModal(true)}
-              className="flex items-center justify-center rounded-xl bg-slate-800 px-3.5 text-slate-300 transition hover:bg-slate-700 hover:text-white"
-            >
-              <RotateCcw className="h-4 w-4" />
+            <button type="button" className="ds-btn2 ds-cancel" onClick={() => setShowCancelModal(true)}>
+              출근 취소
             </button>
           )}
         </div>
-      </section>
-
-      <section className="rounded-2xl bg-[#111827] p-4 ring-1 ring-white/8">
-        <div className="flex items-center justify-between gap-2">
-          <h2 className="text-sm font-bold text-emerald-300">이번 주 누적</h2>
-          <PayDisplayToggle idPrefix="btn-home-week" showAfterTax={showAfterTax} onShowAfterTaxChange={onShowAfterTaxChange} />
-        </div>
-        <div id="home-week-pay" className="mt-1 text-2xl font-black tabular-nums">{formatWon(showAfterTax ? week.netPay : week.gross)}</div>
-        <p className="app-help mt-1">{formatDurationKorean(week.hours)} 실근무 · 이번 주(월~일) 확정 기록과 진행 중 근무 합계예요.</p>
-        {week.crossesPeriod && <span className="mt-1 inline-block text-xs text-sky-300">(이전 정산분 포함)</span>}
-        <div
-          id="weekly-overtime-card"
-          className="mt-2.5 rounded-xl bg-[#0b1120] p-3 ring-1 ring-white/6"
-        >
-          <div className="flex items-center justify-between gap-2 text-xs">
-            <span className="font-semibold text-slate-300">
-              이번 주 OT ({week.startDate.slice(5)}~{week.endDate.slice(5)})
-            </span>
-            <span className={`tabular-nums font-extrabold ${weeklyTextColor}`}>
-              {formatHours(weeklyOtHours)} / {+weeklyOtLimit.toFixed(2)}h
-            </span>
+        <div id="weekly-overtime-card" className={`ds-otblk ${weeklyOtClass}`}>
+          <div className="ds-otrow">
+            <span className="ds-lbl">이번 주 OT</span>
+            <span className="ds-otval">{formatHours(weeklyOtHours)} / {+weeklyOtLimit.toFixed(2)}h</span>
           </div>
-          <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-slate-800">
-            <div
-              className={`h-full rounded-full transition-all duration-300 ${weeklyBarColor}`}
-              style={{ width: `${weeklyOtPct}%` }}
-            />
-          </div>
-          <div className="mt-1.5 flex items-center justify-between tabular-nums text-caption text-slate-400">
+          <div className="ds-otbar"><i style={{ width: `${weeklyOtPct}%` }} /></div>
+          <div className="ds-otcap">
             <span>주 52h 기준 · 기본 {+weeklyBaseHours.toFixed(2)}h</span>
-            <span className={`font-semibold ${weeklyTextColor}`}>
+            <span className="ds-r">
               {weeklyOtOver > 0
                 ? `OT 기준 ${formatHours(weeklyOtOver)} 초과`
                 : `남은 OT ${formatHours(weeklyOtRemaining)}`}
             </span>
           </div>
         </div>
-
-      </section>
-      <button id="home-month-shortcut" type="button" onClick={onOpenCurrentHistory}
-        className="flex min-h-11 w-full flex-wrap items-center justify-between gap-2 rounded-xl bg-[#111827] px-4 py-3 text-left text-xs ring-1 ring-white/8">
-        <span>이번 정산 누적 <strong id="home-month-pay" className="text-emerald-300">{formatWon(showAfterTax ? currentAccrued.netPay : currentAccrued.gross)}</strong></span>
-        <span className="text-slate-300">{closeDays === 0 ? '오늘 마감' : `마감 D-${closeDays}`} →</span>
-      </button>
+      </div>
 
       {showCancelModal && (
         <ConfirmModal
@@ -607,7 +502,7 @@ function CustomStartTimeModal({
         aria-modal="true"
         aria-label="출근 시각 직접 지정"
         onSubmit={handleSubmit}
-        className="max-h-[85dvh] w-full max-w-md overflow-y-auto rounded-2xl bg-[#111827] p-5 ring-1 ring-white/10"
+        className="max-h-[85dvh] w-full max-w-md overflow-y-auto rounded-2xl bg-[var(--bg)] p-5 ring-1 ring-white/10"
       >
         <div className="flex items-center justify-between">
           <div>
@@ -629,7 +524,7 @@ function CustomStartTimeModal({
             className={`rounded-xl py-2 text-xs font-bold transition ${
               dayOffset === 0
                 ? 'bg-emerald-500/20 text-emerald-300 ring-1 ring-emerald-400/60'
-                : 'bg-[#0b1120] text-slate-400 ring-1 ring-white/8'
+                : 'bg-[var(--surface)] text-slate-400 ring-1 ring-white/8'
             }`}
           >
             오늘 출근
@@ -640,7 +535,7 @@ function CustomStartTimeModal({
             className={`rounded-xl py-2 text-xs font-bold transition ${
               dayOffset === -1
                 ? 'bg-amber-500/20 text-amber-300 ring-1 ring-amber-400/60'
-                : 'bg-[#0b1120] text-slate-400 ring-1 ring-white/8'
+                : 'bg-[var(--surface)] text-slate-400 ring-1 ring-white/8'
             }`}
           >
             어제 출근 (야간 교대)
@@ -649,7 +544,7 @@ function CustomStartTimeModal({
 
         {/* 새벽 / 야간 원터치 칩 */}
         <div className="mt-3">
-          <div className="mb-1.5 text-[11px] font-medium text-slate-400">새벽 · 야간 빠른 선택</div>
+          <div className="mb-1.5 text-caption font-medium text-slate-400">새벽 · 야간 빠른 선택</div>
           <div className="grid grid-cols-3 gap-1.5">
             {DAWN_NIGHT_CHIPS.map((c) => {
               const selected = timeStr === c.label;
@@ -661,7 +556,7 @@ function CustomStartTimeModal({
                   className={`rounded-xl py-2 text-center transition ${
                     selected
                       ? 'bg-sky-500/20 text-sky-300 ring-1 ring-sky-400/70'
-                      : 'bg-[#0b1120] text-slate-200 ring-1 ring-white/8 hover:bg-slate-800'
+                      : 'bg-[var(--surface)] text-slate-200 ring-1 ring-white/8 hover:bg-slate-800'
                   }`}
                 >
                   <div className="tabular-nums text-xs font-bold">{c.label}</div>
@@ -674,13 +569,13 @@ function CustomStartTimeModal({
 
         {/* 자유 시각 입력 */}
         <div className="mt-3.5">
-          <label className="block text-[11px] font-medium text-slate-400">직접 시각 선택</label>
+          <label className="block text-caption font-medium text-slate-400">직접 시각 선택</label>
           <input
             type="time"
             value={timeStr}
             onChange={(e) => setTimeStr(e.target.value)}
             required
-            className="mt-1 w-full rounded-xl bg-[#0b1120] px-3 py-3 text-base font-bold tabular-nums text-white ring-1 ring-white/10 focus:outline-none focus:ring-sky-400"
+            className="mt-1 w-full rounded-xl bg-[var(--surface)] px-3 py-3 text-base font-bold tabular-nums text-white ring-1 ring-white/10 focus:outline-none focus:ring-sky-400"
           />
         </div>
 
@@ -752,7 +647,7 @@ function ManualClockOutModal({
         className={`rounded-xl p-3 text-left transition active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-35 ${
           isPrimary
             ? 'bg-rose-500/15 text-white ring-1 ring-rose-400/50 hover:bg-rose-500/25'
-            : 'bg-[#0b1120] text-slate-200 ring-1 ring-white/10 hover:bg-slate-800'
+            : 'bg-[var(--surface)] text-slate-200 ring-1 ring-white/10 hover:bg-slate-800'
         }`}
       >
         <div className="flex items-baseline justify-between gap-1">
@@ -763,7 +658,7 @@ function ManualClockOutModal({
           <span className="text-caption font-semibold text-rose-300">퇴근</span>
         </div>
         {shift && preview?.shift ? (
-          <div className="mt-1 tabular-nums text-[11px] text-slate-300">
+          <div className="mt-1 tabular-nums text-caption text-slate-300">
             <span>실근무 {formatDurationKorean(shift.totalWorkedHours)}</span>
             <span className="ml-1.5 font-bold text-emerald-400" data-clockout-shift-pay>
               {formatWon(showAfterTax ? preview.shift.net : preview.shift.totalLiveWon)}
@@ -804,17 +699,17 @@ function ManualClockOutModal({
       aria-label="퇴근 시각 선택"
       className="fixed inset-0 z-50 flex items-end justify-center bg-black/75 p-4 sm:items-center"
     >
-      <div className="max-h-[88dvh] w-full max-w-md overflow-y-auto rounded-2xl bg-[#111827] p-5 ring-1 ring-white/10">
+      <div className="max-h-[88dvh] w-full max-w-md overflow-y-auto rounded-2xl bg-[var(--bg)] p-5 ring-1 ring-white/10">
         <div className="flex items-start justify-between gap-2">
           <div>
             <div className="flex items-center gap-1.5 text-base font-bold text-white">
               <Clock className="h-4 w-4 text-rose-400" />
               <span>퇴근 했나요?</span>
             </div>
-            <p className="mt-0.5 tabular-nums text-[11px] text-slate-400">
+            <p className="mt-0.5 tabular-nums text-caption text-slate-400">
               현재 {formatTime(referenceMillis)} · 설정 범위 {range}분 ({unit}분 단위)
             </p>
-            <p className="mt-1 text-[11px] text-slate-300">선택한 시각을 {unit}분 단위로 내림해 금액을 확정해요.
+            <p className="mt-1 text-caption text-slate-300">선택한 시각을 {unit}분 단위로 내림해 금액을 확정해요.
             </p>
             {latestEnd < recognizedStart && (
               <p className="mt-1 text-caption text-amber-300">{beforeStartMessage}. 저장하면 0시간으로 기록돼요.</p>
@@ -858,7 +753,7 @@ function ManualClockOutModal({
           <div className="mt-3 space-y-3 border-t border-white/8 pt-3">
             {/* 이전 시간 확장 슬롯 */}
             <div>
-              <div className="mb-1.5 flex items-center justify-between text-[11px]">
+              <div className="mb-1.5 flex items-center justify-between text-caption">
                 <span className="font-medium text-slate-400">이전 {unit}분 단위 확장</span>
                 {extraCount < 12 && (
                   <button
@@ -880,7 +775,7 @@ function ManualClockOutModal({
               id="btn-clockout-exact-now"
               type="button"
               onClick={() => onConfirm(Date.now())}
-              className="flex w-full items-center justify-between rounded-xl bg-[#0b1120] px-3.5 py-2.5 text-xs font-semibold text-slate-200 ring-1 ring-white/10 hover:bg-slate-800 disabled:opacity-35"
+              className="flex w-full items-center justify-between rounded-xl bg-[var(--surface)] px-3.5 py-2.5 text-xs font-semibold text-slate-200 ring-1 ring-white/10 hover:bg-slate-800 disabled:opacity-35"
             >
               <span>현재 시각 내림 저장</span>
               <span className="tabular-nums font-bold text-sky-300">
@@ -890,7 +785,7 @@ function ManualClockOutModal({
 
             {/* 직접 시각 입력 */}
             <form onSubmit={handleCustomSubmit} className="space-y-2">
-              <label className="block text-[11px] font-medium text-slate-400">
+              <label className="block text-caption font-medium text-slate-400">
                 직접 퇴근 시각 지정
               </label>
               <div className="flex gap-2">
@@ -902,7 +797,7 @@ function ManualClockOutModal({
                     setCustomTimeError(false);
                   }}
                   required
-                  className="flex-1 rounded-xl bg-[#0b1120] px-3 py-2.5 text-sm font-bold tabular-nums text-white ring-1 ring-white/10 focus:outline-none focus:ring-sky-400"
+                  className="flex-1 rounded-xl bg-[var(--surface)] px-3 py-2.5 text-sm font-bold tabular-nums text-white ring-1 ring-white/10 focus:outline-none focus:ring-sky-400"
                 />
                 <button
                   type="submit"
@@ -912,7 +807,7 @@ function ManualClockOutModal({
                 </button>
               </div>
               {customTimeError && (
-                <p role="alert" className="text-[11px] text-rose-300">
+                <p role="alert" className="text-caption text-rose-300">
                   현재 시각보다 늦거나 출근 시각과 너무 먼 시간은 선택할 수 없어요.
                 </p>
               )}

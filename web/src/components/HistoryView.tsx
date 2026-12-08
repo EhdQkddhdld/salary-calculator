@@ -1,6 +1,6 @@
 import { useBackOverlay } from './backNavigation';
 import { useMemo, useState } from 'react';
-import { Calendar, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Pencil, Plus, Trash2, X } from 'lucide-react';
+import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Pencil, Plus, Trash2, X } from 'lucide-react';
 import {
   addDays,
   addMonths,
@@ -21,6 +21,7 @@ import {
   formatPeriodLabel,
   formatTime,
   formatWon,
+  formatWonPlain,
 } from '../domain/formatters';
 import {
   type PeriodAdjustment,
@@ -80,14 +81,6 @@ export function HistoryView({
     () => getBillingPeriod(todayStr, settings.periodStartDay, periodOffset),
     [todayStr, settings.periodStartDay, periodOffset],
   );
-  const currentPeriod = useMemo(
-    () => getBillingPeriod(todayStr, settings.periodStartDay, 0),
-    [todayStr, settings.periodStartDay],
-  );
-  const prevPeriod = useMemo(
-    () => getBillingPeriod(todayStr, settings.periodStartDay, -1),
-    [todayStr, settings.periodStartDay],
-  );
 
   const changePeriod = (offset: number) => {
     const referenceDate = offset === 0
@@ -135,115 +128,60 @@ export function HistoryView({
 
   return (
     <div className="space-y-4">
-      <section className="rounded-2xl bg-[#111827] p-4 ring-1 ring-white/8">
-        <div className="mb-3 grid grid-cols-2 gap-1.5">
-          <button
-            type="button"
-            onClick={() => changePeriod(0)}
-            className={`rounded-xl px-2.5 py-2 text-left transition ${
-              periodOffset === 0
-                ? 'bg-emerald-500/20 text-emerald-200 ring-1 ring-emerald-400/60'
-                : 'bg-[#0b1120] text-slate-400 ring-1 ring-white/6 hover:text-slate-200'
-            }`}
-          >
-            <div className="text-[11px] font-bold">이번 정산</div>
-            <div className="mt-0.5 tabular-nums text-caption opacity-80">
-              {currentPeriod.startDate.slice(5)} ~ {currentPeriod.endDate.slice(5)}
-            </div>
-          </button>
-          <button
-            type="button"
-            onClick={() => changePeriod(-1)}
-            className={`rounded-xl px-2.5 py-2 text-left transition ${
-              periodOffset === -1
-                ? 'bg-sky-500/20 text-sky-200 ring-1 ring-sky-400/60'
-                : 'bg-[#0b1120] text-slate-400 ring-1 ring-white/6 hover:text-slate-200'
-            }`}
-          >
-            <div className="text-[11px] font-bold">지난 정산</div>
-            <div className="mt-0.5 tabular-nums text-caption opacity-80">
-              {prevPeriod.startDate.slice(5)} ~ {prevPeriod.endDate.slice(5)}
-            </div>
-          </button>
+      <section>
+        {/* 이번 정산 / 지난 정산 글자 탭 */}
+        <div className="ds-tabs2">
+          <button type="button" aria-pressed={periodOffset === 0} onClick={() => changePeriod(0)}>이번 정산</button>
+          <button type="button" aria-pressed={periodOffset === -1} onClick={() => changePeriod(-1)}>지난 정산</button>
         </div>
 
-        <div className="flex items-center justify-between">
+        <div className="ds-stepper mt-2">
           <button
             type="button"
             aria-label="이전 정산 기간"
             onClick={() => changePeriod(periodOffset - 1)}
-            className="rounded-lg bg-slate-800 p-1.5 text-slate-300 hover:bg-slate-700"
           >
-            <ChevronLeft className="h-4 w-4" />
+            ‹
           </button>
-          <button
-            type="button"
-            onClick={() => changePeriod(0)}
-            className="flex items-center gap-1.5 text-xs font-semibold text-slate-200"
-          >
-            <Calendar className="h-3.5 w-3.5 text-sky-400" />
-            <span className="tabular-nums">
-              {formatPeriodLabel(period.startDate, period.endDate)}
-            </span>
-          </button>
+          <span className="ds-tnum ds-t2">{formatPeriodLabel(period.startDate, period.endDate)}</span>
           <button
             type="button"
             aria-label="다음 정산 기간"
             onClick={() => changePeriod(periodOffset + 1)}
-            className="rounded-lg bg-slate-800 p-1.5 text-slate-300 hover:bg-slate-700"
           >
-            <ChevronRight className="h-4 w-4" />
+            ›
           </button>
         </div>
 
-        <div className="mt-4 flex items-center justify-between gap-2">
-          <h2 className="text-sm font-bold text-emerald-300">{showAfterTax ? '정산 누적 예상 실수령액' : '정산 누적 예상액 (세전)'}</h2>
+        <div className="ds-rowflex mt-2">
+          <h2 className="ds-lbl">{showAfterTax ? '정산 누적 예상 실수령액' : '정산 누적 예상액'}</h2>
           <PayDisplayToggle idPrefix="btn-history-pay" showAfterTax={showAfterTax} onShowAfterTaxChange={onShowAfterTaxChange} />
         </div>
-        <div className="mt-1 flex flex-wrap items-baseline justify-between gap-2">
-          <strong id="history-month-pay" className="text-3xl tabular-nums">{formatWon(showAfterTax ? periodAccrued.netPay : periodAccrued.gross)}</strong>
-          {periodOffset === 0 && <span className="text-xs text-slate-300">{closeDays === 0 ? '오늘 마감 · 내일 이월' : `마감 D-${closeDays} · ${settings.periodStartDay}일 이월`}</span>}
+        {/* 주인공 금액: 48px 800 (오른쪽 창 40px) */}
+        <div id="history-month-pay" className="ds-hero ds-hero-48">
+          {formatWonPlain(showAfterTax ? periodAccrued.netPay : periodAccrued.gross)}<span className="ds-u">원</span>
         </div>
-        <p className="app-help mt-1">{periodOffset === 0 || liveVisible
-          ? '확정 기록 · 진행 중 근무 · 추가 수당/공제와 비례 공제를 반영했어요.'
-          : '해당 정산 기간의 확정 기록과 추가 수당/공제 기준 금액이에요.'}</p>
-        <p className="mt-2 text-xs tabular-nums text-slate-200">{periodAccrued.days}일 · {formatDurationKorean(periodAccrued.hours)} · OT {formatDurationKorean(periodAccrued.overtime)}</p>
-        {/* 누적 세전 지급 vs 누적 비례 공제 요약 & 비율 바 */}
-        <div className="mt-3.5 rounded-xl bg-[#0b1120] p-3 ring-1 ring-white/6">
-          {periodAccrued.gross > 0 && (
-            <div className="mb-2.5">
-              <div className="flex h-1.5 w-full overflow-hidden rounded-full bg-slate-800">
-                <div
-                  className="h-full bg-emerald-500 transition-all duration-300"
-                  style={{ width: `${netRatioPct}%` }}
-                />
-                <div
-                  className="h-full bg-rose-500/80 transition-all duration-300"
-                  style={{ width: `${dedRatioPct}%` }}
-                />
-              </div>
-              <div className="mt-1 flex items-center justify-between text-caption text-slate-400 tabular-nums">
-                <span>실수령 {netRatioPct}%</span>
-                <span>비례 공제 {dedRatioPct}%</span>
-              </div>
+        <p className="ds-cap ds-tnum mt-2">
+          {periodOffset === 0 ? `${closeDays === 0 ? '오늘 마감' : `마감 D-${closeDays}`} · ` : ''}
+          {periodAccrued.days}일 · {formatDurationKorean(periodAccrued.hours)} · OT {formatDurationKorean(periodAccrued.overtime)}
+        </p>
+        {periodAccrued.gross > 0 && (
+          <>
+            <div className="ds-bar mt-4"><i style={{ width: `${netRatioPct}%` }} /></div>
+            <div className="ds-rowflex ds-cap ds-tnum mt-2">
+              <span>실수령 {netRatioPct}%</span>
+              <span>공제 {dedRatioPct}%</span>
             </div>
-          )}
-
-          <div className="grid grid-cols-2 gap-2 text-xs">
-            <div>
-              <div className="text-xs text-slate-300">누적 급여 (세전)</div>
-              <div className="mt-0.5 tabular-nums text-sm font-bold text-emerald-400">
-                {formatWon(periodAccrued.gross)}
-              </div>
-            </div>
-            <div className="text-right">
-              <div className="text-xs text-slate-300">예상 세금 · 공제</div>
-              <div className="mt-0.5 tabular-nums text-sm font-bold text-rose-400">
-                {periodAccrued.totalDeduction > 0
-                  ? `-${formatWon(periodAccrued.totalDeduction)}`
-                  : '0원'}
-              </div>
-            </div>
+          </>
+        )}
+        <div className="mt-4">
+          <div className="ds-row">
+            <span>누적 급여 (세전)</span>
+            <span className="ds-v ds-amt">{formatWon(periodAccrued.gross)}</span>
+          </div>
+          <div className="ds-row">
+            <span>예상 세금 · 공제</span>
+            <span className="ds-v">{periodAccrued.totalDeduction > 0 ? `−${formatWon(periodAccrued.totalDeduction)}` : '0원'}</span>
           </div>
         </div>
 
@@ -253,9 +191,9 @@ export function HistoryView({
           aria-expanded={showDetails}
           type="button"
           onClick={() => setShowDetails((v) => !v)}
-          className="mt-3 flex w-full items-center justify-between rounded-xl bg-slate-800/60 px-3 py-2 text-xs font-semibold text-slate-300 transition hover:bg-slate-800"
+          className="ds-row"
         >
-          <span>누적 지급 · 비례 공제 상세 {showDetails ? '접기' : '펼치기'}</span>
+          <span className="ds-lbl">누적 지급 · 비례 공제 상세 {showDetails ? '접기' : '펼치기'}</span>
           {showDetails ? (
             <ChevronUp className="h-4 w-4 text-slate-400" />
           ) : (
@@ -339,9 +277,9 @@ export function HistoryView({
       </section>
 
       {/* 정산 기간별 상여 · 기타 수당/공제 */}
-      <details className="group rounded-2xl bg-[#111827] p-4 ring-1 ring-white/8">
-        <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 text-sm font-bold text-slate-100">
-          <span>기간 상여 · 기타 수당/공제 <span className="text-sky-300">{periodAdjustments.length}건</span></span>
+      <details className="group border-b border-[var(--line)] pb-2">
+        <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-2 text-base text-[var(--text)]">
+          <span>기간 상여 · 기타 수당/공제 <span className="ds-t2">{periodAdjustments.length}건</span></span>
           <ChevronDown aria-hidden="true" className="size-4 group-open:rotate-180" />
         </summary>
         <div className="mt-2 flex justify-end">
@@ -378,7 +316,7 @@ export function HistoryView({
             {periodAdjustments.map((adj) => (
               <li
                 key={adj.id}
-                className="flex items-center justify-between gap-2 rounded-xl bg-[#0b1120] px-3 py-2 text-xs"
+                className="flex items-center justify-between gap-2 rounded-xl bg-[var(--surface)] px-3 py-2 text-xs"
               >
                 <div className="min-w-0">
                   <div className="truncate font-semibold text-slate-200">{adj.label}</div>
@@ -393,11 +331,10 @@ export function HistoryView({
                 <div className="flex items-center gap-2">
                   <span
                     className={`tabular-nums font-bold ${
-                      adj.amount >= 0 ? 'text-emerald-400' : 'text-rose-400'
+                      adj.amount >= 0 ? 'text-[var(--text)]' : 'text-[var(--text2)]'
                     }`}
                   >
-                    {adj.amount >= 0 ? '+' : ''}
-                    {formatWon(adj.amount)}
+                    {adj.amount >= 0 ? `+${formatWon(adj.amount)}` : `−${formatWon(-adj.amount)}`}
                   </span>
                   <button
                     type="button"
@@ -437,30 +374,31 @@ export function HistoryView({
         />
       )}
 
-      <div className="mt-3 grid grid-cols-[1fr_auto] gap-2">
-        <button
-          id="btn-add-manual-record"
-          type="button"
-          onClick={() => setModalMode({ editing: null })}
-          className="flex items-center justify-center gap-1.5 rounded-xl bg-slate-800 px-2 py-2.5 text-xs font-bold text-slate-100 transition hover:bg-slate-700"
-        >
-          <Plus className="h-4 w-4" />
-          <span>근무 기록 수동 추가</span>
-        </button>
-        <button
-          type="button"
-          aria-expanded={calendarOpen}
-          aria-controls="history-calendar"
-          onClick={() => {
-            setCalendarOpen(!calendarOpen);
-            setSelectedDate(null);
-          }}
-          className="flex items-center justify-center gap-1.5 rounded-xl bg-sky-500/15 px-3 py-2.5 text-xs font-bold text-sky-200 hover:bg-sky-500/25"
-        >
-          <Calendar className="h-4 w-4" />
-          {calendarOpen ? '달력 접기' : '달력 보기'}
+      <div className="ds-rowflex !mt-6">
+        <span className="ds-lbl">근무 기록</span>
+        <div className="flex items-center">
+          <button
+            type="button"
+            aria-expanded={calendarOpen}
+            aria-controls="history-calendar"
+            onClick={() => {
+              setCalendarOpen(!calendarOpen);
+              setSelectedDate(null);
+            }}
+            className="ds-btn2"
+          >
+            {calendarOpen ? '달력 접기' : '달력 보기'}
+          </button>
+          <button
+            id="btn-add-manual-record"
+            type="button"
+            onClick={() => setModalMode({ editing: null })}
+            className="ds-btn2 ds-acc !pr-0"
+          >
+            근무 기록 수동 추가
           </button>
         </div>
+      </div>
 
       {calendarOpen && (
         <HistoryCalendar
@@ -477,17 +415,18 @@ export function HistoryView({
         />
       )}
 
+      <div className="!mt-0 border-t border-[var(--line)]">
       {liveVisible && (
-        <article id="history-live-shift" className="sticky top-[71px] z-10 rounded-2xl bg-[#102822] p-4 ring-1 ring-emerald-400/40">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="text-sm font-bold text-emerald-300">[근무 중 · 실시간]</h3>
-            <span className="text-xs tabular-nums">{formatDateKorean(live.workDate)} · {live.timerText}</span>
+        <article id="history-live-shift" className="ds-row">
+          <div className="min-w-0">
+            <span className="ds-acc ds-b">{formatDateKorean(live.workDate)} 근무 중</span>
+            <span className="ds-sub ds-tnum">출근 {formatTime(live.startMillis)} · {live.timerText}</span>
           </div>
-          <p className="mt-1 text-lg font-bold tabular-nums text-white">{formatWon(showAfterTax ? live.net : live.totalLiveWon)}</p>
+          <span className="ds-v ds-amt">{formatWon(showAfterTax ? live.net : live.totalLiveWon)}</span>
         </article>
       )}
       {visibleRecords.length === 0 && !liveVisible ? (
-        <div className="rounded-2xl bg-[#111827] px-4 py-10 text-center text-xs text-slate-400 ring-1 ring-white/6">
+        <div className="px-4 py-10 text-center text-sm text-[var(--text2)]">
           {selectedDate ? '선택한 날짜에 근무 기록이 없습니다.' : (
             <>
               이 정산 기간에 저장된 근무 기록이 없습니다.
@@ -497,7 +436,7 @@ export function HistoryView({
           )}
         </div>
       ) : (
-        <ul className="space-y-2.5">
+        <ul>
           {visibleRecords.map((rec) => {
             const valued = valueRecord(rec, settings);
             const b = valued.shift;
@@ -505,98 +444,55 @@ export function HistoryView({
             const endDateStr = localDateFromMillis(rec.endEpochMillis);
             const shiftGross = valued.gross;
             const shiftNet = pay.shiftNet(valued);
+            const parts = [
+              b.earlyOvertimeHours > 0 ? `조출 ${formatHours(b.earlyOvertimeHours)}` : '',
+              b.weekdayOvertimeHours > 0 ? `연장 ${formatHours(b.weekdayOvertimeHours)}` : '',
+              b.holidayHours > 0 ? `휴일 ${formatHours(b.holidayHours)}` : '',
+              b.holidayOvertimeHours > 0 ? `휴일연장 ${formatHours(b.holidayOvertimeHours)}` : '',
+              b.nightHolidayHours > 0 ? `야간 +${formatHours(b.nightHolidayHours)}` : '',
+            ].filter(Boolean);
             return (
-              <li
-                key={rec.id}
-                className="rounded-2xl bg-[#111827] p-4 ring-1 ring-white/8"
-              >
-                <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                      <span className="text-sm font-bold text-white">{formatDateKorean(dateStr)}</span>
-                      <span className="text-xs font-semibold text-sky-300">
-                        {formatDurationKorean(b.totalWorkedHours)}
-                      </span>
-                      {rec.isHoliday && (
-                        <span className="rounded-md bg-amber-500/20 px-1.5 py-0.5 text-caption font-bold text-amber-300">
-                          휴일
-                        </span>
-                      )}
-                    </div>
-                    <div className="mt-0.5 tabular-nums text-xs text-slate-300">
-                      출근 {formatTime(rec.recognizedStartEpochMillis)} →{' '}
-                      {endDateStr !== dateStr && `${formatDateKorean(endDateStr)} `}
-                      {formatTime(rec.endEpochMillis)}
-                    </div>
-                  </div>
-                  <div className="flex shrink-0 items-center gap-1">
-                    <div className="mr-1 whitespace-nowrap text-right tabular-nums">
-                      <div className="text-[11px] text-slate-300">{showAfterTax ? '세후' : '세전'} 환산액</div>
-                      <div className="text-sm font-bold text-emerald-400">
-                        {formatWon(showAfterTax ? shiftNet : shiftGross)}
-                      </div>
-                      <div className="text-[11px] text-slate-300">
-                        {showAfterTax ? '세전' : '세후'} {formatWon(showAfterTax ? shiftGross : shiftNet)}
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      aria-label="기록 수정"
-                      onClick={() => setModalMode({ editing: rec })}
-                      className="grid size-11 place-items-center rounded-lg text-slate-400 hover:bg-slate-800 hover:text-sky-300"
-                    >
-                      <Pencil className="h-4 w-4" />
-                    </button>
-                    <button
-                      type="button"
-                      aria-label="기록 삭제"
-                      onClick={() => setDeleteTargetId(rec.id)}
-                      className="grid size-11 place-items-center rounded-lg text-slate-400 hover:bg-slate-800 hover:text-rose-400"
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </button>
-                  </div>
+              <li key={rec.id} className="ds-row">
+                <div className="min-w-0">
+                  <span>
+                    {formatDateKorean(dateStr)}
+                    {rec.isHoliday && <span className="ds-cap"> · 휴일</span>}
+                  </span>
+                  <span className="ds-sub ds-tnum">
+                    출근 {formatTime(rec.recognizedStartEpochMillis)} →{' '}
+                    {endDateStr !== dateStr && `${formatDateKorean(endDateStr)} `}
+                    {formatTime(rec.endEpochMillis)} · {formatDurationKorean(b.totalWorkedHours)}
+                  </span>
+                  {parts.length > 0 && <span className="ds-sub ds-tnum">{parts.join(' · ')}</span>}
+                  {rec.memo && <span className="ds-sub">{rec.memo}</span>}
                 </div>
-
-                <div className="mt-2.5 flex flex-wrap gap-1.5 text-[11px]">
-                  {b.regularHours > 0 && (
-                    <span className="rounded-md bg-slate-800 px-2 py-0.5 text-slate-300">
-                      정규 {formatHours(b.regularHours)}
-                    </span>
-                  )}
-                  {b.earlyOvertimeHours > 0 && (
-                    <span className="rounded-md bg-sky-500/15 px-2 py-0.5 text-sky-300">
-                      조출 {formatHours(b.earlyOvertimeHours)}
-                    </span>
-                  )}
-                  {b.weekdayOvertimeHours > 0 && (
-                    <span className="rounded-md bg-emerald-500/15 px-2 py-0.5 text-emerald-300">
-                      연장 {formatHours(b.weekdayOvertimeHours)}
-                    </span>
-                  )}
-                  {b.holidayHours > 0 && (
-                    <span className="rounded-md bg-amber-500/15 px-2 py-0.5 text-amber-300">
-                      휴일 {formatHours(b.holidayHours)}
-                    </span>
-                  )}
-                  {b.holidayOvertimeHours > 0 && (
-                    <span className="rounded-md bg-orange-500/15 px-2 py-0.5 text-orange-300">
-                      휴일연장 {formatHours(b.holidayOvertimeHours)}
-                    </span>
-                  )}
-                  {b.nightHolidayHours > 0 && (
-                    <span className="rounded-md bg-indigo-500/20 px-2 py-0.5 text-indigo-300">
-                      야간 +{formatHours(b.nightHolidayHours)}
-                    </span>
-                  )}
+                <div className="flex shrink-0 items-center">
+                  <span className="ds-v ds-amt" title={`${showAfterTax ? '세전' : '세후'} ${formatWon(showAfterTax ? shiftGross : shiftNet)}`}>
+                    {formatWon(showAfterTax ? shiftNet : shiftGross)}
+                  </span>
+                  <button
+                    type="button"
+                    aria-label="기록 수정"
+                    onClick={() => setModalMode({ editing: rec })}
+                    className="grid size-11 place-items-center text-[var(--text2)]"
+                  >
+                    <Pencil className="h-4 w-4" />
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="기록 삭제"
+                    onClick={() => setDeleteTargetId(rec.id)}
+                    className="grid size-11 place-items-center text-[var(--text2)]"
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </button>
                 </div>
-
-                {rec.memo && <p className="mt-2 text-xs text-slate-400">{rec.memo}</p>}
               </li>
             );
           })}
         </ul>
       )}
+      </div>
 
       {modalMode && (
         <RecordFormModal
@@ -672,7 +568,7 @@ function HistoryCalendar({
     <section
       id="history-calendar"
       aria-label="근무 기록 달력"
-      className="space-y-3 rounded-2xl bg-[#111827] p-3 ring-1 ring-white/8"
+      className="space-y-3 rounded-2xl bg-[var(--bg)] p-3 ring-1 ring-white/8"
     >
       <div className="flex items-center justify-between">
         <button
@@ -728,9 +624,9 @@ function HistoryCalendar({
             ? `+${Number(work.overtimeHours.toFixed(2))}h`
             : '';
           const selected = date === selectedDate;
-          let color = 'bg-[#0b1120] text-slate-300';
+          let color = 'bg-[var(--surface)] text-slate-300';
           if (selected) color = 'bg-sky-400/20 text-sky-100 ring-1 ring-inset ring-sky-400';
-          else if (date === today) color = 'bg-[#0b1120] text-sky-200 ring-1 ring-inset ring-sky-400/40';
+          else if (date === today) color = 'bg-[var(--surface)] text-sky-200 ring-1 ring-inset ring-sky-400/40';
           else if (work) color = 'bg-emerald-500/10 text-emerald-200';
           return (
             <button
@@ -740,11 +636,11 @@ function HistoryCalendar({
               aria-pressed={selected}
               aria-current={date === today ? 'date' : undefined}
               onClick={() => onSelectDate(selected ? null : date)}
-              className={`flex min-h-14 flex-col items-center rounded-lg px-0.5 py-1 text-[11px] font-semibold tabular-nums ${color}`}
+              className={`flex min-h-14 flex-col items-center rounded-lg px-0.5 py-1 text-caption font-semibold tabular-nums ${color}`}
             >
               <span>{Number(date.slice(8))}</span>
-              <span className="whitespace-nowrap text-[11px] leading-tight text-emerald-300">{workedLabel}</span>
-              <span className="whitespace-nowrap text-[11px] leading-tight text-amber-300">{overtimeLabel}</span>
+              <span className="whitespace-nowrap text-caption leading-tight text-emerald-300">{workedLabel}</span>
+              <span className="whitespace-nowrap text-caption leading-tight text-amber-300">{overtimeLabel}</span>
             </button>
           );
         })}
@@ -877,7 +773,7 @@ function RecordFormModal({
         aria-modal="true"
         aria-labelledby="record-form-title"
         onSubmit={handleSubmit}
-        className="max-h-[85dvh] w-full max-w-md overflow-y-auto rounded-2xl bg-[#111827] p-5 ring-1 ring-white/10"
+        className="max-h-[85dvh] w-full max-w-md overflow-y-auto rounded-2xl bg-[var(--bg)] p-5 ring-1 ring-white/10"
       >
         <div className="flex items-center justify-between">
           <h3 id="record-form-title" className="text-base font-bold text-white">
@@ -890,7 +786,7 @@ function RecordFormModal({
 
         <div className="mt-4 space-y-3">
           <div>
-            <label htmlFor="record-work-date" className="block text-[11px] font-medium text-slate-400">근무 날짜</label>
+            <label htmlFor="record-work-date" className="block text-caption font-medium text-slate-400">근무 날짜</label>
             <input
               id="record-work-date"
               type="date" required
@@ -899,24 +795,24 @@ function RecordFormModal({
                 setDateStr(e.target.value);
                 if (!initial && e.target.value) setIsHoliday(isWeekend(e.target.value));
               }}
-              className="mt-1 w-full rounded-xl bg-[#0b1120] px-3 py-2.5 text-sm text-white ring-1 ring-white/10"
+              className="mt-1 w-full rounded-xl bg-[var(--surface)] px-3 py-2.5 text-sm text-white ring-1 ring-white/10"
             />
           </div>
 
           <div className="grid grid-cols-2 gap-2.5">
             <div>
-              <label htmlFor="record-start-time" className="block text-[11px] font-medium text-slate-400">출근 시각</label>
+              <label htmlFor="record-start-time" className="block text-caption font-medium text-slate-400">출근 시각</label>
               <input
                 id="record-start-time"
                 aria-describedby={saveError ? 'record-form-error' : undefined}
                 type="time" required
                 value={startTime}
                 onChange={(e) => setStartTime(e.target.value)}
-                className="mt-1 w-full rounded-xl bg-[#0b1120] px-3 py-2.5 text-sm text-white ring-1 ring-white/10"
+                className="mt-1 w-full rounded-xl bg-[var(--surface)] px-3 py-2.5 text-sm text-white ring-1 ring-white/10"
               />
             </div>
             <div>
-              <label htmlFor="record-end-time" className="block text-[11px] font-medium text-slate-400">퇴근 시각</label>
+              <label htmlFor="record-end-time" className="block text-caption font-medium text-slate-400">퇴근 시각</label>
               <input
                 id="record-end-time"
                 aria-describedby={saveError ? 'record-form-error' : undefined}
@@ -924,7 +820,7 @@ function RecordFormModal({
                 type="time" required
                 value={endTime}
                 onChange={(e) => setEndTime(e.target.value)}
-                className="mt-1 w-full rounded-xl bg-[#0b1120] px-3 py-2.5 text-sm text-white ring-1 ring-white/10"
+                className="mt-1 w-full rounded-xl bg-[var(--surface)] px-3 py-2.5 text-sm text-white ring-1 ring-white/10"
               />
             </div>
           </div>
@@ -949,8 +845,8 @@ function RecordFormModal({
           />
 
           {initial && (
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[#0b1120] px-3 py-2 ring-1 ring-white/8">
-              <span className="text-[11px] text-slate-300">
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[var(--surface)] px-3 py-2 ring-1 ring-white/8">
+              <span className="text-caption text-slate-300">
                 설정 휴게 {currentBreakMinutes}분 · 정규 기준 {formatDurationKorean(getRegularHoursPerDay(settings))}
               </span>
               <button
@@ -975,14 +871,14 @@ function RecordFormModal({
           />
 
           <div>
-            <label htmlFor="record-memo" className="block text-[11px] font-medium text-slate-400">메모 (선택)</label>
+            <label htmlFor="record-memo" className="block text-caption font-medium text-slate-400">메모 (선택)</label>
             <input
               id="record-memo"
               type="text"
               value={memo}
               onChange={(e) => setMemo(e.target.value)}
               placeholder="예: 특근, 야간 작업"
-              className="mt-1 w-full rounded-xl bg-[#0b1120] px-3 py-2.5 text-sm text-white ring-1 ring-white/10"
+              className="mt-1 w-full rounded-xl bg-[var(--surface)] px-3 py-2.5 text-sm text-white ring-1 ring-white/10"
             />
           </div>
           {previewShift ? <>
@@ -993,7 +889,7 @@ function RecordFormModal({
           </p>
 
           {/* 실시간 계산 미리보기 (세후 총급여) */}
-          <div className="flex items-center justify-between rounded-xl bg-[#0b1120] px-3.5 py-2.5 text-xs ring-1 ring-white/8 tabular-nums">
+          <div className="flex items-center justify-between rounded-xl bg-[var(--surface)] px-3.5 py-2.5 text-xs ring-1 ring-white/8 tabular-nums">
             <span className="text-slate-400">
               실근무{' '}
               <strong className="text-slate-100">
@@ -1084,7 +980,7 @@ function AddAdjustmentModal({
         aria-modal="true"
         aria-label="기간 상여 · 수당 / 공제 추가"
         onSubmit={handleSubmit}
-        className="max-h-[85dvh] w-full max-w-md overflow-y-auto rounded-2xl bg-[#111827] p-5 ring-1 ring-white/10"
+        className="max-h-[85dvh] w-full max-w-md overflow-y-auto rounded-2xl bg-[var(--bg)] p-5 ring-1 ring-white/10"
       >
         <div className="flex items-center justify-between">
           <h3 className="text-base font-bold text-white">기간 상여 · 수당 / 공제 추가</h3>
@@ -1120,13 +1016,13 @@ function AddAdjustmentModal({
 
         <div className="mt-3 space-y-3">
           <div>
-            <label className="block text-[11px] font-medium text-slate-400">항목명</label>
+            <label className="block text-caption font-medium text-slate-400">항목명</label>
             <input
               type="text"
               value={label}
               onChange={(e) => setLabel(e.target.value)}
               placeholder={kind === 'allowance' ? '예: 성과급, 식대 보조' : '예: 경조사비, 사우회비'}
-              className="mt-1 w-full rounded-xl bg-[#0b1120] px-3 py-2.5 text-sm text-white ring-1 ring-white/10 focus:outline-none focus:ring-sky-400"
+              className="mt-1 w-full rounded-xl bg-[var(--surface)] px-3 py-2.5 text-sm text-white ring-1 ring-white/10 focus:outline-none focus:ring-sky-400"
             />
           </div>
           <MoneyInput label="금액 (원)" value={amount} onChange={setAmount} />

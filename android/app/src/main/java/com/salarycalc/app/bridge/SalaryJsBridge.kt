@@ -131,6 +131,24 @@ class SalaryJsBridge(
         }
     }
 
+    /** 오늘 명세서 공유: 일반 텍스트를 안드로이드 공유 시트로 보낸다 (형식은 추후 확정). */
+    @JavascriptInterface
+    fun shareText(text: String, title: String): Boolean {
+        if (text.isBlank() || text.length > 10_000) return false
+        return try {
+            val safeTitle = title.take(80).ifBlank { "오늘 명세서" }
+            val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_TEXT, text)
+                putExtra(Intent.EXTRA_SUBJECT, safeTitle)
+            }
+            onShareIntent(Intent.createChooser(shareIntent, safeTitle))
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
+
     @JavascriptInterface
     fun getNotificationHistory(): String =
         AttendanceNotificationHistory.readJson(context)
