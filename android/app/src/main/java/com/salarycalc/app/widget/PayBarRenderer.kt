@@ -21,12 +21,16 @@ internal object PayBarRenderer {
     fun amountTextSizeSp(amountText: String, large: Boolean): Float {
         val len = amountText.length // "45,987" = 6, "1,234,567" = 9
         return if (large) {
-            if (len <= 9) 44f else 36f
+            when {
+                len <= 7 -> 32f
+                len <= 9 -> 28f
+                else -> 24f
+            }
         } else {
             when {
-                len <= 7 -> 28f
-                len <= 9 -> 24f
-                else -> 22f
+                len <= 7 -> 22f
+                len <= 9 -> 19f
+                else -> 17f
             }
         }
     }
@@ -47,7 +51,7 @@ internal object PayBarRenderer {
         views.setTextViewTextSize(
             R.id.slim_amount_unit, TypedValue.COMPLEX_UNIT_SP, (size * 0.55f).roundToInt().toFloat()
         )
-        views.setContentDescription(R.id.slim_amount, "오늘 $modeLabel 급여 ${number}원, 누르면 새로고침")
+        views.setContentDescription(R.id.slim_amount, "오늘 $modeLabel 급여 ${number}원")
     }
 
     /**
@@ -69,7 +73,7 @@ internal object PayBarRenderer {
         val workedMinutes = (snap.todayWorkedHours * 60.0).roundToInt()
         val offLabel = when {
             working -> null
-            workedMinutes > 0 -> "퇴근"
+            workedMinutes > 0 || snap.hasTodayCompletedRecord -> "퇴근"
             else -> "출근 전"
         }
         if (onLabel != null) {

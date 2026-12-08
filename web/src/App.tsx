@@ -139,9 +139,10 @@ export function App() {
     }
     const period = getBillingPeriod(todayLocalDateStr(), settings.periodStartDay);
     const summary = calculatePeriodSummary([], period, settings);
-    const ratio = summary.grossPay > 0 ? summary.netPay / summary.grossPay : 1;
+    const safeNet = Math.max(0, summary.netPay);
+    const ratio = summary.grossPay > 0 ? safeNet / summary.grossPay : 1;
     return {
-      monthly: summary.netPay,
+      monthly: safeNet,
       hourly: Math.round(settings.hourlyWage * ratio * 100) / 100,
     };
   }, [settings, showAfterTax]);
@@ -172,26 +173,6 @@ export function App() {
   }, []);
   useEffect(() => () => window.clearTimeout(toastTimer.current), []);
   const decideBack = useRef<() => BackDecision>(() => 'handled');
-  useLayoutEffect(() => {
-    decideBack.current = () => {
-      if (closeTopOverlay()) {
-        lastBackAt.current = null;
-      } else if (tab !== 'home') {
-        setTab('home');
-        window.scrollTo(0, 0);
-      } else {
-        const now = performance.now();
-        if (lastBackAt.current !== null && now - lastBackAt.current <= 2000) {
-          lastBackAt.current = null;
-          setToast(null);
-          return 'exit';
-        }
-        lastBackAt.current = now;
-        showToast('한 번 더 누르면 종료');
-      }
-      return 'handled';
-    };
-  }, [setTab, showToast, tab]);
   useEffect(() => {
     const handleBack = () => decideBack.current();
     window.salaryHandleBack = handleBack;
@@ -340,6 +321,7 @@ export function App() {
       return;
     }
     setSlipHidden(false);
+    setTab('home');
     const hhmm = formatTime(roundedEnd);
     if (roundedEnd < requestedSession.recognizedStartEpochMillis) {
       showToast(`출근 시각(${formatTime(requestedSession.recognizedStartEpochMillis)})보다 빨라요. 0시간으로 기록했어요.`);
@@ -380,6 +362,7 @@ export function App() {
     }
     if (status === 'saved') {
       setSlipHidden(false);
+      setTab('home');
       const rounded = snapClockOutMillis(selectedEndMillis, currentState.current.settings.clockOutUnitMinutes);
       if (rounded < active.recognizedStartEpochMillis) {
         showToast(`출근 시각(${formatTime(active.recognizedStartEpochMillis)})보다 빨라요. 0시간으로 기록했어요.`);
@@ -527,6 +510,31 @@ export function App() {
   // Keep the completed status but don't open a zero-value slip after an overnight shift.
   const canShowTodaySlip = hasClockedOutToday && Boolean(pay?.daily.hasWork);
   const showSlip = canShowTodaySlip && !slipHidden && tab === 'home';
+  useLayoutEffect(() => {
+    decideBack.current = () => {
+      const isWideSplit = typeof window !== 'undefined' && window.matchMedia?.('(min-width: 768px)').matches;
+      if (closeTopOverlay()) {
+        lastBackAt.current = null;
+      } else if (showSlip) {
+        setSlipHidden(true);
+        lastBackAt.current = null;
+      } else if (tab !== 'home' && !(isWideSplit && tab === 'history')) {
+        setTab('home');
+        window.scrollTo(0, 0);
+        document.querySelectorAll<HTMLElement>('.ds-pane-scroll').forEach((el) => { el.scrollTop = 0; });
+      } else {
+        const now = performance.now();
+        if (lastBackAt.current !== null && now - lastBackAt.current <= 2000) {
+          lastBackAt.current = null;
+          setToast(null);
+          return 'exit';
+        }
+        lastBackAt.current = now;
+        showToast('한 번 더 누르면 종료');
+      }
+      return 'handled';
+    };
+  }, [setTab, showSlip, showToast, tab]);
 
   const handleShareSlip = useCallback(async (text: string) => {
     const title = '오늘 명세서';

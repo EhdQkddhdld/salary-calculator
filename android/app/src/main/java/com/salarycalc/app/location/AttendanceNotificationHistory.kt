@@ -5,7 +5,6 @@ import android.util.AtomicFile
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
-import java.io.FileNotFoundException
 import java.util.UUID
 
 internal data class AttendanceNotificationEntry(

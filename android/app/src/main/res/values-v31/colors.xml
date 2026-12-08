@@ -1,14 +1,21 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Material You (Android 12+) light, system dynamic colors (spec 1-4). -->
-    <color name="widget_bg">@android:color/system_neutral1_50</color>
-    <color name="widget_text">@android:color/system_neutral1_900</color>
-    <color name="widget_text2">@android:color/system_neutral2_700</color>
-    <color name="widget_accent">@android:color/system_accent1_600</color>
-    <color name="widget_on_accent">@android:color/system_accent1_0</color>
-    <!-- 퇴근 stays a fixed red (M3 error tone) so 퇴근 = 빨강 holds on any wallpaper. -->
-    <color name="widget_stop">#B3261E</color>
+    <!-- App v2.5 Design System (Light Surface + Signature Emerald Accent) -->
+    <color name="widget_bg">#FFFFFF</color>
+    <color name="widget_stroke">#E5E7EB</color>
+    <color name="widget_track">#E5E7EB</color>
+    <color name="widget_refresh_bg">#F3F4F6</color>
+    <color name="widget_text">#111827</color>
+    <color name="widget_text2">#4B5563</color>
+    <color name="widget_accent">#059669</color>
+    <color name="widget_on_accent">#FFFFFF</color>
+    <color name="widget_stop">#C81E24</color>
     <color name="widget_on_stop">#FFFFFF</color>
-    <!-- 상시알림 "+원/초" 전용: 모든 모드에서 고정 에메랄드 (Material You 동적 색 안 씀). -->
-    <color name="notif_rate">#047857</color>
+    <color name="widget_deduction">#EF4444</color>
+    <color name="notif_rate_text">#047857</color>
+    <color name="notif_amount_text">#111827</color>
+    <color name="notif_sub_text">#4B5563</color>
+    <color name="notif_timer_text">#111827</color>
+    <color name="notif_timer_idle_text">#6B7280</color>
+    <color name="notif_refresh_text">#374151</color>
 </resources>

@@ -42,9 +42,30 @@ object OngoingWorkNotificationHelper {
         }
     }
 
+    private val syncLock = Any()
+
     fun isEnabledAndPermitted(context: Context): Boolean {
         val store = LocationConfigStore(context)
-        return store.load().ongoingWorkNotification && store.hasNotificationPermission()
+        if (!store.load().ongoingWorkNotification || !store.hasNotificationPermission()) return false
+        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return false
+        if (!nm.areNotificationsEnabled()) return false
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val ch = nm.getNotificationChannel(CHANNEL_ID)
+            if (ch != null && ch.importance == NotificationManager.IMPORTANCE_NONE) return false
+        }
+        return true
+    }
+
+    fun syncFromCurrentState(context: Context) = synchronized(syncLock) {
+        val snap = WidgetDataHelper.computeSnapshot(context)
+        val repost = shouldRepostAfterDismiss(
+            hasActiveShift = snap.active != null,
+            hasLive = snap.live != null,
+            enabledAndPermitted = isEnabledAndPermitted(context)
+        )
+        if (repost) {
+            sync(context, snap)
+        }
     }
 
     const val ACTION_ONGOING_DISMISSED = "com.salarycalc.app.ACTION_ONGOING_NOTIFICATION_DISMISSED"
@@ -73,13 +94,13 @@ object OngoingWorkNotificationHelper {
         enabledAndPermitted: Boolean
     ): Boolean = hasActiveShift && hasLive && enabledAndPermitted
 
-    fun sync(context: Context, snap: WidgetDisplaySnapshot) {
-        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
+    fun sync(context: Context, snap: WidgetDisplaySnapshot) = synchronized(syncLock) {
+        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return@synchronized
         val active = snap.active
         val live = snap.live
         if (active == null || live == null || !isEnabledAndPermitted(context)) {
             nm.cancel(NOTIF_ID_ONGOING)
-            return
+            return@synchronized
         }
 
         ensureChannel(context)
@@ -140,19 +161,17 @@ object OngoingWorkNotificationHelper {
         snap: WidgetDisplaySnapshot
     ): RemoteViews {
         val views = RemoteViews(context.packageName, R.layout.notification_ongoing_bar)
-        // 금액 영역 탭 = 새로고침 (앱 열기 아님). 알림 전체 setContentIntent(앱 열기)는 그대로 둔다.
+        // 알림 본문 탭 = 앱 열기(setContentIntent), 우측 새로고침 버튼만 별도 새로고침
         views.setOnClickPendingIntent(
-            R.id.slim_body_area,
+            R.id.slim_refresh_btn,
             WidgetDataHelper.refreshPendingIntent(context, 2241)
         )
-        // t21u: 상시알림의 퇴근 버튼을 뺐다. 퇴근은 앱 · 위젯에서 한다. 위젯의 퇴근 버튼은 그대로.
 
         PayBarRenderer.bindAmount(views, snap, large = false)
         val startedForLine = snap.active != null && snap.live?.isPendingStart == false
         PayBarRenderer.bindStatus(views, snap)
-        // 실기 잠금화면 피드백: 아랫줄에서 "근무 중"(· 구분자)을 빼 "6:18:43 · 이번 달 2,442,365원"만 남긴다.
-        // 출근 대기(시작 전)일 때는 "출근 대기 · 08:30" 표시를 그대로 둔다. 위젯은 바꾸지 않는다.
-        if (startedForLine) {
+        // 평일 근무 중일 때만 라벨 축약, 휴일 근무 중에는 "휴일 근무 중" 표시 유지
+        if (startedForLine && snap.active?.isHoliday != true) {
             views.setViewVisibility(R.id.slim_status_on, View.GONE)
             views.setViewVisibility(R.id.slim_status_off, View.GONE)
             views.setViewVisibility(R.id.slim_status_sep, View.GONE)

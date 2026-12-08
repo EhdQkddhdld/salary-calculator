@@ -1,15 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- design v2.5 spec 8-1 · 8-5: 4×1 기본, 2×2 · 4×2로 크기 조절 가능.
-     previewImage = 정적 PNG(라이트 drawable-nodpi / 다크 drawable-night-nodpi), previewLayout = API 31+ 실제 레이아웃(동적 색). -->
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
     android:description="@string/widget_slim_bar_description"
     android:initialLayout="@layout/widget_slim_bar"
     android:minWidth="250dp"
-    android:minHeight="40dp"
-    android:minResizeWidth="110dp"
-    android:minResizeHeight="40dp"
+    android:minHeight="52dp"
+    android:minResizeWidth="140dp"
+    android:minResizeHeight="52dp"
     android:previewImage="@drawable/widget_preview"
-    android:previewLayout="@layout/widget_slim_bar"
     android:resizeMode="horizontal|vertical"
     android:targetCellWidth="4"
     android:targetCellHeight="1"

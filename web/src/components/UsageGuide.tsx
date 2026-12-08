@@ -61,7 +61,7 @@ export function UsageGuide({ locationSupported }: { locationSupported: boolean }
         </GuideTopic>
 
         <GuideTopic title="홈 화면 위젯">
-          <p className="app-help">Android 홈의 빈 곳을 길게 눌러 위젯 목록에서 월급계산기를 추가해요. 세로 1칸 × 가로 4칸이고, 앱을 열지 않고 출퇴근할 수 있어요.</p>
+          <p className="app-help">Android 홈의 빈 곳을 길게 눌러 위젯 목록에서 월급계산기를 추가해요. 4×1 · 2×2 · 4×2 크기 조절 지원이고, 앱을 열지 않고 출퇴근할 수 있어요.</p>
         </GuideTopic>
 
         <GuideTopic title="백업 · 기기 옮기기">

@@ -151,15 +151,27 @@ export function createPaySnapshot(
   // Read-only breakdown for the "오늘 명세서" card. Reuses the same per-shift settlement as shiftNet.
   const dailySlip = dailyValues.reduce((a, v) => {
     const s = settle(totalWork([v]), referenceFor(getBillingPeriod(v.workDate, settings.periodStartDay)), settings, false);
-    const tax = s.incomeTax + s.localIncomeTax;
-    const other = s.unionFee;
+    const effectiveDed = Math.max(0, s.gross - s.netPay);
+    const rawTax = s.incomeTax + s.localIncomeTax;
+    const rawIns = s.healthBase + s.healthLtc + s.nationalPension + s.employmentInsurance;
+    const rawOther = s.unionFee;
+    let tax = Math.min(rawTax, effectiveDed);
+    let other = Math.min(rawOther, Math.max(0, effectiveDed - tax));
+    let insurance = 0;
+    const remaining = Math.max(0, effectiveDed - tax - other);
+    if (rawIns > 0) {
+      insurance = remaining;
+    } else if (remaining > 0) {
+      if (tax > 0) tax += remaining;
+      else other += remaining;
+    }
     return {
       base: a.base + v.base,
       overtime: a.overtime + v.shift.overtimePay,
       nightHoliday: a.nightHoliday + v.shift.holidayAndNightPay,
       gross: a.gross + s.gross,
       tax: a.tax + tax,
-      insurance: a.insurance + Math.max(0, s.totalDeduction - tax - other),
+      insurance: a.insurance + insurance,
       other: a.other + other,
       net: a.net + s.netPay,
     };

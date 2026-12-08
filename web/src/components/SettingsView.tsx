@@ -481,7 +481,7 @@ export function SettingsView({
               <ToggleSwitch
                 inList
                 label="근무 중 상시표시 알림창"
-                description="출근 중일 때 상단 알림창·잠금화면에 홈 위젯과 같은 디자인으로 급여·타이머·퇴근 버튼을 띄워요"
+                description="출근 중일 때 상단 알림창·잠금화면에 홈 위젯과 같은 디자인으로 오늘 급여·초당 단가·타이머·이번 달 누적을 띄워요"
                 checked={locStatus.ongoingWorkNotification}
                 onChange={(next) => {
                   if (next && !locStatus.notificationGranted) {

@@ -115,7 +115,8 @@ export function HistoryView({
 
   const periodAccrued = periodOffset === 0 ? pay.currentAccrued : pay.periodAccrued(period);
   const live = pay.todayLiveSnapshot;
-  const liveVisible = live && live.workDate >= period.startDate && live.workDate <= period.endDate;
+  const liveVisible = live && live.workDate >= period.startDate && live.workDate <= period.endDate
+    && (!selectedDate || live.workDate === selectedDate);
   const closeDays = daysUntilClose(todayStr, period);
   const netRatioPct = periodAccrued.gross > 0 ? Math.round(100 * periodAccrued.netPay / periodAccrued.gross) : 0;
   const dedRatioPct = periodAccrued.gross > 0 ? 100 - netRatioPct : 0;

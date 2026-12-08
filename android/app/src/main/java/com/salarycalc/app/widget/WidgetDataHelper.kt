@@ -37,7 +37,9 @@ data class WidgetDisplaySnapshot(
     val showAfterTax: Boolean,
     val nowMillis: Long,
     /** 오늘 근무 시간(시간 단위, 표시용). 퇴근 후 위젯 보조 줄 "퇴근 · 8시간 15분"에 쓴다. */
-    val todayWorkedHours: Double = 0.0
+    val todayWorkedHours: Double = 0.0,
+    /** 오늘 완료된 퇴근 기록 존재 여부 (0분 퇴근 기록도 "퇴근"으로 표시). */
+    val hasTodayCompletedRecord: Boolean = false
 )
 
 object WidgetDataHelper {
@@ -61,24 +63,32 @@ object WidgetDataHelper {
         val periodAmount = PaySnapshot.forPeriod(allRecords, period, settings, adjustments, nowMillis)
         val accruedGrossPay = periodAmount.gross
         val accruedNetPay = periodAmount.net
-        val showAfterTax = context.getSharedPreferences("salary_ui_prefs", Context.MODE_PRIVATE)
-            .getString("pay_display_after_tax", "true") != "false"
+        val uiPrefs = context.getSharedPreferences(
+            com.salarycalc.app.bridge.SalaryJsBridge.UI_PREFS, Context.MODE_PRIVATE
+        )
+        val rawAfterTax = uiPrefs.getString(
+            com.salarycalc.app.bridge.SalaryJsBridge.PAY_DISPLAY_AFTER_TAX, null
+        ) ?: context.getSharedPreferences("salary_ui_prefs", Context.MODE_PRIVATE)
+            .getString("pay_display_after_tax", "false")
+        val showAfterTax = rawAfterTax == "true"
         val live = active?.let {
             SalaryCalculator.calculateLiveEarnings(
                 it.recognizedStartEpochMillis, nowMillis, it.isHoliday, settings,
                 projected?.let { record -> SalaryCalculator.calculateRecordShift(record, settings, precise = true) }
             )
         }
-        val todayRecords = when {
-            projected != null -> listOf(projected)
-            active != null -> emptyList()
-            else -> records.filter { SalaryCalculator.recordDate(it) == today }
-        }
         val workDate = projected?.let { SalaryCalculator.recordDate(it) } ?: today
+        val completedTodayRecords = records.filter { SalaryCalculator.recordDate(it) == workDate }
+        val todayRecords = if (projected != null) listOf(projected) + completedTodayRecords else completedTodayRecords
         val workPeriod = SalaryCalculator.getBillingPeriod(workDate, settings.periodStartDay)
         val workReference = PaySnapshot.reference(allRecords, workPeriod, settings, adjustments, nowMillis)
-        val todayAmounts = todayRecords.map {
-            PaySnapshot.settle(live?.totalLiveWon ?: PaySnapshot.shiftGross(it, settings), workReference, settings, false)
+        val todayAmounts = todayRecords.map { rec ->
+            val grossWon = if (projected != null && rec.id == projected.id && live != null) {
+                live.totalLiveWon
+            } else {
+                PaySnapshot.shiftGross(rec, settings)
+            }
+            PaySnapshot.settle(grossWon, workReference, settings, false)
         }
         val todayGrossWon = todayAmounts.sumOf { it.gross }
         val todayNetWon = todayAmounts.sumOf { it.net }
@@ -95,7 +105,9 @@ object WidgetDataHelper {
         }
         val taxPct = if (todayGrossWon > 0L) 100 - netPct else 0
         // 표시 전용: 기존 근무시간 계산을 그대로 불러 합친다 (계산 로직 변경 없음).
-        val todayWorkedHours = todayRecords.sumOf { SalaryCalculator.calculateRecordShift(it, settings).totalWorkedHours }
+        val todayWorkedHours = todayRecords.sumOf {
+            SalaryCalculator.calculateRecordShift(it, settings, precise = true).totalWorkedHours
+        }
 
         return WidgetDisplaySnapshot(
             period = period,
@@ -111,7 +123,8 @@ object WidgetDataHelper {
             taxPct = taxPct,
             showAfterTax = showAfterTax,
             nowMillis = nowMillis,
-            todayWorkedHours = todayWorkedHours
+            todayWorkedHours = todayWorkedHours,
+            hasTodayCompletedRecord = completedTodayRecords.isNotEmpty()
         )
     }
 
@@ -170,15 +183,29 @@ object WidgetDataHelper {
     fun syncTickerAlarm(context: Context, isWorking: Boolean) {
         val am = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
         val pending = refreshPendingIntent(context, REQ_TICKER_ALARM)
-        val needTicker = hasAnyWidgetPlaced(context) ||
+        val hasWidget = hasAnyWidgetPlaced(context)
+        val needTicker = hasWidget ||
             com.salarycalc.app.location.OngoingWorkNotificationHelper.isEnabledAndPermitted(context)
-        if (!isWorking || !needTicker) {
+        if (!needTicker) {
             am.cancel(pending)
             return
         }
-        val triggerAt = SystemClock.elapsedRealtime() + TICKER_INTERVAL_MS
         try {
-            am.set(AlarmManager.ELAPSED_REALTIME, triggerAt, pending)
+            if (isWorking) {
+                val triggerAt = SystemClock.elapsedRealtime() + TICKER_INTERVAL_MS
+                am.set(AlarmManager.ELAPSED_REALTIME, triggerAt, pending)
+            } else if (hasWidget) {
+                val nextMidnightMillis = Instant.ofEpochMilli(System.currentTimeMillis())
+                    .atZone(ZoneId.systemDefault())
+                    .toLocalDate()
+                    .plusDays(1)
+                    .atStartOfDay(ZoneId.systemDefault())
+                    .toInstant()
+                    .toEpochMilli() + 5_000L
+                am.set(AlarmManager.RTC, nextMidnightMillis, pending)
+            } else {
+                am.cancel(pending)
+            }
         } catch (_: Exception) {
             // ignore OS alarm restrictions safely
         }

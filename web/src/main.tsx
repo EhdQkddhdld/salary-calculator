@@ -14,7 +14,7 @@ class AppErrorBoundary extends Component<{ children: ReactNode }, { hasError: bo
   render() {
     if (this.state.hasError) {
       return (
-        <div className="flex min-h-dvh flex-col items-center justify-center bg-[#0b1120] p-6 text-center text-slate-100">
+        <div className="flex min-h-dvh flex-col items-center justify-center bg-[#0f1115] p-6 text-center text-slate-100">
           <h1 className="text-lg font-bold text-white">화면을 표시하는 중 문제가 생겼어요</h1>
           <p className="mt-2 text-sm text-slate-400">잠시 후 새로고침하면 정상적으로 복구돼요.</p>
           <button

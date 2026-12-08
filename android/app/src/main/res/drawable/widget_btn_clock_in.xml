@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 출근 button: accent pill (spec 8-1). -->
 <shape xmlns:android="http://schemas.android.com/apk/res/android"
     android:shape="rectangle">
     <solid android:color="@color/widget_accent" />
-    <corners android:radius="24dp" />
+    <corners android:radius="14dp" />
 </shape>

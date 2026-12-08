@@ -9,7 +9,7 @@ export function formatKoreanDayLabel(millis: number): string {
   return `${d.getMonth() + 1}월 ${d.getDate()}일 (${WEEKDAYS[d.getDay()]})`;
 }
 
-const minus = (value: number) => `−${formatWon(value)}`;
+const minus = (value: number) => (value > 0 ? `−${formatWon(value)}` : formatWon(0));
 
 export interface TodaySlipLine {
   label: string;

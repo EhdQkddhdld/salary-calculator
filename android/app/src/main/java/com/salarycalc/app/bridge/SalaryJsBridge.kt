@@ -270,7 +270,7 @@ class SalaryJsBridge(
 
     companion object {
         const val JS_BRIDGE_NAME = "SalaryNativeBridge"
-        private const val UI_PREFS = "salary_ui_preferences"
-        private const val PAY_DISPLAY_AFTER_TAX = "pay_display_after_tax"
+        internal const val UI_PREFS = "salary_ui_preferences"
+        internal const val PAY_DISPLAY_AFTER_TAX = "pay_display_after_tax"
     }
 }

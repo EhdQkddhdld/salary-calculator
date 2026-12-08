@@ -42,7 +42,8 @@ class SlimBarWidgetProvider : AppWidgetProvider() {
 
     override fun onDisabled(context: Context) {
         super.onDisabled(context)
-        refreshAllWidgets(context)
+        val hasActive = SalaryRepository(context).loadActiveSession() != null
+        WidgetDataHelper.syncTickerAlarm(context, hasActive)
     }
 
     override fun onReceive(context: Context, intent: Intent) {
@@ -125,9 +126,9 @@ class SlimBarWidgetProvider : AppWidgetProvider() {
                 // 런처가 실제 크기에 맞는 가장 큰 항목을 고른다 (폭·높이 모두 그 이하인 것 중 최대).
                 RemoteViews(
                     mapOf(
-                        SizeF(110f, 40f) to buildViews(context, snap, R.layout.widget_slim_bar),
-                        SizeF(WIDE_MIN_WIDTH_DP, 40f) to buildViews(context, snap, R.layout.widget_slim_bar),
-                        SizeF(110f, TALL_MIN_HEIGHT_DP) to buildViews(context, snap, R.layout.widget_slim_bar_compact),
+                        SizeF(140f, 52f) to buildViews(context, snap, R.layout.widget_slim_bar_compact),
+                        SizeF(WIDE_MIN_WIDTH_DP, 52f) to buildViews(context, snap, R.layout.widget_slim_bar),
+                        SizeF(140f, TALL_MIN_HEIGHT_DP) to buildViews(context, snap, R.layout.widget_slim_bar_compact),
                         SizeF(WIDE_MIN_WIDTH_DP, TALL_MIN_HEIGHT_DP) to buildViews(context, snap, R.layout.widget_slim_bar_wide)
                     )
                 )
@@ -154,9 +155,10 @@ class SlimBarWidgetProvider : AppWidgetProvider() {
             layout: Int
         ): RemoteViews {
             val views = RemoteViews(context.packageName, layout)
-            // spec 8-3 · 8-3-1: 위젯은 앱을 열지 않는다. 금액 영역 탭 = 새로고침, 버튼 탭 = 출근/퇴근. 그 밖은 클릭 없음.
+            val openApp = WidgetDataHelper.openAppPendingIntent(context, 2230)
+            views.setOnClickPendingIntent(R.id.slim_body_area, openApp)
             views.setOnClickPendingIntent(
-                R.id.slim_body_area,
+                R.id.slim_refresh_btn,
                 WidgetDataHelper.refreshPendingIntent(context, 2231)
             )
             val attendance = WidgetDataHelper.attendanceActionPendingIntent(
@@ -166,12 +168,36 @@ class SlimBarWidgetProvider : AppWidgetProvider() {
             views.setOnClickPendingIntent(R.id.slim_clock_in_button, attendance)
 
             val working = snap.active != null
-            // 퇴근 = 고정 빨강, 출근 = 포인트색. 글자색이 달라 버튼 뷰를 둘 두고 보이기만 바꾼다.
+            val started = working && snap.live?.isPendingStart == false
             views.setViewVisibility(R.id.slim_action_button, if (working) View.VISIBLE else View.GONE)
             views.setViewVisibility(R.id.slim_clock_in_button, if (working) View.GONE else View.VISIBLE)
 
-            PayBarRenderer.bindAmount(views, snap, large = layout == R.layout.widget_slim_bar_wide)
+            val isWide = layout == R.layout.widget_slim_bar_wide
+            val isCompact = layout == R.layout.widget_slim_bar_compact
+            PayBarRenderer.bindAmount(views, snap, large = isWide)
             PayBarRenderer.bindStatus(views, snap)
+
+            val showGauge = snap.showAfterTax && snap.todayGrossWon > 0L
+            views.setProgressBar(R.id.slim_tax_bar, 100, snap.netPct, false)
+            views.setViewVisibility(R.id.slim_tax_bar, if (showGauge) View.VISIBLE else View.GONE)
+
+            val accruedFormatted = "${WidgetDataHelper.formatWon(PayBarRenderer.accruedWon(snap))}원"
+            val subText = when {
+                isWide -> "이번 정산 누적 $accruedFormatted"
+                isCompact -> "누적 $accruedFormatted"
+                else -> "· 누적 $accruedFormatted"
+            }
+            views.setTextViewText(R.id.slim_sub, subText)
+            views.setContentDescription(R.id.slim_sub, "이번 정산 누적 $accruedFormatted")
+
+            if (!isCompact) {
+                val modeTag = if (snap.showAfterTax) "세후" else "세전"
+                views.setTextViewText(R.id.slim_mode_tag, if (isWide) "· $modeTag" else modeTag)
+            }
+            if (isWide) {
+                views.setTextViewText(R.id.slim_rate, if (started) PayBarRenderer.perSecRateText(snap) else "")
+                views.setViewVisibility(R.id.slim_rate, if (started) View.VISIBLE else View.GONE)
+            }
             return views
         }
     }

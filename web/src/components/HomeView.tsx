@@ -83,7 +83,7 @@ export function splitGaugeDeduction(gross: number, net: number, fillPct: number,
   const ratio = gross > 0 ? Math.min(1, deductionWon / gross) : 0;
   const deductionFillPct = showAfterTax ? fillPct * ratio : 0;
   return {
-    show: showAfterTax && gross > 0,
+    show: showAfterTax && gross > 0 && deductionWon > 0,
     deductionWon,
     deductionFillPct,
     netFillPct: fillPct - deductionFillPct,
@@ -205,7 +205,7 @@ export function HomeView({
       cancelled = true;
       observer?.disconnect();
     };
-  }, [heroText]);
+  }, [heroText, live?.displayPerSec, liveSnapshot?.timerText]);
 
   return (
     <div className="ds-home">
@@ -321,8 +321,8 @@ export function HomeView({
         </>
       )}
 
-      {/* 퇴근 후: 오늘 금액 */}
-      {!activeSession && hasClockedOutToday && (
+      {/* 퇴근 후: 오늘 금액 (자정 넘김 퇴근 직후 당일 기록 0건이면 출근 전 UI 유지) */}
+      {!activeSession && hasClockedOutToday && pay.daily.hasWork && (
         <>
           <div className="ds-rowflex mt-6">
             <span className="ds-lbl">오늘 번 금액</span>
@@ -334,10 +334,15 @@ export function HomeView({
         </>
       )}
 
-      {/* 출근 시각 칩 5칸 (근무 중: 변경 / 출근 전: 빠른 지정) */}
-      {!(hasClockedOutToday && !activeSession) && (
+      {/* 출근 시각 칩 5칸 (근무 중: 변경 / 출근 전: 빠른 지정 + 세전/세후 토글) */}
+      {!(hasClockedOutToday && pay.daily.hasWork && !activeSession) && (
         <>
-          <div className="ds-lbl mt-4">{activeSession ? '출근 시각 변경' : '출근 시각 빠른 지정'}</div>
+          <div className="ds-rowflex mt-4">
+            <div className="ds-lbl">{activeSession ? '출근 시각 변경' : '출근 시각 빠른 지정'}</div>
+            {!activeSession && (
+              <PayDisplayToggle idPrefix="btn-home-pay" showAfterTax={showAfterTax} onShowAfterTaxChange={onShowAfterTaxChange} />
+            )}
+          </div>
           <div className="ds-chips mt-2">
             {PRESETS.map((p) => (
               <button
