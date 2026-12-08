@@ -5,19 +5,10 @@
     android:layout_height="match_parent"
     android:minHeight="60dp"
     android:background="@drawable/widget_notification_capsule"
-    android:gravity="center"
+    android:gravity="center_vertical"
     android:orientation="horizontal"
     android:paddingStart="6dp"
     android:paddingEnd="6dp">
-
-    <!-- 상시알림과 같은 앱 표식. 초소형 폴백에서는 숫자 공간을 위해 생략. -->
-    <ImageView
-        android:id="@+id/slim_app_icon"
-        android:layout_width="60dp"
-        android:layout_height="60dp"
-        android:layout_marginEnd="2dp"
-        android:importantForAccessibility="no"
-        android:src="@drawable/widget_notification_app_icon" />
 
     <!-- 원형 새로고침은 44dp 터치 영역 안에 배치. -->
     <TextView
@@ -36,7 +27,8 @@
     <!-- 새로고침 옆: 상태 배지 + 1초 타이머 -->
     <LinearLayout
         android:id="@+id/slim_timer_area"
-        android:layout_width="wrap_content"
+        android:layout_width="0dp"
+        android:layout_weight="2"
         android:layout_height="wrap_content"
         android:gravity="center_horizontal"
         android:orientation="vertical">
