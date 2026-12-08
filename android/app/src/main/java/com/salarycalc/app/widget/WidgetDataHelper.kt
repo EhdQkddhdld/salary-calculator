@@ -133,8 +133,11 @@ object WidgetDataHelper {
             todayWorkedHours = todayWorkedHours,
             hasTodayCompletedRecord = completedTodayRecords.isNotEmpty(),
             liveWorkedMillis = liveWorkedMillis,
-            liveTimerPaused = active != null && SalaryCalculator.isLiveTimerPaused(
-                nowMillis - active.recognizedStartEpochMillis, settings.defaultBreakMinutes
+            liveTimerPaused = active != null && (
+                (live?.isOnBreak == true) ||
+                SalaryCalculator.isLiveTimerPaused(
+                    nowMillis - active.recognizedStartEpochMillis, settings.defaultBreakMinutes
+                )
             )
         )
     }

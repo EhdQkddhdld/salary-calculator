@@ -356,6 +356,11 @@ class SalaryRepository internal constructor(private val prefs: SharedPreferences
             defaultBreakMinutes = defaultBreakMinutes,
             morningBreakMinutes = morningBreakMinutes,
             afternoonBreakMinutes = afternoonBreakMinutes,
+            useBreakWindow = obj.optBoolean("useBreakWindow", d.useBreakWindow),
+            lunchStartHour = obj.optInt("lunchStartHour", d.lunchStartHour).coerceIn(0, 23),
+            lunchStartMinute = obj.optInt("lunchStartMinute", d.lunchStartMinute).coerceIn(0, 59),
+            lunchEndHour = obj.optInt("lunchEndHour", d.lunchEndHour).coerceIn(0, 23),
+            lunchEndMinute = obj.optInt("lunchEndMinute", d.lunchEndMinute).coerceIn(0, 59),
             workingDaysPerMonthForDailyView = obj.optInt("workingDaysPerMonthForDailyView", d.workingDaysPerMonthForDailyView),
             enableClockInSnap = obj.optBoolean("enableClockInSnap", d.enableClockInSnap),
             clockInUnitMinutes = obj.optInt("clockInUnitMinutes", d.clockInUnitMinutes).coerceIn(5, 60),
@@ -400,6 +405,11 @@ class SalaryRepository internal constructor(private val prefs: SharedPreferences
         put("defaultBreakMinutes", settings.defaultBreakMinutes)
         put("morningBreakMinutes", settings.morningBreakMinutes)
         put("afternoonBreakMinutes", settings.afternoonBreakMinutes)
+        put("useBreakWindow", settings.useBreakWindow)
+        put("lunchStartHour", settings.lunchStartHour)
+        put("lunchStartMinute", settings.lunchStartMinute)
+        put("lunchEndHour", settings.lunchEndHour)
+        put("lunchEndMinute", settings.lunchEndMinute)
         put("workingDaysPerMonthForDailyView", settings.workingDaysPerMonthForDailyView)
         put("enableClockInSnap", settings.enableClockInSnap)
         put("clockInUnitMinutes", settings.clockInUnitMinutes)
@@ -442,7 +452,10 @@ class SalaryRepository internal constructor(private val prefs: SharedPreferences
                     breakMinutes = obj.optInt("breakMinutes", 60),
                     memo = obj.optString("memo", ""),
                     scheduledBreakMinutes = if (obj.isNull("scheduledBreakMinutes")) null
-                        else obj.optInt("scheduledBreakMinutes", obj.optInt("breakMinutes", 60)).coerceAtLeast(0)
+                        else obj.optInt("scheduledBreakMinutes", obj.optInt("breakMinutes", 60)).coerceAtLeast(0),
+                    leaveType = obj.optString("leaveType", "").takeIf {
+                        it == "annual" || it == "half_am" || it == "half_pm"
+                    }
                 )
             )
         }
@@ -460,6 +473,7 @@ class SalaryRepository internal constructor(private val prefs: SharedPreferences
                 put("isHoliday", r.isHoliday)
                 put("breakMinutes", r.breakMinutes)
                 r.scheduledBreakMinutes?.let { put("scheduledBreakMinutes", it) }
+                r.leaveType?.takeIf { it.isNotBlank() }?.let { put("leaveType", it) }
                 put("memo", r.memo)
             })
         }

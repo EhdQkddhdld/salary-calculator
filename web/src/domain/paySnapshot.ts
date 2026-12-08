@@ -60,12 +60,15 @@ function settle(
   const extraDeduction = includeAdjustments ? reference.extraDeduction : 0;
   const gross = Math.floor(work.baseAccrued + work.extraAccrued + bonus);
   const ratio = gross > 0 ? gross / Math.max(reference.grossPay, gross) : 0;
+  const nonTaxableShare = (includeAdjustments ? reference.nonTaxableBonuses : 0)
+    + (reference.grossPay > 0 ? settings.nonTaxableMonthly * ratio : 0);
+  const taxableForEmpIns = Math.max(0, gross - nonTaxableShare);
   const incomeTax = floorToTen(reference.incomeTax * ratio);
   const localIncomeTax = floorToTen(reference.localIncomeTax * ratio);
   const healthBase = floorToTen(reference.healthInsuranceBase * ratio);
   const healthLtc = floorToTen(reference.healthInsuranceLongTerm * ratio);
   const nationalPension = floorToTen(reference.nationalPension * ratio);
-  const employmentInsurance = floorToTen(gross * settings.employmentInsuranceRate);
+  const employmentInsurance = floorToTen(taxableForEmpIns * settings.employmentInsuranceRate);
   const unionFee = floorToTen(reference.unionFee * ratio);
   const detailedDeduction = incomeTax + localIncomeTax + healthBase + healthLtc + nationalPension
     + employmentInsurance + unionFee + extraDeduction;
@@ -73,7 +76,7 @@ function settle(
   // The detail rows retain their legacy ten-won display, with the remainder disclosed.
   const proportionalDeduction = (reference.incomeTax + reference.localIncomeTax + reference.healthInsuranceBase +
     reference.healthInsuranceLongTerm + reference.nationalPension + reference.unionFee) * ratio
-    + gross * settings.employmentInsuranceRate + extraDeduction;
+    + taxableForEmpIns * settings.employmentInsuranceRate + extraDeduction;
   const netPay = Math.max(0, Math.floor(gross - proportionalDeduction));
   const totalDeduction = gross > proportionalDeduction ? gross - netPay : Math.ceil(proportionalDeduction);
   const detailRemainder = totalDeduction - detailedDeduction;

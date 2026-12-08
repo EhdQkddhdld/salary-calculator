@@ -186,7 +186,11 @@ class SlimBarWidgetProvider : AppWidgetProvider() {
             views.setViewVisibility(R.id.slim_tax_bar, if (showGauge) View.VISIBLE else View.GONE)
 
             val accruedFormatted = "${WidgetDataHelper.formatWon(PayBarRenderer.accruedWon(snap))}원"
-            val subText = if (isWide) "이번 정산 누적 $accruedFormatted" else "누적 $accruedFormatted"
+            val subText = when {
+                isWide -> "이번 정산 누적 $accruedFormatted"
+                isCompact -> "누적 $accruedFormatted"
+                else -> accruedFormatted
+            }
             views.setTextViewText(R.id.slim_sub, subText)
             views.setContentDescription(R.id.slim_sub, "이번 정산 누적 $accruedFormatted")
 

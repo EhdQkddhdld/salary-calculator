@@ -161,6 +161,11 @@ export function parseSettingsObject(obj: Record<string, unknown> | null | undefi
     defaultBreakMinutes,
     morningBreakMinutes,
     afternoonBreakMinutes,
+    useBreakWindow: toBool(obj.useBreakWindow, d.useBreakWindow ?? false),
+    lunchStartHour: Math.round(clamp(toNum(obj.lunchStartHour, d.lunchStartHour ?? 12), 0, 23)),
+    lunchStartMinute: Math.round(clamp(toNum(obj.lunchStartMinute, d.lunchStartMinute ?? 0), 0, 59)),
+    lunchEndHour: Math.round(clamp(toNum(obj.lunchEndHour, d.lunchEndHour ?? 13), 0, 23)),
+    lunchEndMinute: Math.round(clamp(toNum(obj.lunchEndMinute, d.lunchEndMinute ?? 0), 0, 59)),
     workingDaysPerMonthForDailyView: clamp(
       Math.trunc(toNum(obj.workingDaysPerMonthForDailyView, d.workingDaysPerMonthForDailyView)),
       1,
@@ -232,6 +237,9 @@ export function parseRecordsArray(arr: unknown): WorkRecord[] {
       scheduledBreakMinutes: o.scheduledBreakMinutes == null
         ? undefined
         : Math.max(0, Math.trunc(toNum(o.scheduledBreakMinutes, toNum(o.breakMinutes, 60)))),
+      ...(o.leaveType === 'annual' || o.leaveType === 'half_am' || o.leaveType === 'half_pm'
+        ? { leaveType: o.leaveType }
+        : {}),
       memo: typeof o.memo === 'string' ? o.memo : '',
     });
   }

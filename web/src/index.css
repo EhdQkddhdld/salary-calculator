@@ -475,3 +475,18 @@ header button.tabular-nums:hover::before {
 .ds-main { padding-bottom: calc(60px + env(safe-area-inset-bottom) + 12px); }
 /* 홈 fits the cover without a vertical scroll (spec 5-6). */
 .ds-main:has(> .ds-home) { padding-bottom: calc(60px + env(safe-area-inset-bottom)); }
+
+/* v2.6.0 Multiplier Tier Feedback */
+.ds-tier-normal { color: var(--accent) !important; }
+.ds-tier-overtime { color: #fbbf24 !important; }
+.ds-tier-high { color: #a78bfa !important; }
+.ds-tier-break { color: #94a3b8 !important; }
+
+/* v2.6.0 6-Month Trend Mini Chart */
+.ds-trend { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; align-items: end; height: 92px; padding-top: 10px; }
+.ds-trend-col { display: flex; flex-direction: column; align-items: center; gap: 5px; height: 100%; justify-content: flex-end; background: none; padding: 0; min-height: 44px; }
+.ds-trend-bar-wrap { width: 100%; flex: 1; display: flex; align-items: flex-end; justify-content: center; }
+.ds-trend-bar { width: 100%; max-width: 28px; min-height: 4px; border-radius: 6px 6px 2px 2px; background: #2d3544; transition: height 180ms ease; }
+.ds-trend-col[aria-current='true'] .ds-trend-bar { background: var(--accent); }
+.ds-trend-lbl { font-size: 11px; color: var(--text2); white-space: nowrap; }
+.ds-trend-col[aria-current='true'] .ds-trend-lbl { color: var(--text); font-weight: 700; }

@@ -43,7 +43,7 @@ class PaySnapshotTest {
             records + shift, period, settings,
             listOf(PeriodAdjustment(periodKey = "2026-11-16", label = "test", amount = 10000, isTaxable = false)), now
         )
-        assertEquals(PaySnapshot.Amount(842500, 716125), withAdjustment)
+        assertEquals(PaySnapshot.Amount(842500, 717625), withAdjustment)
         val next = PaySnapshot.project(active(day), now + 1000, settings)
         assertTrue(PaySnapshot.shiftGross(next, settings) > PaySnapshot.shiftGross(shift, settings))
     }
