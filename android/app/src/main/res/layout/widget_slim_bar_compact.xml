@@ -90,21 +90,7 @@
                     android:textSize="12sp" />
             </FrameLayout>
         </LinearLayout>
-
-        <TextView
-            android:id="@+id/slim_refresh_btn"
-            android:layout_width="28dp"
-            android:layout_height="28dp"
-            android:background="@drawable/widget_refresh_circle"
-            android:clickable="true"
-            android:contentDescription="@string/widget_refresh_label"
-            android:focusable="true"
-            android:gravity="center"
-            android:text="↻"
-            android:textColor="@color/notif_refresh_text"
-            android:textSize="13sp"
-            android:textStyle="bold" />
-    </LinearLayout>
+</LinearLayout>
 
     <!-- 중앙: 오늘 금액 + 공제 게이지 + 누적 (탭 = 앱 열기) -->
     <LinearLayout

@@ -157,10 +157,9 @@ class SlimBarWidgetProvider : AppWidgetProvider() {
             val views = RemoteViews(context.packageName, layout)
             val openApp = WidgetDataHelper.openAppPendingIntent(context, 2230)
             views.setOnClickPendingIntent(R.id.slim_body_area, openApp)
-            views.setOnClickPendingIntent(
-                R.id.slim_refresh_btn,
-                WidgetDataHelper.refreshPendingIntent(context, 2231)
-            )
+            if (layout == R.layout.widget_slim_bar) {
+                views.setOnClickPendingIntent(R.id.slim_app_icon, openApp)
+            }
             val attendance = WidgetDataHelper.attendanceActionPendingIntent(
                 context, 2232, snap.active?.rawStartEpochMillis
             )
@@ -176,13 +175,19 @@ class SlimBarWidgetProvider : AppWidgetProvider() {
             val isCompact = layout == R.layout.widget_slim_bar_compact
             PayBarRenderer.bindAmount(views, snap, large = isWide)
             PayBarRenderer.bindStatus(views, snap)
+            // 4x1 평일 근무 중에는 알림바처럼 아랫줄을 깔끔하게 "8:28:47   이번 달 2,507,525원"으로 통일
+            if (!isWide && !isCompact && started && snap.active?.isHoliday != true) {
+                views.setViewVisibility(R.id.slim_status_on, View.GONE)
+                views.setViewVisibility(R.id.slim_status_off, View.GONE)
+                views.setViewVisibility(R.id.slim_status_sep, View.GONE)
+            }
 
             val showGauge = snap.showAfterTax && snap.todayGrossWon > 0L
             views.setProgressBar(R.id.slim_tax_bar, 100, snap.netPct, false)
             views.setViewVisibility(R.id.slim_tax_bar, if (showGauge) View.VISIBLE else View.GONE)
 
             val accruedFormatted = "${WidgetDataHelper.formatWon(PayBarRenderer.accruedWon(snap))}원"
-            val subText = if (isWide) "이번 정산 누적 $accruedFormatted" else "누적 $accruedFormatted"
+            val subText = if (isWide) "이번 정산 누적 $accruedFormatted" else "이번 달 $accruedFormatted"
             views.setTextViewText(R.id.slim_sub, subText)
             views.setContentDescription(R.id.slim_sub, "이번 정산 누적 $accruedFormatted")
 

@@ -1,8 +1,16 @@
-export const WEB_VERSION = '2.5.3';
+export const WEB_VERSION = '2.5.4';
 
 export const PATCH_HISTORY = [
   {
     version: WEB_VERSION,
+    title: '상시알림바·홈 위젯 통일 (새로고침 제거 · 유리 캡슐)',
+    items: [
+      '상시알림바와 홈 위젯에서 새로고침 버튼을 제거해 화면을 더 깔끔하게 정리했어요.',
+      '4×1 홈 위젯을 상시알림바와 동일한 반투명 다크 글래스 캡슐 · 앱 아이콘 · 큰 금액/+단가 · 2dp 보조 게이지 · 알약 버튼 비율로 맞췄어요.',
+    ],
+  },
+  {
+    version: '2.5.3',
     title: '위젯·알림 가독성과 실근무 타이머',
     items: [
       '홈 위젯과 상시알림의 오늘 급여를 더 크게 표시해요.',

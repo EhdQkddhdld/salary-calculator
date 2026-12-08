@@ -97,21 +97,7 @@
                 android:textColor="@color/widget_text2"
                 android:textSize="12sp" />
         </LinearLayout>
-
-        <TextView
-            android:id="@+id/slim_refresh_btn"
-            android:layout_width="32dp"
-            android:layout_height="32dp"
-            android:background="@drawable/widget_refresh_circle"
-            android:clickable="true"
-            android:contentDescription="@string/widget_refresh_label"
-            android:focusable="true"
-            android:gravity="center"
-            android:text="↻"
-            android:textColor="@color/notif_refresh_text"
-            android:textSize="14sp"
-            android:textStyle="bold" />
-    </LinearLayout>
+</LinearLayout>
 
     <!-- 중앙 본문: 금액 + 초당 단가 + 공제 게이지 (탭 = 앱 열기) -->
     <LinearLayout

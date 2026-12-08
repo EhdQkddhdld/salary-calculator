@@ -1,10 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- App v2.5 Design System (Light Surface + Signature Emerald Accent) -->
-    <color name="widget_bg">#FFFFFF</color>
-    <color name="widget_stroke">#E5E7EB</color>
+    <color name="widget_bg">#E6FFFFFF</color>
+    <color name="widget_stroke">#1F000000</color>
     <color name="widget_track">#E5E7EB</color>
-    <color name="widget_refresh_bg">#F3F4F6</color>
     <color name="widget_text">#111827</color>
     <color name="widget_text2">#4B5563</color>
     <color name="widget_accent">#059669</color>
@@ -17,5 +15,4 @@
     <color name="notif_sub_text">#4B5563</color>
     <color name="notif_timer_text">#111827</color>
     <color name="notif_timer_idle_text">#6B7280</color>
-    <color name="notif_refresh_text">#374151</color>
 </resources>

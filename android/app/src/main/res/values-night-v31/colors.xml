@@ -1,10 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- App v2.5 Design System (surface #181b21, line #272b33, accent #34d399, deduction #f87171) -->
-    <color name="widget_bg">#181B21</color>
-    <color name="widget_stroke">#272B33</color>
+    <color name="widget_bg">#CC1C2026</color>
+    <color name="widget_stroke">#28FFFFFF</color>
     <color name="widget_track">#272B33</color>
-    <color name="widget_refresh_bg">#22262E</color>
     <color name="widget_text">#F3F4F6</color>
     <color name="widget_text2">#A3A9B5</color>
     <color name="widget_accent">#34D399</color>
@@ -17,5 +15,4 @@
     <color name="notif_sub_text">#A3A9B5</color>
     <color name="notif_timer_text">#F3F4F6</color>
     <color name="notif_timer_idle_text">#A3A9B5</color>
-    <color name="notif_refresh_text">#D1D5DB</color>
 </resources>

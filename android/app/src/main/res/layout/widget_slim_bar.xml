@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 홈 위젯 4×1 (v2.5.2 R3): 좌우 꽉 찬 밸런스 · 큰 금액(28sp) 최우선 · 얇은 보조 게이지 -->
+<!-- 홈 위젯 4×1 (v2.5.4): 상시알림바 동일 비율([W 아이콘] [큰 금액/+단가 · 2dp 게이지 · 타이머/이번달] [알약 퇴근/출근]), 새로고침 제거 -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/widget_slim_root"
     android:layout_width="match_parent"
@@ -8,18 +8,28 @@
     android:background="@drawable/widget_bg"
     android:gravity="center_vertical"
     android:orientation="horizontal"
-    android:paddingStart="14dp"
-    android:paddingTop="7dp"
-    android:paddingEnd="8dp"
-    android:paddingBottom="7dp">
+    android:paddingStart="12dp"
+    android:paddingTop="8dp"
+    android:paddingEnd="10dp"
+    android:paddingBottom="8dp">
 
-    <!-- 왼쪽 본문: 탭 = 앱 열기 (좌우 끝까지 균형 배치) -->
+    <!-- 왼쪽: 알림바와 동일한 앱 아이콘 앵커 (탭 = 앱 열기) -->
+    <ImageView
+        android:id="@+id/slim_app_icon"
+        android:layout_width="40dp"
+        android:layout_height="40dp"
+        android:contentDescription="@string/app_name"
+        android:scaleType="fitCenter"
+        android:src="@drawable/ic_app_launcher" />
+
+    <!-- 가운데 본문: 알림바와 100% 동일한 밀도·비율 (탭 = 앱 열기) -->
     <LinearLayout
         android:id="@+id/slim_body_area"
         android:layout_width="0dp"
         android:layout_height="match_parent"
         android:layout_weight="1"
-        android:layout_marginEnd="10dp"
+        android:layout_marginStart="11dp"
+        android:layout_marginEnd="11dp"
         android:clickable="true"
         android:focusable="true"
         android:gravity="center_vertical"
@@ -56,7 +66,7 @@
                 android:includeFontPadding="false"
                 android:text="원"
                 android:textColor="@color/widget_text2"
-                android:textSize="15sp"
+                android:textSize="14sp"
                 android:textStyle="bold" />
 
             <TextView
@@ -72,7 +82,7 @@
                 android:maxLines="1"
                 android:text=""
                 android:textColor="@color/widget_accent"
-                android:textSize="13sp"
+                android:textSize="14sp"
                 android:textStyle="bold" />
 
             <TextView
@@ -90,12 +100,12 @@
                 android:visibility="gone" />
         </LinearLayout>
 
-        <!-- 2줄: 얇은 보조 공제 게이지 (2.5dp -> 3dp) -->
+        <!-- 2줄: 알림바와 동일한 2dp 얇은 보조 공제 게이지 -->
         <ProgressBar
             android:id="@+id/slim_tax_bar"
             style="?android:attr/progressBarStyleHorizontal"
             android:layout_width="match_parent"
-            android:layout_height="3dp"
+            android:layout_height="2dp"
             android:layout_marginTop="4dp"
             android:layout_marginBottom="4dp"
             android:max="100"
@@ -103,7 +113,7 @@
             android:progressDrawable="@drawable/widget_tax_progress"
             android:visibility="gone" />
 
-        <!-- 3줄: 왼쪽 상태 · 타이머 | 오른쪽 끝 누적 금액 -->
+        <!-- 3줄: 왼쪽 타이머(또는 상태) | 오른쪽 끝 이번 달 누적 -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -154,7 +164,7 @@
                     android:fontFeatureSettings="'tnum'"
                     android:includeFontPadding="false"
                     android:singleLine="true"
-                    android:textColor="@color/widget_text2"
+                    android:textColor="@color/widget_text"
                     android:textSize="13sp"
                     android:visibility="gone" />
 
@@ -181,33 +191,17 @@
                 android:gravity="end"
                 android:includeFontPadding="false"
                 android:maxLines="1"
-                android:text="누적 0원"
+                android:text="이번 달 0원"
                 android:textColor="@color/widget_text2"
                 android:textSize="13sp" />
         </LinearLayout>
     </LinearLayout>
 
-    <!-- 원형 새로고침 -->
-    <TextView
-        android:id="@+id/slim_refresh_btn"
-        android:layout_width="34dp"
-        android:layout_height="44dp"
-        android:layout_marginEnd="6dp"
-        android:background="@drawable/widget_refresh_target"
-        android:clickable="true"
-        android:contentDescription="@string/widget_refresh_label"
-        android:focusable="true"
-        android:gravity="center"
-        android:text="↻"
-        android:textColor="@color/notif_refresh_text"
-        android:textSize="14sp"
-        android:textStyle="bold" />
-
-    <!-- 출근 / 퇴근 버튼 (62x46dp, 14dp 동심원 라운드) -->
+    <!-- 오른쪽: 풀 필(22dp 라운드) 퇴근 / 출근 버튼 -->
     <TextView
         android:id="@+id/slim_action_button"
-        android:layout_width="62dp"
-        android:layout_height="46dp"
+        android:layout_width="60dp"
+        android:layout_height="44dp"
         android:background="@drawable/notif_btn_clock_out"
         android:clickable="true"
         android:focusable="true"
@@ -221,8 +215,8 @@
 
     <TextView
         android:id="@+id/slim_clock_in_button"
-        android:layout_width="62dp"
-        android:layout_height="46dp"
+        android:layout_width="60dp"
+        android:layout_height="44dp"
         android:background="@drawable/widget_btn_clock_in"
         android:clickable="true"
         android:focusable="true"

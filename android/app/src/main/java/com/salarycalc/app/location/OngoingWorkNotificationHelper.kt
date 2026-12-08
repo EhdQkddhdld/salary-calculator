@@ -161,11 +161,7 @@ object OngoingWorkNotificationHelper {
         snap: WidgetDisplaySnapshot
     ): RemoteViews {
         val views = RemoteViews(context.packageName, R.layout.notification_ongoing_bar)
-        // 알림 본문 탭 = 앱 열기(setContentIntent), 우측 새로고침 버튼만 별도 새로고침
-        views.setOnClickPendingIntent(
-            R.id.slim_refresh_btn,
-            WidgetDataHelper.refreshPendingIntent(context, 2241)
-        )
+        // 알림 본문 탭 = 앱 열기(setContentIntent)
 
         PayBarRenderer.bindAmount(views, snap, large = false, notification = true)
         val showGauge = snap.showAfterTax && snap.todayGrossWon > 0L
