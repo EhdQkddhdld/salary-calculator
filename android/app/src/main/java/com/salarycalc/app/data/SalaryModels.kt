@@ -25,6 +25,11 @@ data class SalarySettings(
     val defaultBreakMinutes: Int = 60,
     val morningBreakMinutes: Int = 0,
     val afternoonBreakMinutes: Int = 0,
+    val useBreakWindow: Boolean = false,
+    val lunchStartHour: Int = 12,
+    val lunchStartMinute: Int = 0,
+    val lunchEndHour: Int = 13,
+    val lunchEndMinute: Int = 0,
     val workingDaysPerMonthForDailyView: Int = 21,
     val enableClockInSnap: Boolean = true,
     val clockInUnitMinutes: Int = 30,
@@ -123,6 +128,7 @@ data class LiveEarningsSnapshot(
     val perSecRate: Double,
     val currentMultiplier: Double,
     val isNightNow: Boolean,
+    val isOnBreak: Boolean = false,
     val modeLabel: String,
     val progressFraction: Float,
     val timerText: String
@@ -136,7 +142,8 @@ data class WorkRecord(
     val isHoliday: Boolean = false,
     val breakMinutes: Int = 60,
     val memo: String = "",
-    val scheduledBreakMinutes: Int? = null
+    val scheduledBreakMinutes: Int? = null,
+    val leaveType: String? = null
 )
 
 data class ActiveSession(
@@ -209,6 +216,7 @@ data class PeriodSummary(
     val holidayAndNightPay: Long,
     val totalExtraPay: Long,
     val bonusAndExtraAllowance: Long,
+    val nonTaxableBonuses: Long = 0L,
     val extraDeduction: Long,
     val grossPay: Long,
     val taxableGross: Long = grossPay,

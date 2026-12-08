@@ -1,5 +1,6 @@
 package com.salarycalc.app.widget
 
+import android.graphics.Color
 import android.os.SystemClock
 import android.util.TypedValue
 import android.view.View
@@ -32,9 +33,9 @@ internal object PayBarRenderer {
                 else -> 20f
             }
             else -> when {
-                len <= 7 -> 30f
-                len <= 9 -> 25f
-                else -> 21f
+                len <= 7 -> 34f
+                len <= 9 -> 28f
+                else -> 22f
             }
         }
     }
@@ -71,6 +72,7 @@ internal object PayBarRenderer {
         val onLabel = when {
             !working -> null
             !started -> "출근 대기"
+            live?.isOnBreak == true -> "점심·휴게 중"
             active?.isHoliday == true -> "휴일 근무 중"
             else -> "근무 중"
         }
@@ -81,6 +83,14 @@ internal object PayBarRenderer {
             else -> "출근 전"
         }
         if (onLabel != null) {
+            val tierColor = when {
+                !started -> Color.parseColor("#34d399")
+                live?.isOnBreak == true -> Color.parseColor("#94a3b8")
+                (live?.currentMultiplier ?: 1.0) >= 2.0 -> Color.parseColor("#a78bfa")
+                (live?.currentMultiplier ?: 1.0) >= 1.5 -> Color.parseColor("#fbbf24")
+                else -> Color.parseColor("#34d399")
+            }
+            views.setTextColor(R.id.slim_status_on, tierColor)
             views.setTextViewText(R.id.slim_status_on, onLabel)
             views.setViewVisibility(R.id.slim_status_on, View.VISIBLE)
             views.setViewVisibility(R.id.slim_status_off, View.GONE)

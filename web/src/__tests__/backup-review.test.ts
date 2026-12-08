@@ -12,6 +12,10 @@ describe('backup version and shift chronology', () => {
     const result = parseStateJson(JSON.stringify({ ...legacy, schemaVersion }), options);
     expect(result?.schemaVersion).toBe(2);
     expect(result?.records[0]?.recognizedStartEpochMillis).toBe(1_000);
+    expect(result?.settings).toMatchObject({
+      hourlyWage: 10_000, useBreakWindow: false,
+      lunchStartHour: 12, lunchStartMinute: 0, lunchEndHour: 13, lunchEndMinute: 0,
+    });
   });
 
   it.each([0, 3, 999, null, '2', {}, true])('rejects unsupported version %s', (schemaVersion) => {
@@ -39,6 +43,18 @@ describe('backup version and shift chronology', () => {
       ...legacy,
       activeSession: { recognizedStartEpochMillis: 1_000, rawStartEpochMillis: false },
     }), options)).toBeNull();
+  });
+
+  it('preserves a configured break window and half-day leave on restore', () => {
+    const initial = createInitialAppState();
+    const state = {
+      ...initial,
+      settings: { ...initial.settings, useBreakWindow: true,
+        lunchStartHour: 11, lunchStartMinute: 45, lunchEndHour: 12, lunchEndMinute: 30 },
+      records: [{ id: 'leave', rawStartEpochMillis: 1_000, recognizedStartEpochMillis: 1_000,
+        endEpochMillis: 61_000, isHoliday: false, breakMinutes: 0, leaveType: 'half_am' as const, memo: '' }],
+    };
+    expect(parseStateJson(serializeStateJson(state), options)).toEqual(state);
   });
 
   it('round-trips a valid record, an active session, and an adjustment', () => {

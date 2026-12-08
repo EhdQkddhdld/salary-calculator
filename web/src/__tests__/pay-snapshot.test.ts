@@ -74,7 +74,7 @@ describe('one pay projection for tiered views', () => {
     const old = pay([]);
     const next = pay([adjustment(10_000),adjustment(-5_000)]);
     expect(old.currentAccrued).toMatchObject({gross: 75_000, netPay: 63_750});
-    expect(next.currentAccrued).toMatchObject({gross: 85_000, netPay: 67_250, extraDeduction: 5000});
+    expect(next.currentAccrued).toMatchObject({gross: 85_000, netPay: 68_750, extraDeduction: 5000});
     expect(next.week).toEqual(old.week);
     expect(pay([]).currentAccrued).toEqual(old.currentAccrued);
   });

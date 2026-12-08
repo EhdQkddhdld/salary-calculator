@@ -52,6 +52,79 @@ export function todaySlipText(pay: PaySnapshot): string {
   ].join('\n');
 }
 
+async function shareOrDownloadSlipImage(pay: PaySnapshot): Promise<void> {
+  const { dayLabel, timeLabel, lines, net } = buildTodaySlip(pay);
+  const w = 720;
+  const h = 440 + lines.length * 56;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+
+  ctx.fillStyle = '#0f1115';
+  ctx.fillRect(0, 0, w, h);
+  ctx.fillStyle = '#181b21';
+  ctx.beginPath();
+  ctx.roundRect(32, 32, w - 64, h - 64, 28);
+  ctx.fill();
+
+  ctx.fillStyle = '#a3a9b5';
+  ctx.font = '600 22px system-ui, -apple-system, sans-serif';
+  ctx.fillText(`오늘 명세서 · ${dayLabel}`, 64, 92);
+  if (timeLabel) {
+    ctx.font = '400 19px system-ui, -apple-system, sans-serif';
+    ctx.fillText(timeLabel, 64, 124);
+  }
+
+  let y = 186;
+  for (const line of lines) {
+    if (line.kind === 'sum') {
+      ctx.strokeStyle = '#272b33';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(64, y - 28);
+      ctx.lineTo(w - 64, y - 28);
+      ctx.stroke();
+    }
+    ctx.fillStyle = line.kind === 'sum' ? '#f3f4f6' : '#a3a9b5';
+    ctx.font = line.kind === 'sum' ? '700 24px system-ui, sans-serif' : '500 22px system-ui, sans-serif';
+    ctx.textAlign = 'left';
+    ctx.fillText(`${line.label}${line.estimate ? ' (예상)' : ''}`, 64, y);
+    ctx.fillStyle = line.kind === 'deduction' ? '#f87171' : '#f3f4f6';
+    ctx.textAlign = 'right';
+    ctx.fillText(line.value, w - 64, y);
+    y += 54;
+  }
+
+  ctx.textAlign = 'left';
+  ctx.fillStyle = '#a3a9b5';
+  ctx.font = '600 22px system-ui, sans-serif';
+  ctx.fillText('오늘 세후 합계', 64, h - 140);
+  ctx.fillStyle = '#34d399';
+  ctx.font = '800 54px system-ui, sans-serif';
+  ctx.fillText(`${formatWonPlain(net)}원`, 64, h - 78);
+
+  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'));
+  if (!blob) return;
+  const filename = `salary-slip-${new Date(pay.nowMillis).toISOString().slice(0, 10)}.png`;
+  const file = new File([blob], filename, { type: 'image/png' });
+  if (typeof navigator !== 'undefined' && navigator.canShare?.({ files: [file] })) {
+    try {
+      await navigator.share({ files: [file], title: '오늘 명세서' });
+      return;
+    } catch {
+      // Fall back to direct download if share is dismissed or unsupported
+    }
+  }
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 export function TodaySlipCard({
   pay,
   inPane = false,
@@ -92,6 +165,7 @@ export function TodaySlipCard({
         {onClose && (
           <button type="button" className="ds-btn2" onClick={onClose}>홈으로</button>
         )}
+        <button id="btn-save-slip-image" type="button" className="ds-btn2" onClick={() => void shareOrDownloadSlipImage(pay)}>카드 저장</button>
         <button id="btn-share-slip" type="button" className="ds-btn2" onClick={() => onShare(todaySlipText(pay))}>공유</button>
       </div>
     </section>

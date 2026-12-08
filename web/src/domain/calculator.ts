@@ -554,8 +554,27 @@ export function calculateShift(
     };
   }
 
+  const startDateStr = localDateFromMillis(recognizedStartMillis);
   let effectiveBreak: number;
-  if (breakMinutes <= 0) {
+  if (settings.useBreakWindow) {
+    const lsh = settings.lunchStartHour ?? 12;
+    const lsm = settings.lunchStartMinute ?? 0;
+    const leh = settings.lunchEndHour ?? 13;
+    const lem = settings.lunchEndMinute ?? 0;
+    let lunchOverlapMin = 0;
+    for (const dayOffset of [0, 1]) {
+      const dStr = dayOffset === 0 ? startDateStr : addDays(startDateStr, 1);
+      const wStart = localDateTimeToMillis(dStr, lsh, lsm);
+      let wEnd = localDateTimeToMillis(dStr, leh, lem);
+      if (wEnd <= wStart) wEnd += 86_400_000;
+      const oStart = Math.max(recognizedStartMillis, wStart);
+      const oEnd = Math.min(endEpochMillis, wEnd);
+      if (oEnd > oStart) lunchOverlapMin += (oEnd - oStart) / 60_000.0;
+    }
+    const extraBreak = Math.max(0, settings.morningBreakMinutes + settings.afternoonBreakMinutes);
+    const extraApplied = rawMinutes >= 480 ? extraBreak : rawMinutes >= 240 ? Math.min(extraBreak, 15) : 0;
+    effectiveBreak = Math.min(rawMinutes, lunchOverlapMin + extraApplied);
+  } else if (breakMinutes <= 0) {
     effectiveBreak = 0;
   } else if (rawMinutes >= 240 && breakMinutes >= rawMinutes) {
     effectiveBreak = rawMinutes;
@@ -568,7 +587,6 @@ export function calculateShift(
     effectiveBreak = Math.min(rawMinutes - 480 + firstTierBreak, breakMinutes);
   }
 
-  const startDateStr = localDateFromMillis(recognizedStartMillis);
   const regularStartMillis = localDateTimeToMillis(
     startDateStr,
     settings.regularStartHour,
@@ -662,6 +680,24 @@ export function calculateShift(
 }
 
 export function calculateRecordShift(record: WorkRecord, settings: SalarySettings, precise = false): ShiftBreakdown {
+  if (record.leaveType === 'annual' || record.leaveType === 'half_am' || record.leaveType === 'half_pm') {
+    const fullReg = getRegularHoursPerDay(settings);
+    const paidHours = record.leaveType === 'annual' ? fullReg : fullReg / 2;
+    return {
+      scheduledRegularHours: fullReg,
+      totalWorkedHours: paidHours,
+      regularHours: paidHours,
+      earlyOvertimeHours: 0,
+      weekdayOvertimeHours: 0,
+      nightHolidayHours: 0,
+      holidayHours: 0,
+      holidayOvertimeHours: 0,
+      equivalentOvertimeHours: 0,
+      overtimePay: 0,
+      holidayAndNightPay: 0,
+      totalExtraPay: 0,
+    };
+  }
   return calculateShift(
     record.recognizedStartEpochMillis,
     record.endEpochMillis,
@@ -709,6 +745,23 @@ export function calculateLiveEarnings(
   const regularCap = getRegularHoursPerDay(settings);
   const workedHoursNow = b.totalWorkedHours;
   const startDateStr = localDateFromMillis(recognizedStartMillis);
+  let isOnBreak = false;
+  if (settings.useBreakWindow) {
+    const lsh = settings.lunchStartHour ?? 12;
+    const lsm = settings.lunchStartMinute ?? 0;
+    const leh = settings.lunchEndHour ?? 13;
+    const lem = settings.lunchEndMinute ?? 0;
+    for (const dayOffset of [0, 1]) {
+      const dStr = dayOffset === 0 ? startDateStr : addDays(startDateStr, 1);
+      const wStart = localDateTimeToMillis(dStr, lsh, lsm);
+      let wEnd = localDateTimeToMillis(dStr, leh, lem);
+      if (wEnd <= wStart) wEnd += 86_400_000;
+      if (nowMillis >= wStart && nowMillis < wEnd) {
+        isOnBreak = true;
+        break;
+      }
+    }
+  }
   const regularStartMillis = localDateTimeToMillis(
     startDateStr,
     settings.regularStartHour,
@@ -744,6 +797,10 @@ export function calculateLiveEarnings(
       : '평일 정규 (1.0배)';
   }
 
+  if (isOnBreak) {
+    currentMult = 0;
+    modeLabel = '점심·휴게 중';
+  }
   const perSecRate = (settings.hourlyWage * currentMult) / 3600.0;
   const baseAccrued = Math.floor(b.regularHours * settings.hourlyWage);
   const extraAccrued = b.totalExtraPay;
@@ -764,6 +821,7 @@ export function calculateLiveEarnings(
     perSecRate,
     currentMultiplier: currentMult,
     isNightNow,
+    isOnBreak,
     modeLabel,
     progressFraction,
     timerText,
@@ -1007,6 +1065,7 @@ export function calculatePeriodSummary(
     holidayAndNightPay,
     totalExtraPay,
     bonusAndExtraAllowance,
+    nonTaxableBonuses,
     extraDeduction,
     grossPay,
     taxableGross,

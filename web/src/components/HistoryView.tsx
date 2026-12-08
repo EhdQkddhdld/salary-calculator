@@ -24,6 +24,7 @@ import {
   formatWonPlain,
 } from '../domain/formatters';
 import {
+  type LeaveType,
   type PeriodAdjustment,
   type SalarySettings,
   type WorkRecord,
@@ -113,6 +114,19 @@ export function HistoryView({
     ? periodRecords.filter((record) => recordDate(record) === selectedDate)
     : periodRecords;
 
+  const trendMonths = useMemo(() => {
+    const list: Array<{ offset: number; key: string; label: string; amount: number }> = [];
+    for (let i = 5; i >= 0; i -= 1) {
+      const offset = periodOffset - i;
+      const p = getBillingPeriod(todayStr, settings.periodStartDay, offset);
+      const acc = offset === 0 ? pay.currentAccrued : pay.periodAccrued(p);
+      const amount = showAfterTax ? acc.netPay : acc.gross;
+      const monthNum = Number(p.endDate.slice(5, 7));
+      list.push({ offset, key: p.key, label: `${monthNum}월`, amount });
+    }
+    const max = Math.max(1, ...list.map((m) => m.amount));
+    return list.map((m) => ({ ...m, pct: Math.max(8, Math.round((m.amount / max) * 100)) }));
+  }, [periodOffset, todayStr, settings.periodStartDay, pay, showAfterTax]);
   const periodAccrued = periodOffset === 0 ? pay.currentAccrued : pay.periodAccrued(period);
   const live = pay.todayLiveSnapshot;
   const liveVisible = live && live.workDate >= period.startDate && live.workDate <= period.endDate
@@ -187,6 +201,30 @@ export function HistoryView({
         </div>
 
         {/* 누적 지급·비례 공제 세부 명세 아코디언 토글 */}
+        <div className="mt-4 border-t border-white/8 pt-3">
+          <div className="ds-rowflex">
+            <span className="ds-lbl">최근 6개월 {showAfterTax ? '실수령' : '세전'} 추이</span>
+            <span className="ds-cap ds-tnum">{trendMonths[trendMonths.length - 1]?.label} 기준</span>
+          </div>
+          <div className="ds-trend" role="list" aria-label="최근 6개월 급여 추이">
+            {trendMonths.map((m) => (
+              <button
+                key={m.key}
+                type="button"
+                aria-current={m.offset === periodOffset ? 'true' : undefined}
+                onClick={() => changePeriod(m.offset)}
+                className="ds-trend-col"
+                title={`${m.label} ${formatWon(m.amount)}`}
+              >
+                <div className="ds-trend-bar-wrap">
+                  <div className="ds-trend-bar" style={{ height: `${m.pct}%` }} />
+                </div>
+                <span className="ds-trend-lbl">{m.label}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+
         <button
           id="btn-toggle-payslip-details"
           aria-expanded={showDetails}
@@ -458,6 +496,9 @@ export function HistoryView({
                   <span>
                     {formatDateKorean(dateStr)}
                     {rec.isHoliday && <span className="ds-cap"> · 휴일</span>}
+                    {rec.leaveType === 'annual' && <span className="ds-cap"> · 연차</span>}
+                    {rec.leaveType === 'half_am' && <span className="ds-cap"> · 오전 반차</span>}
+                    {rec.leaveType === 'half_pm' && <span className="ds-cap"> · 오후 반차</span>}
                   </span>
                   <span className="ds-sub ds-tnum">
                     출근 {formatTime(rec.recognizedStartEpochMillis)} →{' '}
@@ -680,6 +721,7 @@ function RecordFormModal({
   );
   const initiallyNextDay = initial !== null && localDateFromMillis(initial.endEpochMillis) > recordDate(initial);
   const [endNextDay, setEndNextDay] = useState(initiallyNextDay);
+  const [leaveType, setLeaveType] = useState<LeaveType>(() => initial?.leaveType ?? 'none');
   const [isHoliday, setIsHoliday] = useState(() =>
     initial ? initial.isHoliday : isWeekend(initialDate),
   );
@@ -746,10 +788,10 @@ function RecordFormModal({
     if (saveError || !Number.isFinite(startMs) || !Number.isFinite(endMs)) return null;
     const valued = valueRecord({
       id: initial?.id ?? 'draft', rawStartEpochMillis: startMs, recognizedStartEpochMillis: startMs,
-      endEpochMillis: endMs, isHoliday, breakMinutes: draftBreakMinutes, scheduledBreakMinutes, memo: '',
+      endEpochMillis: endMs, isHoliday, breakMinutes: draftBreakMinutes, scheduledBreakMinutes, memo: '', leaveType,
     }, settings);
     return { b: valued.shift, gross: valued.gross, net: shiftNet(valued) };
-  }, [saveError, startMs, endMs, isHoliday, draftBreakMinutes, settings, scheduledBreakMinutes, shiftNet, initial]);
+  }, [saveError, startMs, endMs, isHoliday, draftBreakMinutes, settings, scheduledBreakMinutes, shiftNet, initial, leaveType]);
 
   const overlay = useBackOverlay(onClose);
   const handleSubmit = (e: React.FormEvent) => {
@@ -764,6 +806,7 @@ function RecordFormModal({
       breakMinutes: draftBreakMinutes,
       scheduledBreakMinutes,
       memo: memo.trim(),
+      leaveType,
     });
   };
 
@@ -863,6 +906,35 @@ function RecordFormModal({
               </button>
             </div>
           )}
+
+          <div>
+            <span className="block text-caption font-medium text-slate-400">근무 구분 (연차 · 반차)</span>
+            <div className="mt-1 grid grid-cols-4 gap-1.5">
+              {([
+                ['none', '일반 근무'],
+                ['half_am', '오전 반차'],
+                ['half_pm', '오후 반차'],
+                ['annual', '연차'],
+              ] as const).map(([value, label]) => (
+                <button
+                  key={value}
+                  type="button"
+                  aria-pressed={leaveType === value}
+                  onClick={() => {
+                    setLeaveType(value);
+                    if (value === 'annual') setIsHoliday(false);
+                  }}
+                  className={`rounded-lg px-2 py-2 text-xs font-semibold ring-1 transition ${
+                    leaveType === value
+                      ? 'bg-emerald-500/20 text-emerald-300 ring-emerald-400/60'
+                      : 'bg-[var(--surface)] text-slate-300 ring-white/10'
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
 
           <ToggleSwitch
             label="휴일 근무 적용"

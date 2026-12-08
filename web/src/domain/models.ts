@@ -21,6 +21,11 @@ export interface SalarySettings {
   defaultBreakMinutes: number;
   morningBreakMinutes: number;
   afternoonBreakMinutes: number;
+  useBreakWindow?: boolean;
+  lunchStartHour?: number;
+  lunchStartMinute?: number;
+  lunchEndHour?: number;
+  lunchEndMinute?: number;
   workingDaysPerMonthForDailyView: number;
   enableClockInSnap: boolean;
   clockInUnitMinutes: number;
@@ -65,6 +70,11 @@ export function createDefaultSalarySettings(): SalarySettings {
     defaultBreakMinutes: 60,
     morningBreakMinutes: 0,
     afternoonBreakMinutes: 0,
+    useBreakWindow: false,
+    lunchStartHour: 12,
+    lunchStartMinute: 0,
+    lunchEndHour: 13,
+    lunchEndMinute: 0,
     workingDaysPerMonthForDailyView: 21,
     enableClockInSnap: true,
     clockInUnitMinutes: 30,
@@ -201,10 +211,13 @@ export interface LiveEarningsSnapshot {
   perSecRate: number;
   currentMultiplier: number;
   isNightNow: boolean;
+  isOnBreak?: boolean;
   modeLabel: string;
   progressFraction: number;
   timerText: string;
 }
+
+export type LeaveType = 'none' | 'annual' | 'half_am' | 'half_pm';
 
 export interface WorkRecord {
   id: string;
@@ -214,6 +227,7 @@ export interface WorkRecord {
   isHoliday: boolean;
   breakMinutes: number;
   scheduledBreakMinutes?: number;
+  leaveType?: LeaveType;
   memo: string;
 }
 
@@ -288,6 +302,7 @@ export interface PeriodSummary {
   holidayAndNightPay: number;
   totalExtraPay: number;
   bonusAndExtraAllowance: number;
+  nonTaxableBonuses: number;
   extraDeduction: number;
   grossPay: number;
   taxableGross: number;

@@ -813,6 +813,46 @@ export function SettingsView({
                 compact
               />
             )}
+            <ToggleSwitch
+              label="점심시간 구간 직접 지정"
+              description="켜면 지정한 점심시간 동안 실시간 시급과 타이머가 자동 정지돼요."
+              checked={s.useBreakWindow ?? false}
+              onChange={(v) => patch({ useBreakWindow: v })}
+            />
+            {s.useBreakWindow && (
+              <div className="grid grid-cols-2 gap-2.5">
+                <div>
+                  <label htmlFor="lunch-start-time" className="block text-caption font-medium text-slate-400">점심 시작</label>
+                  <input
+                    id="lunch-start-time"
+                    type="time"
+                    value={`${String(s.lunchStartHour).padStart(2, '0')}:${String(s.lunchStartMinute).padStart(2, '0')}`}
+                    onChange={(e) => {
+                      const [h, m] = e.target.value.split(':').map(Number);
+                      if (Number.isFinite(h) && Number.isFinite(m)) {
+                        patch({ lunchStartHour: h, lunchStartMinute: m });
+                      }
+                    }}
+                    className="mt-1 w-full rounded-xl bg-[var(--bg)] px-3 py-2 text-sm text-white ring-1 ring-white/10"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="lunch-end-time" className="block text-caption font-medium text-slate-400">점심 종료</label>
+                  <input
+                    id="lunch-end-time"
+                    type="time"
+                    value={`${String(s.lunchEndHour).padStart(2, '0')}:${String(s.lunchEndMinute).padStart(2, '0')}`}
+                    onChange={(e) => {
+                      const [h, m] = e.target.value.split(':').map(Number);
+                      if (Number.isFinite(h) && Number.isFinite(m)) {
+                        patch({ lunchEndHour: h, lunchEndMinute: m });
+                      }
+                    }}
+                    className="mt-1 w-full rounded-xl bg-[var(--bg)] px-3 py-2 text-sm text-white ring-1 ring-white/10"
+                  />
+                </div>
+              </div>
+            )}
             {recordsWithDifferentBreaks.length > 0 && (
               <button
                 type="button"

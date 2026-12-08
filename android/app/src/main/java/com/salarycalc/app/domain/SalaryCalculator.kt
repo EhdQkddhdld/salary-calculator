@@ -456,9 +456,30 @@ object SalaryCalculator {
             return ShiftBreakdown(0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0L, 0L, 0.0)
         }
 
-        val effectiveBreak = effectiveBreakMinutes(rawMinutes, breakMinutes)
-
         val startZdt = Instant.ofEpochMilli(recognizedStartMillis).atZone(zoneId)
+        val effectiveBreak = if (settings.useBreakWindow) {
+            var lunchOverlapMin = 0.0
+            for (dayOffset in 0L..1L) {
+                val d = startZdt.toLocalDate().plusDays(dayOffset)
+                val wStart = LocalDateTime.of(d, LocalTime.of(settings.lunchStartHour, settings.lunchStartMinute))
+                    .atZone(zoneId).toInstant().toEpochMilli()
+                var wEnd = LocalDateTime.of(d, LocalTime.of(settings.lunchEndHour, settings.lunchEndMinute))
+                    .atZone(zoneId).toInstant().toEpochMilli()
+                if (wEnd <= wStart) wEnd += 86_400_000L
+                val oStart = max(recognizedStartMillis, wStart)
+                val oEnd = min(endEpochMillis, wEnd)
+                if (oEnd > oStart) lunchOverlapMin += (oEnd - oStart) / 60_000.0
+            }
+            val extraBreak = max(0, settings.morningBreakMinutes + settings.afternoonBreakMinutes).toDouble()
+            val extraApplied = when {
+                rawMinutes >= 480.0 -> extraBreak
+                rawMinutes >= 240.0 -> min(extraBreak, 15.0)
+                else -> 0.0
+            }
+            min(rawMinutes, lunchOverlapMin + extraApplied)
+        } else {
+            effectiveBreakMinutes(rawMinutes, breakMinutes)
+        }
         val regularStartMillis = LocalDateTime.of(
             startZdt.toLocalDate(),
             LocalTime.of(settings.regularStartHour, settings.regularStartMinute)
@@ -540,8 +561,25 @@ object SalaryCalculator {
         )
     }
 
-    fun calculateRecordShift(record: WorkRecord, settings: SalarySettings, precise: Boolean = false): ShiftBreakdown =
-        calculateShift(
+    fun calculateRecordShift(record: WorkRecord, settings: SalarySettings, precise: Boolean = false): ShiftBreakdown {
+        if (record.leaveType == "annual" || record.leaveType == "half_am" || record.leaveType == "half_pm") {
+            val fullReg = settings.regularHours()
+            val paidHours = if (record.leaveType == "annual") fullReg else fullReg / 2.0
+            return ShiftBreakdown(
+                totalWorkedHours = paidHours,
+                regularHours = paidHours,
+                earlyOvertimeHours = 0.0,
+                weekdayOvertimeHours = 0.0,
+                nightHolidayHours = 0.0,
+                holidayHours = 0.0,
+                holidayOvertimeHours = 0.0,
+                equivalentOvertimeHours = 0.0,
+                overtimePay = 0L,
+                holidayAndNightPay = 0L,
+                scheduledRegularHours = fullReg
+            )
+        }
+        return calculateShift(
             record.recognizedStartEpochMillis,
             record.endEpochMillis,
             record.isHoliday,
@@ -550,6 +588,7 @@ object SalaryCalculator {
             record.scheduledBreakMinutes ?: max(60, record.breakMinutes),
             precise
         )
+    }
 
     fun calculateLiveEarnings(
         recognizedStartMillis: Long,
@@ -593,6 +632,21 @@ object SalaryCalculator {
         val workedHoursNow = b.totalWorkedHours
 
         val startZdt = Instant.ofEpochMilli(recognizedStartMillis).atZone(zoneId)
+        var isOnBreak = false
+        if (settings.useBreakWindow) {
+            for (dayOffset in 0L..1L) {
+                val d = startZdt.toLocalDate().plusDays(dayOffset)
+                val wStart = LocalDateTime.of(d, LocalTime.of(settings.lunchStartHour, settings.lunchStartMinute))
+                    .atZone(zoneId).toInstant().toEpochMilli()
+                var wEnd = LocalDateTime.of(d, LocalTime.of(settings.lunchEndHour, settings.lunchEndMinute))
+                    .atZone(zoneId).toInstant().toEpochMilli()
+                if (wEnd <= wStart) wEnd += 86_400_000L
+                if (nowMillis in wStart until wEnd) {
+                    isOnBreak = true
+                    break
+                }
+            }
+        }
         val regularStartMillis = LocalDateTime.of(
             startZdt.toLocalDate(),
             LocalTime.of(settings.regularStartHour, settings.regularStartMinute)
@@ -602,7 +656,10 @@ object SalaryCalculator {
         val currentMult: Double
         val modeLabel: String
 
-        if (isHoliday) {
+        if (isOnBreak) {
+            currentMult = 0.0
+            modeLabel = "점심·휴게 중"
+        } else if (isHoliday) {
             if (workedHoursNow > regularCap) {
                 currentMult = settings.holidayOvertimeMultiplier + (if (isNightNow) nightAdd else 0.0)
                 modeLabel = if (isNightNow) {
@@ -657,6 +714,7 @@ object SalaryCalculator {
             perSecRate = perSecRate,
             currentMultiplier = currentMult,
             isNightNow = isNightNow,
+            isOnBreak = isOnBreak,
             modeLabel = modeLabel,
             progressFraction = progressFraction,
             timerText = timerText
@@ -869,6 +927,7 @@ object SalaryCalculator {
             holidayAndNightPay = holidayAndNightPay,
             totalExtraPay = totalExtraPay,
             bonusAndExtraAllowance = bonusAndExtraAllowance,
+            nonTaxableBonuses = nonTaxableBonuses,
             extraDeduction = extraDeduction,
             grossPay = grossPay,
             taxableGross = taxableGross,

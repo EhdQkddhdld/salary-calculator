@@ -43,9 +43,24 @@ class PaySnapshotTest {
             records + shift, period, settings,
             listOf(PeriodAdjustment(periodKey = "2026-11-16", label = "test", amount = 10000, isTaxable = false)), now
         )
-        assertEquals(PaySnapshot.Amount(842500, 716125), withAdjustment)
+        assertEquals(PaySnapshot.Amount(842500, 717625), withAdjustment)
         val next = PaySnapshot.project(active(day), now + 1000, settings)
         assertTrue(PaySnapshot.shiftGross(next, settings) > PaySnapshot.shiftGross(shift, settings))
+    }
+
+    @Test
+    fun lunchWindowPausesTheRateAndWorkedTimerUntilLunchEnds() {
+        val day = "2026-12-08"
+        val configured = settings.copy(useBreakWindow = true)
+        val start = millis(day, 8, 30)
+        val first = SalaryCalculator.calculateLiveEarnings(start, millis(day, 12, 5), false, configured)
+        val last = SalaryCalculator.calculateLiveEarnings(start, millis(day, 12, 45), false, configured)
+        val end = SalaryCalculator.calculateLiveEarnings(start, millis(day, 13), false, configured)
+        assertTrue(first.isOnBreak && last.isOnBreak && !end.isOnBreak)
+        assertEquals(0.0, first.perSecRate, 0.0)
+        assertEquals(first.timerText, last.timerText)
+        assertEquals(first.totalLiveWon, last.totalLiveWon)
+        assertTrue(end.perSecRate > 0.0)
     }
 
     @Test

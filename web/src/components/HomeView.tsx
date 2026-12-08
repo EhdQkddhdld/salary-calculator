@@ -172,6 +172,13 @@ export function HomeView({
   })() : null;
 
   const gaugeFillPct = Math.round((liveSnapshot?.progressFraction ?? 0) * 100);
+  const tierClass = liveSnapshot?.isOnBreak
+    ? 'ds-tier-break'
+    : (liveSnapshot?.currentMultiplier ?? 0) >= 2.0
+      ? 'ds-tier-high'
+      : (liveSnapshot?.currentMultiplier ?? 0) >= 1.5
+        ? 'ds-tier-overtime'
+        : 'ds-tier-normal';
   const gaugeDeduction = splitGaugeDeduction(
     liveSnapshot?.totalLiveWon ?? 0, liveSnapshot?.net ?? 0, gaugeFillPct, showAfterTax,
   );
@@ -242,7 +249,7 @@ export function HomeView({
       <div className="ds-status mt-2">
         <div className="min-w-0">
           {activeSession ? (
-            <><span className="ds-acc ds-b">근무 중</span> <span className="ds-t2">· {liveSnapshot ? liveSnapshot.modeLabel.replace(' (1.0배)', '') : holidayLabel}</span></>
+            <><span className={`ds-acc ds-b ${tierClass}`}>{liveSnapshot?.isOnBreak ? '휴게 중' : '근무 중'}</span> <span className="ds-t2">· {liveSnapshot ? liveSnapshot.modeLabel.replace(' (1.0배)', '') : holidayLabel}</span></>
           ) : hasClockedOutToday ? (
             <><span className="ds-b">퇴근</span> <span className="ds-t2">· {holidayLabel}</span></>
           ) : (
@@ -302,7 +309,7 @@ export function HomeView({
               {formatWonPlain(live.displayWon)}<span className="ds-u">원</span>
             </div>
             <div className="ds-ratebox">
-              <div className="ds-rate">+{live.displayPerSec.toFixed(2)}원/초</div>
+              <div className={`ds-rate ${tierClass}`}>+{live.displayPerSec.toFixed(2)}원/초</div>
               <div className="ds-timer">{liveSnapshot.timerText}</div>
             </div>
           </div>
