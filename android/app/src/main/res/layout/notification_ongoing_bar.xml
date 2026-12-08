@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- 상시알림 (design v2.5, spec 8A-2): 펼침 없이 4×1 한 가지. 접힘·펼침 모두 이 레이아웃을 쓴다.
-     [금액 28sp + "+원/초"] / ["근무 중 · 타이머 · 이번 달 누적"] · 오른쪽 퇴근 80×48.
+     [금액 28sp + "+원/초"] / ["타이머 · 이번 달 누적"]. 퇴근 버튼 없음 (t21u "퇴근버튼을 빼버리자"): 금액 블록이 가로 전체를 쓴다.
+     아랫줄의 "근무 중"과 구분자는 뺐다. 원/초는 고정 에메랄드(notif_rate).
      알림 카드 바탕은 시스템이 그리므로 이 뷰의 바탕은 투명. 금액 영역 탭 = 새로고침. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
@@ -67,7 +68,7 @@
                 android:includeFontPadding="false"
                 android:singleLine="true"
                 android:text="+0.00원/초"
-                android:textColor="@color/widget_accent"
+                android:textColor="@color/notif_rate"
                 android:textSize="16sp"
                 android:textStyle="bold" />
         </LinearLayout>
@@ -90,7 +91,8 @@
                 android:textColor="@color/widget_accent"
                 android:textFontWeight="600"
                 android:textSize="13sp"
-                android:textStyle="bold" />
+                android:textStyle="bold"
+                android:visibility="gone" />
 
             <TextView
                 android:id="@+id/slim_status_off"
@@ -111,7 +113,8 @@
                 android:includeFontPadding="false"
                 android:text=" · "
                 android:textColor="@color/widget_text2"
-                android:textSize="13sp" />
+                android:textSize="13sp"
+                android:visibility="gone" />
 
             <FrameLayout
                 android:id="@+id/slim_timer_area"
@@ -172,18 +175,4 @@
             </LinearLayout>
         </LinearLayout>
     </LinearLayout>
-
-    <TextView
-        android:id="@+id/slim_action_button"
-        android:layout_width="80dp"
-        android:layout_height="48dp"
-        android:background="@drawable/notif_btn_clock_out"
-        android:clickable="true"
-        android:focusable="true"
-        android:gravity="center"
-        android:singleLine="true"
-        android:text="퇴근"
-        android:textColor="@color/widget_on_stop"
-        android:textSize="16sp"
-        android:textStyle="bold" />
 </LinearLayout>

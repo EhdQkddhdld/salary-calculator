@@ -1,8 +1,11 @@
 package com.salarycalc.app.location
 
+import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.Context
+import android.content.Intent
 import android.os.Build
 import android.view.View
 import android.widget.RemoteViews
@@ -31,7 +34,7 @@ object OngoingWorkNotificationHelper {
                     "근무 중 상시표시 알림창",
                     NotificationManager.IMPORTANCE_LOW
                 ).apply {
-                    description = "근무 중일 때 상단 알림창에 오늘 급여, 타이머, 누적 금액, 퇴근 버튼을 표시합니다."
+                    description = "근무 중일 때 상단 알림창에 오늘 급여, 타이머, 누적 금액을 표시합니다."
                     setShowBadge(false)
                 }
                 nm.createNotificationChannel(channel)
@@ -43,6 +46,32 @@ object OngoingWorkNotificationHelper {
         val store = LocationConfigStore(context)
         return store.load().ongoingWorkNotification && store.hasNotificationPermission()
     }
+
+    const val ACTION_ONGOING_DISMISSED = "com.salarycalc.app.ACTION_ONGOING_NOTIFICATION_DISMISSED"
+    private const val REQ_DISMISSED = 2243
+
+    private fun dismissedPendingIntent(context: Context): PendingIntent {
+        val intent = Intent(context, OngoingNotificationDismissReceiver::class.java).apply {
+            action = ACTION_ONGOING_DISMISSED
+        }
+        return PendingIntent.getBroadcast(
+            context,
+            REQ_DISMISSED,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+    }
+
+    /**
+     * 사용자가 상시알림을 지웠을 때(모두 지우기 · 밀어서 지우기) 다시 띄울지.
+     * sync가 알림을 띄우는 조건(근무 세션 있음 · live 있음 · 스위치 켜짐 + 알림 권한)과 똑같다.
+     * 퇴근 · 취소로 세션이 없으면 false → 다시 띄우지 않는다.
+     */
+    fun shouldRepostAfterDismiss(
+        hasActiveShift: Boolean,
+        hasLive: Boolean,
+        enabledAndPermitted: Boolean
+    ): Boolean = hasActiveShift && hasLive && enabledAndPermitted
 
     fun sync(context: Context, snap: WidgetDisplaySnapshot) {
         val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
@@ -79,7 +108,14 @@ object OngoingWorkNotificationHelper {
             .setCategory(NotificationCompat.CATEGORY_STATUS)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setContentIntent(WidgetDataHelper.openAppPendingIntent(context, 2240))
+            // 모두 지우기 대응 (t23u, Galaxy Z Fold8 / One UI · Android 16):
+            // 지워졌을 때 다시 띄울 리시버. 퇴근 등으로 sync가 취소한 경우에는 deleteIntent가 오지 않는다.
+            .setDeleteIntent(dismissedPendingIntent(context))
             .build()
+
+        // setOngoing(true)는 FLAG_ONGOING_EVENT만 켠다. 모두 지우기에서도 남도록 FLAG_NO_CLEAR를 함께 켠다
+        // (둘 다 유지). One UI가 그래도 지우면 위의 deleteIntent 리시버가 근무 중일 때만 다시 띄운다.
+        notif.flags = notif.flags or Notification.FLAG_ONGOING_EVENT or Notification.FLAG_NO_CLEAR
 
         try {
             nm.notify(NOTIF_ID_ONGOING, notif)
@@ -89,10 +125,15 @@ object OngoingWorkNotificationHelper {
     }
 
     /**
-     * 보조 줄 전체가 이 글자 수를 넘으면 " · 이번 달 …원" 덩어리만 숨긴다 (spec 8A-2 "약 30자", 기기에서 기준값 확인).
-     * 34 = spec 기준 문자열 "근무 중 · 00:00:00 · 이번 달 00,000,000원"의 길이. 시안 측정상 이 길이까지 360dp에서 잘리지 않았다.
+     * 보조 줄 전체가 이 글자 수를 넘으면 " · 이번 달 …원" 덩어리만 숨긴다.
+     * t21u 퇴근 버튼 제거 뒤 아랫줄 폭: 잠금화면 실기 캡처(퇴근 버튼 80dp = 209px → 2.61px/dp)에서
+     * 본문 왼쪽 326~328px, 퇴근 버튼 783~992px. 버튼이 있을 때 폭 (783-328)/2.61 ≈ 174dp,
+     * 버튼을 빼면 (992-328)/2.61 ≈ 254dp (버튼 80dp만큼 늘어남).
+     * 가장 긴 아랫줄 "출근 대기 · 08:30 · 이번 달 123,456,789원" 33자 ≈ 228dp,
+     * 근무 중 최악 "00:00:00 · 이번 달 123,456,789원" 28자 ≈ 185dp → 둘 다 254dp 안에 들어간다
+     * (시스템 글자 크기 약 1.1배까지). 그래서 33.
      */
-    private const val STATUS_LINE_MAX_CHARS = 34
+    private const val STATUS_LINE_MAX_CHARS = 33
 
     private fun buildBarViews(
         context: Context,
@@ -104,29 +145,31 @@ object OngoingWorkNotificationHelper {
             R.id.slim_body_area,
             WidgetDataHelper.refreshPendingIntent(context, 2241)
         )
-        snap.active?.let { session ->
-            views.setOnClickPendingIntent(
-                R.id.slim_action_button,
-                WidgetDataHelper.attendanceActionPendingIntent(context, 2242, session.rawStartEpochMillis)
-            )
-        }
+        // t21u: 상시알림의 퇴근 버튼을 뺐다. 퇴근은 앱 · 위젯에서 한다. 위젯의 퇴근 버튼은 그대로.
 
         PayBarRenderer.bindAmount(views, snap, large = false)
+        val startedForLine = snap.active != null && snap.live?.isPendingStart == false
         PayBarRenderer.bindStatus(views, snap)
+        // 실기 잠금화면 피드백: 아랫줄에서 "근무 중"(· 구분자)을 빼 "6:18:43 · 이번 달 2,442,365원"만 남긴다.
+        // 출근 대기(시작 전)일 때는 "출근 대기 · 08:30" 표시를 그대로 둔다. 위젯은 바꾸지 않는다.
+        if (startedForLine) {
+            views.setViewVisibility(R.id.slim_status_on, View.GONE)
+            views.setViewVisibility(R.id.slim_status_off, View.GONE)
+            views.setViewVisibility(R.id.slim_status_sep, View.GONE)
+        }
 
-        val started = snap.active != null && snap.live?.isPendingStart == false
         views.setTextViewText(R.id.slim_rate, PayBarRenderer.perSecRateText(snap))
-        views.setViewVisibility(R.id.slim_rate, if (started) View.VISIBLE else View.GONE)
+        views.setViewVisibility(R.id.slim_rate, if (startedForLine) View.VISIBLE else View.GONE)
 
         // 아랫줄 뒤 덩어리: " · 이번 달 2,442,365원" (세전/세후 보기 설정을 따르는 정산 누적).
         val monthAmount = "${WidgetDataHelper.formatWon(PayBarRenderer.accruedWon(snap))}원"
         views.setTextViewText(R.id.slim_month_amount, monthAmount)
-        val statusLabel = when {
-            !started -> "출근 대기"
-            snap.active?.isHoliday == true -> "휴일 근무 중"
-            else -> "근무 중"
+        // 보이는 아랫줄만 센다: 근무 중이면 "00:00:00 · 이번 달 …원", 출근 대기면 "출근 대기 · 08:30 · 이번 달 …원".
+        val lineChars = if (startedForLine) {
+            "00:00:00 · 이번 달 $monthAmount".length
+        } else {
+            "출근 대기 · 08:30 · 이번 달 $monthAmount".length
         }
-        val lineChars = "$statusLabel · 00:00:00 · 이번 달 $monthAmount".length
         views.setViewVisibility(
             R.id.slim_month_group,
             if (lineChars <= STATUS_LINE_MAX_CHARS) View.VISIBLE else View.GONE

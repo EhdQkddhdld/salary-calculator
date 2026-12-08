@@ -49,6 +49,7 @@
   --ot-ok: var(--accent);
   --ot-low: #fbbf24;
   --ot-over: #f87171;
+  --deduction: #f87171;
   /* Legacy names kept for existing rules. */
   --bg-base: var(--bg);
   --bg-surface: var(--surface);
@@ -313,6 +314,9 @@ header button.tabular-nums:hover::before {
 /* progress */
 .ds-bar { height: 4px; border-radius: 2px; background: var(--line); overflow: hidden; display: flex; }
 .ds-bar > i { display: block; height: 100%; background: var(--accent); }
+/* 세후 게이지의 공제 몫: 글자·게이지용 레드 #F87171 (퇴근 버튼 --stop #E12D33 과 구분). 바탕 #0F1115 대비 6.83:1 */
+.ds-bar > i.ds-bar-ded { background: var(--deduction); }
+.ds-ded { color: var(--deduction); font-weight: 600; }
 
 /* buttons */
 .ds-btn {

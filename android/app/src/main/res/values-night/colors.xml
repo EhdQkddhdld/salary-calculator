@@ -9,4 +9,6 @@
     <!-- 퇴근 only. Fixed red, never dynamic (spec 1-4). -->
     <color name="widget_stop">#E12D33</color>
     <color name="widget_on_stop">#FFFFFF</color>
+    <!-- 상시알림 "+원/초" 전용: 모든 모드에서 고정 에메랄드 (Material You 동적 색 안 씀). -->
+    <color name="notif_rate">#34D399</color>
 </resources>

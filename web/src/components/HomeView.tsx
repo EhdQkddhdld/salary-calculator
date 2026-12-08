@@ -74,6 +74,22 @@ const PRESETS = [
   { label: '08:30', sub: '정규', hour: 8, minute: 30 },
 ] as const;
 
+/**
+ * 홈 게이지의 세후 공제 표시. 값은 홈 금액 줄과 같은 todayLiveSnapshot의 세전(totalLiveWon) · 세후(net)만 쓴다.
+ * 공제액 = 세전 − 세후 (= 오늘 명세서의 소득세·지방세 + 4대보험 + 회비·고정공제). 계산 로직은 바꾸지 않는다.
+ */
+export function splitGaugeDeduction(gross: number, net: number, fillPct: number, showAfterTax: boolean) {
+  const deductionWon = Math.max(0, gross - net);
+  const ratio = gross > 0 ? Math.min(1, deductionWon / gross) : 0;
+  const deductionFillPct = showAfterTax ? fillPct * ratio : 0;
+  return {
+    show: showAfterTax && gross > 0,
+    deductionWon,
+    deductionFillPct,
+    netFillPct: fillPct - deductionFillPct,
+  };
+}
+
 export function HomeView({
   showAfterTax,
   onShowAfterTaxChange,
@@ -154,6 +170,11 @@ export function HomeView({
       : liveSnapshot.perSecRate;
     return { displayWon, displayPerSec };
   })() : null;
+
+  const gaugeFillPct = Math.round((liveSnapshot?.progressFraction ?? 0) * 100);
+  const gaugeDeduction = splitGaugeDeduction(
+    liveSnapshot?.totalLiveWon ?? 0, liveSnapshot?.net ?? 0, gaugeFillPct, showAfterTax,
+  );
 
   // Hero auto-shrink 56 → 48 → 44 → 40 when the amount and the rate/timer stack crowd one row (spec 5-4).
   const heroRowRef = useRef<HTMLDivElement>(null);
@@ -278,13 +299,24 @@ export function HomeView({
               <div className="ds-timer">{liveSnapshot.timerText}</div>
             </div>
           </div>
+          {/* 세후: 채워진 부분을 실수령(에메랄드) + 공제(게이지 레드)로 나눈다 */}
           <div className="ds-bar mt-4" role="progressbar" aria-label="정규 근무 진행" aria-valuemin={0} aria-valuemax={100}
-            aria-valuenow={Math.round(liveSnapshot.progressFraction * 100)}>
-            <i style={{ width: `${Math.round(liveSnapshot.progressFraction * 100)}%` }} />
+            aria-valuenow={gaugeFillPct}>
+            <i style={{ width: `${gaugeDeduction.netFillPct}%` }} />
+            {gaugeDeduction.show && <i className="ds-bar-ded" style={{ width: `${gaugeDeduction.deductionFillPct}%` }} />}
           </div>
           <div className="ds-rowflex ds-cap ds-tnum mt-2">
-            <span>정규 {formatHours(getRegularHoursPerDay(settings))}</span>
-            <span>{Math.round(liveSnapshot.progressFraction * 100)}%</span>
+            {gaugeDeduction.show ? (
+              <>
+                <span>정규 {formatHours(getRegularHoursPerDay(settings))} · {gaugeFillPct}%</span>
+                <span id="home-gauge-deduction" className="ds-ded">공제 −{formatWon(gaugeDeduction.deductionWon)}</span>
+              </>
+            ) : (
+              <>
+                <span>정규 {formatHours(getRegularHoursPerDay(settings))}</span>
+                <span>{gaugeFillPct}%</span>
+              </>
+            )}
           </div>
         </>
       )}

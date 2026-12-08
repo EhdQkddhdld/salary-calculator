@@ -9,4 +9,6 @@
     <!-- 퇴근 stays a fixed red (M3 error tone) so 퇴근 = 빨강 holds on any wallpaper. -->
     <color name="widget_stop">#B3261E</color>
     <color name="widget_on_stop">#FFFFFF</color>
+    <!-- 상시알림 "+원/초" 전용: 모든 모드에서 고정 에메랄드 (Material You 동적 색 안 씀). -->
+    <color name="notif_rate">#047857</color>
 </resources>
