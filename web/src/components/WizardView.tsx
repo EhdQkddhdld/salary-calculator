@@ -44,8 +44,20 @@ function loadWizardDraft(s: SalarySettings): WizardDraft {
   try {
     const raw = window.localStorage.getItem(WIZARD_DRAFT_KEY);
     if (!raw) return fallback;
-    const parsed = JSON.parse(raw) as Partial<WizardDraft>;
-    return { ...fallback, ...parsed };
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return fallback;
+    const sanitized: Record<string, unknown> = { ...fallback };
+    for (const [k, defVal] of Object.entries(fallback)) {
+      const v = parsed[k];
+      if (typeof defVal === 'number' && typeof v === 'number' && Number.isFinite(v)) {
+        sanitized[k] = v;
+      } else if (typeof defVal === 'boolean' && typeof v === 'boolean') {
+        sanitized[k] = v;
+      } else if (typeof defVal === 'string' && typeof v === 'string') {
+        sanitized[k] = v;
+      }
+    }
+    return sanitized as unknown as WizardDraft;
   } catch {
     return fallback;
   }
@@ -514,21 +526,35 @@ export function verifyPayslipAgainstAnnual(
   const fixedBaseDiff = annualMonthlyBase > 0 ? payslipFixedBase - annualMonthlyBase : 0;
 
   const period = getBillingPeriod(localDateFromMillis(Date.now()), baseSettings.periodStartDay);
-  const expectedSummary = calculatePeriodSummary([], period, {
-    ...baseSettings,
-    baseSalary: grossPay,
-    preservationAllowance: 0,
-  });
+  const fixedBaseForCalc = Math.max(0, payslipFixedBase);
+  const expectedSummary = calculatePeriodSummary(
+    [],
+    period,
+    {
+      ...baseSettings,
+      baseSalary: fixedBaseForCalc,
+      preservationAllowance: 0,
+    },
+    {
+      adjustments: allowanceTotal > 0
+        ? [{ id: 'verify-allowance', periodKey: period.key, label: '수당 합계', amount: allowanceTotal, isTaxable: true }]
+        : [],
+    },
+  );
   const expectedDeductionAtGross = expectedSummary.totalDeduction;
   const deductionDiff = totalDeduction - expectedDeductionAtGross;
 
+  const otMul = baseSettings.overtimeMultiplier || 1.5;
+  const nightMul = baseSettings.nightAddMultiplier || 0.5;
+  const holMul = baseSettings.holidayMultiplier || 1.5;
+  const holOtMul = baseSettings.holidayOvertimeMultiplier || 2.0;
   const impliedHours = {
-    overtime: hourlyWageUsed > 0 && overtimePay > 0 ? round1(overtimePay / (hourlyWageUsed * 1.5)) : 0,
-    night: hourlyWageUsed > 0 && nightPay > 0 ? round1(nightPay / (hourlyWageUsed * 0.5)) : 0,
-    holiday: hourlyWageUsed > 0 && holidayPay > 0 ? round1(holidayPay / (hourlyWageUsed * 1.5)) : 0,
+    overtime: hourlyWageUsed > 0 && overtimePay > 0 ? round1(overtimePay / (hourlyWageUsed * otMul)) : 0,
+    night: hourlyWageUsed > 0 && nightPay > 0 ? round1(nightPay / (hourlyWageUsed * nightMul)) : 0,
+    holiday: hourlyWageUsed > 0 && holidayPay > 0 ? round1(holidayPay / (hourlyWageUsed * holMul)) : 0,
     holidayOvertime:
       hourlyWageUsed > 0 && holidayOvertimePay > 0
-        ? round1(holidayOvertimePay / (hourlyWageUsed * 2.0))
+        ? round1(holidayOvertimePay / (hourlyWageUsed * holOtMul))
         : 0,
   };
 

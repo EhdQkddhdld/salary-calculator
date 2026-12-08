@@ -30,7 +30,7 @@ object PaySnapshot {
     fun settle(workGross: Long, reference: PeriodSummary, settings: SalarySettings, includeAdjustments: Boolean): Amount {
         val gross = workGross + if (includeAdjustments) reference.bonusAndExtraAllowance else 0L
         val ratio = if (gross > 0L) gross.toDouble() / maxOf(reference.grossPay, gross) else 0.0
-        val proportionalDeduction = (reference.incomeTax * 1.1 + reference.healthInsuranceBase +
+        val proportionalDeduction = (reference.incomeTax + reference.localIncomeTax + reference.healthInsuranceBase +
             reference.healthInsuranceLongTerm + reference.nationalPension + reference.unionFee) * ratio +
             gross * settings.employmentInsuranceRate +
             (if (includeAdjustments) reference.extraDeduction else 0L)

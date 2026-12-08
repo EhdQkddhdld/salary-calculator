@@ -26,6 +26,7 @@ data class WidgetDisplaySnapshot(
     val period: BillingPeriod,
     val active: ActiveSession?,
     val live: LiveEarningsSnapshot?,
+    val accruedGrossPay: Long,
     val accruedNetPay: Long,
     val todayGrossWon: Long,
     val todayNetWon: Long,
@@ -33,13 +34,16 @@ data class WidgetDisplaySnapshot(
     val perSecNetRate: Double,
     val netPct: Int,
     val taxPct: Int,
+    val showAfterTax: Boolean,
     val nowMillis: Long
 )
 
 object WidgetDataHelper {
 
-    val wonFormat: NumberFormat = NumberFormat.getNumberInstance(Locale.KOREA)
+    private val wonFormatLocal = ThreadLocal.withInitial { NumberFormat.getNumberInstance(Locale.KOREA) }
     val timeFormat: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
+
+    fun formatWon(amount: Long): String = wonFormatLocal.get()!!.format(amount)
 
     private const val TICKER_INTERVAL_MS = 60_000L
     private const val REQ_TICKER_ALARM = 2209
@@ -52,7 +56,11 @@ object WidgetDataHelper {
         val projected = active?.takeIf { nowMillis > it.recognizedStartEpochMillis }
             ?.let { PaySnapshot.project(it, nowMillis, settings) }
         val allRecords = if (projected != null) listOf(projected) + records else records
-        val accruedNetPay = PaySnapshot.forPeriod(allRecords, period, settings, adjustments, nowMillis).net
+        val periodAmount = PaySnapshot.forPeriod(allRecords, period, settings, adjustments, nowMillis)
+        val accruedGrossPay = periodAmount.gross
+        val accruedNetPay = periodAmount.net
+        val showAfterTax = context.getSharedPreferences("salary_ui_prefs", Context.MODE_PRIVATE)
+            .getString("pay_display_after_tax", "true") != "false"
         val live = active?.let {
             SalaryCalculator.calculateLiveEarnings(
                 it.recognizedStartEpochMillis, nowMillis, it.isHoliday, settings,
@@ -89,6 +97,7 @@ object WidgetDataHelper {
             period = period,
             active = active,
             live = live,
+            accruedGrossPay = accruedGrossPay,
             accruedNetPay = accruedNetPay,
             todayGrossWon = todayGrossWon,
             todayNetWon = todayNetWon,
@@ -96,6 +105,7 @@ object WidgetDataHelper {
             perSecNetRate = perSecNetRate,
             netPct = netPct,
             taxPct = taxPct,
+            showAfterTax = showAfterTax,
             nowMillis = nowMillis
         )
     }

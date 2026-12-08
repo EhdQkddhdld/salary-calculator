@@ -7,24 +7,26 @@
     android:background="@drawable/widget_notification_capsule"
     android:gravity="center_vertical"
     android:orientation="horizontal"
-    android:paddingStart="3dp"
-    android:paddingEnd="3dp">
+    android:paddingStart="4dp"
+    android:paddingTop="3dp"
+    android:paddingEnd="6dp"
+    android:paddingBottom="3dp">
 
-    <!-- 왼쪽: 원형 새로고침 -->
+    <!-- 컴팩트에서도 36x44dp 터치 영역 + 정원 유지 -->
     <TextView
         android:id="@+id/slim_refresh_btn"
-        android:layout_width="22dp"
+        android:layout_width="36dp"
         android:layout_height="44dp"
         android:background="@drawable/widget_notification_refresh_small_target"
         android:clickable="true"
+        android:contentDescription="@string/widget_refresh_label"
         android:focusable="true"
         android:gravity="center"
         android:text="↻"
-        android:textColor="#CBD5E1"
-        android:textSize="15sp"
+        android:textColor="#E2E8F0"
+        android:textSize="14sp"
         android:textStyle="bold" />
 
-    <!-- 새로고침 옆: 상태 배지 + 1초 타이머 -->
     <LinearLayout
         android:id="@+id/slim_timer_area"
         android:layout_width="wrap_content"
@@ -38,67 +40,69 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:background="@drawable/widget_badge_idle"
-            android:paddingStart="5dp"
+            android:paddingStart="6dp"
             android:paddingTop="1dp"
-            android:paddingEnd="5dp"
+            android:paddingEnd="6dp"
             android:paddingBottom="1dp"
             android:singleLine="true"
             android:includeFontPadding="false"
             android:text="퇴근"
-            android:textColor="#D1D5DB"
-            android:textSize="14sp"
+            android:textColor="#E2E8F0"
+            android:textSize="12sp"
             android:textStyle="bold" />
 
         <FrameLayout
-            android:layout_width="64dp"
+            android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:minWidth="64dp"
             android:layout_marginTop="1dp">
 
             <Chronometer
                 android:id="@+id/slim_chronometer"
-                android:layout_width="match_parent"
+                android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:ellipsize="end"
-                android:fontFamily="sans-serif-medium"
+                android:layout_gravity="center"
+                android:fontFamily="monospace"
                 android:fontFeatureSettings="'tnum'"
                 android:gravity="center"
                 android:includeFontPadding="false"
                 android:singleLine="true"
-                android:textColor="#DBEAFE"
-                android:textSize="14sp"
+                android:textColor="#E0F2FE"
+                android:textSize="12sp"
                 android:textStyle="bold"
                 android:visibility="invisible" />
 
             <TextView
                 android:id="@+id/slim_timer_idle"
-                android:layout_width="match_parent"
+                android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:ellipsize="end"
-                android:fontFamily="sans-serif-medium"
+                android:layout_gravity="center"
+                android:fontFamily="monospace"
                 android:fontFeatureSettings="'tnum'"
                 android:gravity="center"
                 android:includeFontPadding="false"
                 android:singleLine="true"
                 android:text="00:00:00"
                 android:textColor="#CBD5E1"
-                android:textSize="14sp"
+                android:textSize="12sp"
                 android:textStyle="bold" />
         </FrameLayout>
     </LinearLayout>
 
     <include layout="@layout/widget_pay_summary" />
 
-    <!-- 오른쪽: 높이는 44dp 유지, 상태에 따라 출근 또는 퇴근 -->
     <TextView
         android:id="@+id/slim_action_button"
-        android:layout_width="44dp"
-        android:layout_height="44dp"
+        android:layout_width="48dp"
+        android:layout_height="40dp"
         android:background="@drawable/widget_btn_clock_in"
         android:clickable="true"
         android:focusable="true"
         android:gravity="center"
+        android:maxLines="1"
+        android:singleLine="true"
         android:text="출근"
         android:textColor="#FFFFFF"
-        android:textSize="14sp"
+        android:textSize="13sp"
         android:textStyle="bold" />
 </LinearLayout>

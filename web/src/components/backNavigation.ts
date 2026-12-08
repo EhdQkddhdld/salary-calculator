@@ -42,11 +42,19 @@ export function installBrowserBackGuard(decide: () => BackDecision, onBlockedExi
     hasPrevious = readState()[BASE] === true;
   } else {
     hasPrevious = window.history.length > 1;
-    window.history.replaceState({ ...readState(), [BASE]: hasPrevious }, '');
+    try {
+      window.history.replaceState({ ...readState(), [BASE]: hasPrevious }, '');
+    } catch {
+      // ignore restricted history environments
+    }
   }
   const arm = () => {
     if (readState()[GUARD] !== true) {
-      window.history.pushState({ ...readState(), [BASE]: hasPrevious, [GUARD]: true }, '');
+      try {
+        window.history.pushState({ ...readState(), [BASE]: hasPrevious, [GUARD]: true }, '');
+      } catch {
+        // ignore restricted history environments
+      }
     }
   };
   arm();

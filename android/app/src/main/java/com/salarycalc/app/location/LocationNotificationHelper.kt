@@ -30,10 +30,13 @@ object LocationNotificationHelper {
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         val extras = manager.activeNotifications.firstOrNull { it.id == NOTIF_ID_CLOCK_OUT }
             ?.notification?.extras ?: return@runCatching null
-        ClockOutPromptEvent(
-            extras.getLong(EXTRA_PROMPT_SESSION, -1L),
-            extras.getLong(EXTRA_PROMPT_EXIT, -1L)
-        )
+        if (!extras.containsKey(EXTRA_PROMPT_SESSION) || !extras.containsKey(EXTRA_PROMPT_EXIT)) {
+            return@runCatching null
+        }
+        val session = extras.getLong(EXTRA_PROMPT_SESSION, -1L)
+        val exit = extras.getLong(EXTRA_PROMPT_EXIT, -1L)
+        if (session <= 0L || exit <= 0L) return@runCatching null
+        ClockOutPromptEvent(session, exit)
     }.getOrNull()
 
     private val timeFmt: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
@@ -57,7 +60,11 @@ object LocationNotificationHelper {
 
     private fun postAttendanceNotification(context: Context, id: Int, notification: Notification) {
         val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        nm.notify(id, notification)
+        try {
+            nm.notify(id, notification)
+        } catch (_: SecurityException) {
+            return
+        }
 
         // Logging is best-effort and must never interfere with posting the notification.
         try {
@@ -166,12 +173,13 @@ object LocationNotificationHelper {
         nearSlotMillis: Long,
         session: ActiveSession? = null
     ) {
-        if (!LocationConfigStore(context).hasNotificationPermission()) return
-        ensureChannel(context)
+        val store = LocationConfigStore(context)
         val isTest = session == null
         if (session != null &&
-            !LocationConfigStore(context).armClockOutPrompt(ClockOutPromptEvent(session.rawStartEpochMillis, exitMillis))
+            !store.armClockOutPrompt(ClockOutPromptEvent(session.rawStartEpochMillis, exitMillis))
         ) return
+        if (!store.hasNotificationPermission()) return
+        ensureChannel(context)
 
         val earlierStr = formatTime(earlierSlotMillis)
         val nearStr = formatTime(nearSlotMillis)

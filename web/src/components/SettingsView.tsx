@@ -91,10 +91,18 @@ export function SettingsView({
     typeof window !== 'undefined' && typeof window.SalaryNativeBridge?.checkWorkplaceDistance === 'function';
   const lunchBreakMinutes = s.defaultBreakMinutes - s.morningBreakMinutes - s.afternoonBreakMinutes;
 
+  const notifyTimerRef = useRef<number | null>(null);
   const notify = (msg: string) => {
     setFeedback(msg);
-    window.setTimeout(() => setFeedback(null), 2600);
+    if (notifyTimerRef.current !== null) window.clearTimeout(notifyTimerRef.current);
+    notifyTimerRef.current = window.setTimeout(() => {
+      notifyTimerRef.current = null;
+      setFeedback(null);
+    }, 2600);
   };
+  useEffect(() => () => {
+    if (notifyTimerRef.current !== null) window.clearTimeout(notifyTimerRef.current);
+  }, []);
 
   useEffect(() => {
     if (!locationSupported) return;
@@ -1122,7 +1130,7 @@ export function SettingsView({
           </div>
           <span>웹 v{WEB_VERSION}</span>
         </div>
-        <div className="text-[11px] text-slate-600">
+        <div className="text-[11px] text-slate-400">
           © 2026 EhdQkddhdld · 비영리 개인 사용 전용 (상업적 이용 금지)
         </div>
         <div className="text-[11px] text-slate-400">made by 충전실 마스터이</div>
@@ -1231,8 +1239,15 @@ function AttendanceTextSettings({ notify }: { notify: (message: string) => void 
     ['outTitle', '퇴근 알림 제목', 80], ['outBody', '퇴근 알림 내용', 240],
   ] as const;
   const [draft, setDraft] = useState<Record<string, string>>(() => {
-    const saved = JSON.parse(window.SalaryNativeBridge?.getAttendanceNotificationText?.() ?? '{}');
-    return Object.fromEntries(fields.map(([key]) => [key, saved[key] ?? '']));
+    try {
+      const raw = window.SalaryNativeBridge?.getAttendanceNotificationText?.();
+      const saved = raw ? (JSON.parse(raw) as Record<string, unknown>) : {};
+      return Object.fromEntries(
+        fields.map(([key]) => [key, typeof saved?.[key] === 'string' ? saved[key] : '']),
+      );
+    } catch {
+      return Object.fromEntries(fields.map(([key]) => [key, '']));
+    }
   });
 
   return (
@@ -1248,8 +1263,15 @@ function AttendanceTextSettings({ notify }: { notify: (message: string) => void 
         </label>
       ))}
       <button type="button" className="mt-3 min-h-11 w-full rounded-lg bg-slate-800 font-semibold text-sky-300"
-        onClick={() => notify(window.SalaryNativeBridge?.saveAttendanceNotificationText?.(JSON.stringify(draft))
-          ? '출퇴근 알림 문구를 저장했어요.' : '알림 문구를 저장하지 못했어요.')}>
+        onClick={() => {
+          let ok = false;
+          try {
+            ok = Boolean(window.SalaryNativeBridge?.saveAttendanceNotificationText?.(JSON.stringify(draft)));
+          } catch {
+            ok = false;
+          }
+          notify(ok ? '출퇴근 알림 문구를 저장했어요.' : '알림 문구를 저장하지 못했어요.');
+        }}>
         알림 문구 저장
       </button>
     </details>

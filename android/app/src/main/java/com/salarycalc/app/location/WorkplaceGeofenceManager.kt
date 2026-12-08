@@ -126,10 +126,8 @@ object WorkplaceGeofenceManager {
         val config = store.load()
         val existingIntent = geofencePendingIntent(context, create = false)
 
-        if (onlyIfNeeded && (!config.enabled || !config.hasWorkplace ||
-                (store.hasRegisteredCurrentVersion() && existingIntent != null &&
-                    store.hasFineLocationPermission() && store.hasBackgroundLocationPermission()))
-        ) {
+        if (onlyIfNeeded && (!config.enabled || !config.hasWorkplace)) {
+            onDone?.invoke(true, "위치 연동이 비활성화되었습니다.")
             return Tasks.forResult(Unit)
         }
 
@@ -161,26 +159,33 @@ object WorkplaceGeofenceManager {
             return Tasks.forResult(Unit)
         }
 
-        val geofence = Geofence.Builder()
-            .setRequestId(GEOFENCE_REQUEST_ID)
-            .setCircularRegion(
-                config.latitude,
-                config.longitude,
-                config.radiusMeters.toFloat()
-            )
-            .setExpirationDuration(Geofence.NEVER_EXPIRE)
-            .setTransitionTypes(
-                Geofence.GEOFENCE_TRANSITION_ENTER or Geofence.GEOFENCE_TRANSITION_EXIT
-            )
-            .build()
-
-        val request = GeofencingRequest.Builder()
-            .setInitialTrigger(if (initialEnter) GeofencingRequest.INITIAL_TRIGGER_ENTER else 0)
-            .addGeofence(geofence)
-            .build()
+        if (!config.latitude.isFinite() || config.latitude !in -90.0..90.0 ||
+            !config.longitude.isFinite() || config.longitude !in -180.0..180.0
+        ) {
+            report(false, "저장된 회사 위치 좌표가 올바르지 않습니다.", registered = false)
+            return Tasks.forResult(Unit)
+        }
 
         val pendingIntent = checkNotNull(geofencePendingIntent(context, create = true))
         return try {
+            val geofence = Geofence.Builder()
+                .setRequestId(GEOFENCE_REQUEST_ID)
+                .setCircularRegion(
+                    config.latitude,
+                    config.longitude,
+                    config.radiusMeters.coerceIn(50, 1000).toFloat()
+                )
+                .setExpirationDuration(Geofence.NEVER_EXPIRE)
+                .setTransitionTypes(
+                    Geofence.GEOFENCE_TRANSITION_ENTER or Geofence.GEOFENCE_TRANSITION_EXIT
+                )
+                .build()
+
+            val request = GeofencingRequest.Builder()
+                .setInitialTrigger(if (initialEnter) GeofencingRequest.INITIAL_TRIGGER_ENTER else 0)
+                .addGeofence(geofence)
+                .build()
+
             // Google Play services replaces the existing fence with the same request ID.
             client.addGeofences(request, pendingIntent).continueWith { task ->
                 if (task.isSuccessful) {

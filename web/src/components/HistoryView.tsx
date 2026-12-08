@@ -297,7 +297,6 @@ export function HistoryView({
             </div>
             <div className="mt-2 space-y-1.5 text-xs">
               <SummaryLine label="근로소득세 (비례)" value={formatWon(periodAccrued.incomeTax)} />
-              <SummaryLine label="누적 예상 실수령액" value={formatWon(periodAccrued.netPay)} />
               <SummaryLine
                 label="지방소득세 (10%)"
                 value={formatWon(periodAccrued.localIncomeTax)}
@@ -479,7 +478,7 @@ export function HistoryView({
       )}
 
       {liveVisible && (
-        <article id="history-live-shift" className="sticky top-24 z-10 rounded-2xl bg-[#102822] p-4 ring-1 ring-emerald-400/40">
+        <article id="history-live-shift" className="sticky top-[71px] z-10 rounded-2xl bg-[#102822] p-4 ring-1 ring-emerald-400/40">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="text-sm font-bold text-emerald-300">[근무 중 · 실시간]</h3>
             <span className="text-xs tabular-nums">{formatDateKorean(live.workDate)} · {live.timerText}</span>
@@ -601,6 +600,7 @@ export function HistoryView({
 
       {modalMode && (
         <RecordFormModal
+          key={modalMode.editing?.id ?? 'new'}
           initial={modalMode.editing}
           initialDate={selectedDate ?? todayStr}
           records={records}
@@ -743,8 +743,8 @@ function HistoryCalendar({
               className={`flex min-h-14 flex-col items-center rounded-lg px-0.5 py-1 text-[11px] font-semibold tabular-nums ${color}`}
             >
               <span>{Number(date.slice(8))}</span>
-              <span className="whitespace-nowrap text-[9px] leading-tight text-emerald-300">{workedLabel}</span>
-              <span className="whitespace-nowrap text-[9px] leading-tight text-amber-300">{overtimeLabel}</span>
+              <span className="whitespace-nowrap text-[11px] leading-tight text-emerald-300">{workedLabel}</span>
+              <span className="whitespace-nowrap text-[11px] leading-tight text-amber-300">{overtimeLabel}</span>
             </button>
           );
         })}
@@ -837,7 +837,13 @@ function RecordFormModal({
       : null,
     [timeError, startMs, endMs, records, initial?.id],
   );
-  const saveError = timeError ?? (conflict ? workRecordConflictMessage(conflict) : null);
+  const rawShiftMinutes = Number.isFinite(startMs) && Number.isFinite(endMs) && endMs > startMs
+    ? Math.floor((endMs - startMs) / 60_000)
+    : 0;
+  const breakError = !timeError && rawShiftMinutes >= 240 && draftBreakMinutes >= rawShiftMinutes
+    ? '휴게시간이 총 체류시간 이상이에요. 휴게시간을 확인해 주세요.'
+    : null;
+  const saveError = timeError ?? breakError ?? (conflict ? workRecordConflictMessage(conflict) : null);
 
   const previewShift = useMemo(() => {
     if (saveError || !Number.isFinite(startMs) || !Number.isFinite(endMs)) return null;
@@ -1036,7 +1042,7 @@ function SummaryLine({
 }) {
   return (
     <div className="flex items-center justify-between gap-2">
-      <span className={muted ? 'text-slate-400' : 'text-slate-400'}>{label}</span>
+      <span className="text-slate-400">{label}</span>
       <span className={`tabular-nums font-semibold ${muted ? 'text-slate-300' : valueClass}`}>
         {value}
       </span>

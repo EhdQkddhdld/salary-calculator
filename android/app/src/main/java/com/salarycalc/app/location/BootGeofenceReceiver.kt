@@ -11,7 +11,11 @@ class BootGeofenceReceiver : BroadcastReceiver() {
         ) {
             com.salarycalc.app.widget.SlimBarWidgetProvider.refreshAllWidgets(context)
             val pending = goAsync()
-            WorkplaceGeofenceManager.restoreGeofence(context, force = true) {
+            try {
+                WorkplaceGeofenceManager.restoreGeofence(context, force = true) {
+                    pending.finish()
+                }
+            } catch (_: Exception) {
                 pending.finish()
             }
         }

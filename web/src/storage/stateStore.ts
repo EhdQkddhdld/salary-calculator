@@ -331,10 +331,12 @@ export function parseStateJson(
         Object.entries(createDefaultSalarySettings()).some(
           ([key, value]) => typeof settings[key] === typeof value,
         );
+      const hasUniqueRecordIds = new Set(records.map((record) => record.id)).size === records.length;
       if (
         !hasSalarySettings ||
         !Array.isArray(parsed.records) ||
         records.length !== parsed.records.length ||
+        !hasUniqueRecordIds ||
         !parsed.records.every((record) => hasValidBackupShiftTimes(record, false)) ||
         (parsed.adjustments !== undefined &&
           (!Array.isArray(parsed.adjustments) || adjustments.length !== parsed.adjustments.length)) ||
@@ -383,10 +385,15 @@ export function generateId(): string {
 }
 
 function readLocalStorageState(): AppStateSnapshot | null {
-  if (typeof window === 'undefined' || !window.localStorage) return null;
-  const raw = window.localStorage.getItem(STORAGE_KEY);
-  if (!raw) return null;
-  return parseStateJson(raw);
+  if (typeof window === 'undefined') return null;
+  try {
+    if (!window.localStorage) return null;
+    const raw = window.localStorage.getItem(STORAGE_KEY);
+    if (!raw) return null;
+    return parseStateJson(raw);
+  } catch {
+    return null;
+  }
 }
 
 function writeLocalStorageState(state: AppStateSnapshot): void {

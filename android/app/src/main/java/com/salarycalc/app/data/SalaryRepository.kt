@@ -44,11 +44,12 @@ class SalaryRepository internal constructor(private val prefs: SharedPreferences
         }
     }
 
-    fun saveSettings(settings: SalarySettings, updatedAt: Long = System.currentTimeMillis()) {
+    fun saveSettings(settings: SalarySettings, updatedAt: Long = System.currentTimeMillis()) = synchronized(stateLock) {
         prefs.edit()
             .putString(KEY_SETTINGS, serializeSettingsJson(settings).toString())
             .putLong(KEY_UPDATED_AT, updatedAt)
             .commit()
+        Unit
     }
 
     fun loadRecords(): List<WorkRecord> {
@@ -60,11 +61,12 @@ class SalaryRepository internal constructor(private val prefs: SharedPreferences
         }
     }
 
-    fun saveRecords(records: List<WorkRecord>, updatedAt: Long = System.currentTimeMillis()) {
+    fun saveRecords(records: List<WorkRecord>, updatedAt: Long = System.currentTimeMillis()) = synchronized(stateLock) {
         prefs.edit()
             .putString(KEY_RECORDS, serializeRecordsJson(records).toString())
             .putLong(KEY_UPDATED_AT, updatedAt)
             .commit()
+        Unit
     }
 
     fun addRecord(record: WorkRecord) {
@@ -103,12 +105,12 @@ class SalaryRepository internal constructor(private val prefs: SharedPreferences
         saveAdjustments(loadAdjustments().filterNot { it.id == id })
     }
 
-    fun loadActiveSession(): ActiveSession? {
+    fun loadActiveSession(): ActiveSession? = synchronized(stateLock) {
         val recStart = prefs.getLong(KEY_ACTIVE_REC_START, -1L)
-        if (recStart <= 0L) return null
+        if (recStart <= 0L) return@synchronized null
         val rawStart = prefs.getLong(KEY_ACTIVE_RAW_START, recStart)
         val isHoliday = prefs.getBoolean(KEY_ACTIVE_HOLIDAY, false)
-        return ActiveSession(rawStart, recStart, isHoliday)
+        ActiveSession(rawStart, recStart, isHoliday)
     }
 
     private fun saveActiveSession(session: ActiveSession?): Boolean {
@@ -268,6 +270,10 @@ class SalaryRepository internal constructor(private val prefs: SharedPreferences
             val importedRecords = root.optJSONArray("records")?.let { parseRecordsJson(it) } ?: emptyList()
             val importedAdjustments = root.optJSONArray("adjustments")?.let { parseAdjustmentsJson(it) } ?: emptyList()
             val updatedAt = root.optLong("updatedAtMillis", System.currentTimeMillis())
+            val currentUpdatedAt = loadUpdatedAtMillis()
+            if (currentUpdatedAt > 0L && updatedAt < currentUpdatedAt) {
+                return@synchronized false
+            }
 
             val activeObj = root.optJSONObject("activeSession")
             val importedActive = if (activeObj != null) {
@@ -335,18 +341,18 @@ class SalaryRepository internal constructor(private val prefs: SharedPreferences
         }
         return SalarySettings(
             isConfigured = obj.optBoolean("isConfigured", defaultConfigured),
-            annualSalary = obj.optLong("annualSalary", d.annualSalary),
+            annualSalary = obj.optLong("annualSalary", d.annualSalary).coerceAtLeast(0L),
             annualDivisor = obj.optInt("annualDivisor", d.annualDivisor).coerceIn(1, 24),
-            periodStartDay = obj.optInt("periodStartDay", d.periodStartDay),
-            baseSalary = baseSalary,
-            preservationAllowance = preservation,
-            hourlyWage = obj.optDouble("hourlyWage", d.hourlyWage),
-            nonTaxableMonthly = obj.optLong("nonTaxableMonthly", d.nonTaxableMonthly),
-            regularStartHour = obj.optInt("regularStartHour", d.regularStartHour),
-            regularStartMinute = obj.optInt("regularStartMinute", d.regularStartMinute),
-            earlyDeadlineHour = obj.optInt("earlyDeadlineHour", d.earlyDeadlineHour),
-            earlyDeadlineMinute = obj.optInt("earlyDeadlineMinute", d.earlyDeadlineMinute),
-            regularHoursPerDay = obj.optDouble("regularHoursPerDay", d.regularHoursPerDay),
+            periodStartDay = obj.optInt("periodStartDay", d.periodStartDay).coerceIn(1, 28),
+            baseSalary = baseSalary.coerceAtLeast(0L),
+            preservationAllowance = preservation.coerceAtLeast(0L),
+            hourlyWage = obj.optDouble("hourlyWage", d.hourlyWage).takeIf { it.isFinite() }?.coerceAtLeast(0.0) ?: d.hourlyWage,
+            nonTaxableMonthly = obj.optLong("nonTaxableMonthly", d.nonTaxableMonthly).coerceAtLeast(0L),
+            regularStartHour = obj.optInt("regularStartHour", d.regularStartHour).coerceIn(0, 23),
+            regularStartMinute = obj.optInt("regularStartMinute", d.regularStartMinute).coerceIn(0, 59),
+            earlyDeadlineHour = obj.optInt("earlyDeadlineHour", d.earlyDeadlineHour).coerceIn(0, 23),
+            earlyDeadlineMinute = obj.optInt("earlyDeadlineMinute", d.earlyDeadlineMinute).coerceIn(0, 59),
+            regularHoursPerDay = obj.optDouble("regularHoursPerDay", d.regularHoursPerDay).takeIf { it.isFinite() }?.coerceIn(1.0, 24.0) ?: d.regularHoursPerDay,
             defaultBreakMinutes = defaultBreakMinutes,
             morningBreakMinutes = morningBreakMinutes,
             afternoonBreakMinutes = afternoonBreakMinutes,
@@ -360,8 +366,8 @@ class SalaryRepository internal constructor(private val prefs: SharedPreferences
             holidayMultiplier = obj.optDouble("holidayMultiplier", d.holidayMultiplier),
             holidayOvertimeMultiplier = obj.optDouble("holidayOvertimeMultiplier", d.holidayOvertimeMultiplier),
             nightAddMultiplier = obj.optDouble("nightAddMultiplier", d.nightAddMultiplier),
-            nightStartHour = obj.optInt("nightStartHour", d.nightStartHour),
-            nightEndHour = obj.optInt("nightEndHour", d.nightEndHour),
+            nightStartHour = obj.optInt("nightStartHour", d.nightStartHour).coerceIn(0, 23),
+            nightEndHour = obj.optInt("nightEndHour", d.nightEndHour).coerceIn(0, 23),
             useSimplifiedTaxTable = obj.optBoolean("useSimplifiedTaxTable", d.useSimplifiedTaxTable),
             dependentsCount = obj.optInt("dependentsCount", d.dependentsCount).coerceIn(1, 11),
             children8to20Count = obj.optInt("children8to20Count", d.children8to20Count).coerceAtLeast(0),

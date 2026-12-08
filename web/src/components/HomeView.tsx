@@ -430,7 +430,7 @@ export function HomeView({
             }}
             className={`flex flex-1 items-center justify-center gap-2 rounded-xl py-3 text-sm font-bold transition active:scale-[0.99] ${
               activeSession
-                ? 'bg-rose-500 text-white hover:bg-rose-400'
+                ? 'bg-rose-600 text-white hover:bg-rose-400'
                 : 'bg-emerald-500 text-slate-950 hover:bg-emerald-400'
             }`}
           >

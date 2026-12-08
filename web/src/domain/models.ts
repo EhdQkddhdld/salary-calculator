@@ -290,6 +290,7 @@ export interface PeriodSummary {
   bonusAndExtraAllowance: number;
   extraDeduction: number;
   grossPay: number;
+  taxableGross: number;
   incomeTax: number;
   localIncomeTax: number;
   healthInsuranceBase: number;

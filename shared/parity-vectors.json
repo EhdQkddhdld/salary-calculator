@@ -1,23 +1,138 @@
 {
   "description": "웹(TypeScript)과 안드로이드(Kotlin) 엔진 간 0원 오차 검증을 위한 공통 가상 테스트 벡터 (실제 개인 수치 없음)",
   "ntsTaxVectors": [
-    { "monthlyTaxableWon": 1050000, "dependents": 1, "children": 0, "withholdingPct": 100, "calibration": 1.0, "expectedTax": 0 },
-    { "monthlyTaxableWon": 4265000, "dependents": 1, "children": 0, "withholdingPct": 100, "calibration": 1.0, "expectedTax": 230670 },
-    { "monthlyTaxableWon": 4265000, "dependents": 2, "children": 0, "withholdingPct": 100, "calibration": 1.0, "expectedTax": 202460 },
-    { "monthlyTaxableWon": 4265000, "dependents": 3, "children": 0, "withholdingPct": 100, "calibration": 1.0, "expectedTax": 141380 },
-    { "monthlyTaxableWon": 4265000, "dependents": 3, "children": 1, "withholdingPct": 100, "calibration": 1.0, "expectedTax": 120550 },
-    { "monthlyTaxableWon": 3400000, "dependents": 1, "children": 0, "withholdingPct": 80, "calibration": 1.0, "expectedTax": 90880 },
-    { "monthlyTaxableWon": 3400000, "dependents": 1, "children": 0, "withholdingPct": 100, "calibration": 1.0, "expectedTax": 113610 },
-    { "monthlyTaxableWon": 3400000, "dependents": 1, "children": 0, "withholdingPct": 120, "calibration": 1.0, "expectedTax": 136330 }
+    {
+      "monthlyTaxableWon": 1050000,
+      "dependents": 1,
+      "children": 0,
+      "withholdingPct": 100,
+      "calibration": 1.0,
+      "expectedTax": 0
+    },
+    {
+      "monthlyTaxableWon": 4265000,
+      "dependents": 1,
+      "children": 0,
+      "withholdingPct": 100,
+      "calibration": 1.0,
+      "expectedTax": 230670
+    },
+    {
+      "monthlyTaxableWon": 4265000,
+      "dependents": 2,
+      "children": 0,
+      "withholdingPct": 100,
+      "calibration": 1.0,
+      "expectedTax": 202460
+    },
+    {
+      "monthlyTaxableWon": 4265000,
+      "dependents": 3,
+      "children": 0,
+      "withholdingPct": 100,
+      "calibration": 1.0,
+      "expectedTax": 141380
+    },
+    {
+      "monthlyTaxableWon": 4265000,
+      "dependents": 3,
+      "children": 1,
+      "withholdingPct": 100,
+      "calibration": 1.0,
+      "expectedTax": 120550
+    },
+    {
+      "monthlyTaxableWon": 3400000,
+      "dependents": 1,
+      "children": 0,
+      "withholdingPct": 80,
+      "calibration": 1.0,
+      "expectedTax": 91990
+    },
+    {
+      "monthlyTaxableWon": 3400000,
+      "dependents": 1,
+      "children": 0,
+      "withholdingPct": 100,
+      "calibration": 1.0,
+      "expectedTax": 114990
+    },
+    {
+      "monthlyTaxableWon": 3400000,
+      "dependents": 1,
+      "children": 0,
+      "withholdingPct": 120,
+      "calibration": 1.0,
+      "expectedTax": 137980
+    },
+    {
+      "monthlyTaxableWon": 4520000,
+      "dependents": 1,
+      "children": 0,
+      "withholdingPct": 100,
+      "calibration": 1.0,
+      "expectedTax": 265650
+    },
+    {
+      "monthlyTaxableWon": 4580000,
+      "dependents": 1,
+      "children": 0,
+      "withholdingPct": 100,
+      "calibration": 1.0,
+      "expectedTax": 276560
+    },
+    {
+      "monthlyTaxableWon": 10000000,
+      "dependents": 1,
+      "children": 0,
+      "withholdingPct": 100,
+      "calibration": 1.0,
+      "expectedTax": 1507400
+    }
   ],
   "snapVectors": [
-    { "rawHour": 7, "rawMinute": 31, "expectedHour": 8, "expectedMinute": 30 },
-    { "rawHour": 8, "rawMinute": 5, "expectedHour": 8, "expectedMinute": 30 },
-    { "rawHour": 8, "rawMinute": 30, "expectedHour": 8, "expectedMinute": 30 },
-    { "rawHour": 7, "rawMinute": 1, "expectedHour": 7, "expectedMinute": 30 },
-    { "rawHour": 7, "rawMinute": 30, "expectedHour": 7, "expectedMinute": 30 },
-    { "rawHour": 6, "rawMinute": 40, "expectedHour": 7, "expectedMinute": 0 },
-    { "rawHour": 6, "rawMinute": 10, "expectedHour": 6, "expectedMinute": 30 }
+    {
+      "rawHour": 7,
+      "rawMinute": 31,
+      "expectedHour": 8,
+      "expectedMinute": 30
+    },
+    {
+      "rawHour": 8,
+      "rawMinute": 5,
+      "expectedHour": 8,
+      "expectedMinute": 30
+    },
+    {
+      "rawHour": 8,
+      "rawMinute": 30,
+      "expectedHour": 8,
+      "expectedMinute": 30
+    },
+    {
+      "rawHour": 7,
+      "rawMinute": 1,
+      "expectedHour": 7,
+      "expectedMinute": 30
+    },
+    {
+      "rawHour": 7,
+      "rawMinute": 30,
+      "expectedHour": 7,
+      "expectedMinute": 30
+    },
+    {
+      "rawHour": 6,
+      "rawMinute": 40,
+      "expectedHour": 7,
+      "expectedMinute": 0
+    },
+    {
+      "rawHour": 6,
+      "rawMinute": 10,
+      "expectedHour": 6,
+      "expectedMinute": 30
+    }
   ],
   "wizardVector": {
     "annualSalary": 39000000,

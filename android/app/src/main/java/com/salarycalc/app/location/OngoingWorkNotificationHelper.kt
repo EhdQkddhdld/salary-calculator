@@ -61,8 +61,10 @@ object OngoingWorkNotificationHelper {
         val compactView = buildBarViews(context, snap, R.layout.notification_ongoing_bar, showRate = false)
         val expandedView = buildBarViews(context, snap, R.layout.notification_ongoing_bar_big, showRate = true)
 
-        val todayStr = "${WidgetDataHelper.wonFormat.format(snap.todayNetWon)}원"
-        val accruedStr = "${WidgetDataHelper.wonFormat.format(snap.accruedNetPay)}원"
+        val todayWon = if (snap.showAfterTax) snap.todayNetWon else snap.todayGrossWon
+        val accruedWon = if (snap.showAfterTax) snap.accruedNetPay else snap.accruedGrossPay
+        val todayStr = "${WidgetDataHelper.formatWon(todayWon)}원"
+        val accruedStr = "${WidgetDataHelper.formatWon(accruedWon)}원"
         val statusLabel = if (active.isHoliday) "휴일 근무 중" else "근무 중"
 
         val notif = NotificationCompat.Builder(context, CHANNEL_ID)
@@ -110,10 +112,14 @@ object OngoingWorkNotificationHelper {
             )
         }
 
-        val today = "${WidgetDataHelper.wonFormat.format(snap.todayNetWon)}원"
+        val todayWon = if (snap.showAfterTax) snap.todayNetWon else snap.todayGrossWon
+        val accruedWon = if (snap.showAfterTax) snap.accruedNetPay else snap.accruedGrossPay
+        val modeLabel = if (snap.showAfterTax) "세후" else "세전"
+        val today = "${WidgetDataHelper.formatWon(todayWon)}원"
         views.setTextViewText(R.id.slim_amount, today)
-        views.setContentDescription(R.id.slim_amount, "오늘 세후 급여 $today")
-        views.setTextViewText(R.id.slim_sub, "누적 ${WidgetDataHelper.wonFormat.format(snap.accruedNetPay)}원")
+        views.setContentDescription(R.id.slim_amount, "오늘 $modeLabel 급여 $today")
+        val accruedPrefix = if (snap.showAfterTax) "누적" else "세전 누적"
+        views.setTextViewText(R.id.slim_sub, "$accruedPrefix ${WidgetDataHelper.formatWon(accruedWon)}원")
         views.setProgressBar(R.id.slim_tax_bar, 100, snap.netPct, false)
         views.setViewVisibility(
             R.id.slim_tax_bar,
@@ -127,7 +133,13 @@ object OngoingWorkNotificationHelper {
             R.id.slim_status_badge,
             if (!started) "대기" else if (active?.isHoliday == true) "휴일" else "근무"
         )
-        views.setInt(R.id.slim_status_badge, "setBackgroundResource", R.drawable.widget_badge_working)
+        val (badgeTextColor, badgeBgRes) = when {
+            !started -> 0xFFFEF08A.toInt() to R.drawable.widget_badge_pending
+            active?.isHoliday == true -> 0xFFF3E8FF.toInt() to R.drawable.widget_badge_holiday
+            else -> 0xFFDCFCE7.toInt() to R.drawable.widget_badge_working
+        }
+        views.setTextColor(R.id.slim_status_badge, badgeTextColor)
+        views.setInt(R.id.slim_status_badge, "setBackgroundResource", badgeBgRes)
         views.setTextViewText(R.id.slim_action_button, "퇴근")
         views.setInt(R.id.slim_action_button, "setBackgroundResource", R.drawable.notif_btn_clock_out)
 

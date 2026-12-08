@@ -60,12 +60,28 @@ export function App() {
   useEffect(() => {
     if (!tracksPay) return;
     const tick = () => setNowMillis(Date.now());
-    tick();
-    const id = window.setInterval(tick, isWorking ? 1000 : 15_000);
-    window.addEventListener('focus', tick);
-    return () => {
+    let id: number | null = null;
+    const start = () => {
+      if (id !== null) return;
+      tick();
+      id = window.setInterval(tick, isWorking ? 1000 : 15_000);
+    };
+    const stop = () => {
+      if (id === null) return;
       window.clearInterval(id);
+      id = null;
+    };
+    const handleVisibility = () => {
+      if (document.visibilityState === 'hidden') stop();
+      else start();
+    };
+    handleVisibility();
+    window.addEventListener('focus', tick);
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => {
+      stop();
       window.removeEventListener('focus', tick);
+      document.removeEventListener('visibilitychange', handleVisibility);
     };
   }, [tracksPay, isWorking]);
   const pay = useMemo(() => tracksPay
@@ -152,7 +168,9 @@ export function App() {
   useEffect(() => {
     const handleBack = () => decideBack.current();
     window.salaryHandleBack = handleBack;
-    const uninstall = installBrowserBackGuard(handleBack, () => showToast('브라우저에서 탭을 닫아 주세요.'));
+    const uninstall = isAndroidBridgeAvailable()
+      ? () => undefined
+      : installBrowserBackGuard(handleBack, () => showToast('브라우저에서 탭을 닫아 주세요.'));
     return () => {
       uninstall();
       if (window.salaryHandleBack === handleBack) delete window.salaryHandleBack;
@@ -230,6 +248,7 @@ export function App() {
     isHoliday: boolean,
     dayOffset = 0,
   ) => {
+    const wasActive = currentState.current.activeSession !== null;
     const now = Date.now();
     const targetDate = addDays(todayLocalDateStr(now), dayOffset);
     const recognized = localDateTimeToMillis(targetDate, hour, minute);
@@ -254,7 +273,7 @@ export function App() {
     });
     const label = `${dayOffset < 0 ? '어제 ' : ''}${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`;
     showToast(
-      state.activeSession
+      wasActive
         ? `출근 시각을 ${label}로 변경했습니다.`
         : `${label}에 출근했습니다.`,
     );
@@ -263,13 +282,14 @@ export function App() {
   const handleClockOut = (customEndMillis?: number) => {
     const rawNow = Date.now();
     const targetEnd = customEndMillis ?? rawNow;
-    const requestedSession = state.activeSession;
+    const latest = currentState.current;
+    const requestedSession = latest.activeSession;
     if (!requestedSession) return;
     if (!Number.isFinite(targetEnd) || targetEnd > rawNow) {
       showToast('퇴근 시각은 현재 시각 이내로 선택해 주세요.');
       return;
     }
-    const roundedEnd = snapClockOutMillis(targetEnd, state.settings.clockOutUnitMinutes);
+    const roundedEnd = snapClockOutMillis(targetEnd, latest.settings.clockOutUnitMinutes);
     if (roundedEnd <= 0 || requestedSession.recognizedStartEpochMillis - roundedEnd > 86_400_000) {
       showToast('퇴근 시각이 출근 시각과 너무 멀어요.');
       return;
@@ -379,8 +399,10 @@ export function App() {
       const original = editing ? prev.records.find((r) => r.id === record.id) : undefined;
       const timesChanged = !original || original.recognizedStartEpochMillis !== record.recognizedStartEpochMillis
         || original.endEpochMillis !== record.endEpochMillis;
+      const activeEndBound = Math.max(Date.now(), prev.activeSession?.recognizedStartEpochMillis ?? 0);
       if (timesChanged && prev.activeSession && record.recognizedStartEpochMillis < record.endEpochMillis
-        && prev.activeSession.recognizedStartEpochMillis < record.endEpochMillis) {
+        && prev.activeSession.recognizedStartEpochMillis < record.endEpochMillis
+        && record.recognizedStartEpochMillis < activeEndBound) {
         refusal = '진행 중인 근무와 시간이 겹쳐요. 퇴근 후 다시 확인해 주세요.';
         return prev;
       }
@@ -452,11 +474,20 @@ export function App() {
   };
 
   const handleImportState = (nextState: AppStateSnapshot) => {
+    try {
+      window.localStorage.removeItem(WIZARD_DRAFT_KEY);
+    } catch {
+      // ignore storage errors
+    }
     commit(() => nextState);
   };
 
   const handleResetAll = () => {
-    window.localStorage.removeItem(WIZARD_DRAFT_KEY);
+    try {
+      window.localStorage.removeItem(WIZARD_DRAFT_KEY);
+    } catch {
+      // ignore storage errors
+    }
     commit(() => createInitialAppState());
   };
 

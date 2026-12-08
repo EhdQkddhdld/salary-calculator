@@ -1,3 +1,4 @@
+import { lookupNtsBaseTax } from './ntsTaxTable';
 import {
   type BillingPeriod,
   type DailyPaySummary,
@@ -75,7 +76,7 @@ export function isWeekend(dateStr: string): boolean {
 
 export function floorToTen(amount: number): number {
   if (amount <= 0) return 0;
-  return Math.floor(amount / 10) * 10;
+  return Math.floor((amount + 1e-6) / 10) * 10;
 }
 
 /**
@@ -124,96 +125,27 @@ export function calculateNtsSimplifiedIncomeTax(
   const pct = clamp(Math.trunc(withholdingPercent), 80, 120);
   const cal = clamp(calibrationFactor, 0.5, 1.5);
 
-  let midMonthly: number;
-  if (monthlyTaxableWon < 1_500_000) {
-    midMonthly = Math.floor(monthlyTaxableWon / 5_000) * 5_000 + 2_500;
-  } else if (monthlyTaxableWon < 3_000_000) {
-    midMonthly = Math.floor(monthlyTaxableWon / 10_000) * 10_000 + 5_000;
-  } else if (monthlyTaxableWon < 10_000_000) {
-    midMonthly = Math.floor(monthlyTaxableWon / 20_000) * 20_000 + 10_000;
+  let monthlyTax: number;
+  if (monthlyTaxableWon > 10_000_000) {
+    const baseAt10M = lookupNtsBaseTax(10_000_000, deps);
+    let overTax: number;
+    if (monthlyTaxableWon <= 14_000_000) {
+      overTax = (monthlyTaxableWon - 10_000_000) * 0.98 * 0.35 + 25_000;
+    } else if (monthlyTaxableWon <= 28_000_000) {
+      overTax = 1_397_000 + (monthlyTaxableWon - 14_000_000) * 0.98 * 0.38;
+    } else if (monthlyTaxableWon <= 30_000_000) {
+      overTax = 6_610_600 + (monthlyTaxableWon - 28_000_000) * 0.98 * 0.4;
+    } else if (monthlyTaxableWon <= 45_000_000) {
+      overTax = 7_394_600 + (monthlyTaxableWon - 30_000_000) * 0.4;
+    } else if (monthlyTaxableWon <= 87_000_000) {
+      overTax = 13_394_600 + (monthlyTaxableWon - 45_000_000) * 0.42;
+    } else {
+      overTax = 31_034_600 + (monthlyTaxableWon - 87_000_000) * 0.45;
+    }
+    monthlyTax = baseAt10M + overTax;
   } else {
-    midMonthly = monthlyTaxableWon;
+    monthlyTax = lookupNtsBaseTax(monthlyTaxableWon, deps);
   }
-  const annual = midMonthly * 12.0;
-
-  let earnedDedRaw: number;
-  if (annual <= 5_000_000) {
-    earnedDedRaw = annual * 0.7;
-  } else if (annual <= 15_000_000) {
-    earnedDedRaw = 3_500_000 + (annual - 5_000_000) * 0.4;
-  } else if (annual <= 45_000_000) {
-    earnedDedRaw = 7_500_000 + (annual - 15_000_000) * 0.15;
-  } else if (annual <= 100_000_000) {
-    earnedDedRaw = 12_000_000 + (annual - 45_000_000) * 0.05;
-  } else {
-    earnedDedRaw = 14_750_000 + (annual - 100_000_000) * 0.02;
-  }
-  const earnedDed = Math.min(earnedDedRaw, 20_000_000);
-  const earnedIncome = annual - earnedDed;
-
-  const basicDed = deps * 1_500_000;
-
-  const pensionBase = clamp(midMonthly, 390_000, 6_170_000);
-  const pensionDed = Math.floor((pensionBase * 0.045) / 10.0) * 10.0 * 12.0;
-
-  const over40m = Math.max(0, annual - 40_000_000);
-  let specialDed: number;
-  if (annual <= 30_000_000) {
-    if (deps === 1) specialDed = 3_100_000 + annual * 0.04;
-    else if (deps === 2) specialDed = 3_600_000 + annual * 0.04;
-    else specialDed = 5_000_000 + annual * 0.07;
-  } else if (annual <= 45_000_000) {
-    const over30m = annual - 30_000_000;
-    if (deps === 1) specialDed = 3_100_000 + annual * 0.04 - over30m * 0.05;
-    else if (deps === 2) specialDed = 3_600_000 + annual * 0.04 - over30m * 0.05;
-    else specialDed = 5_000_000 + annual * 0.07 - over30m * 0.05 + over40m * 0.04;
-  } else if (annual <= 70_000_000) {
-    if (deps === 1) specialDed = 3_100_000 + annual * 0.015;
-    else if (deps === 2) specialDed = 3_600_000 + annual * 0.02;
-    else specialDed = 5_000_000 + annual * 0.05 + over40m * 0.04;
-  } else {
-    if (deps === 1) specialDed = 3_100_000 + annual * 0.005;
-    else if (deps === 2) specialDed = 3_600_000 + annual * 0.01;
-    else specialDed = 5_000_000 + annual * 0.03 + over40m * 0.04;
-  }
-
-  const taxBase = Math.max(0, earnedIncome - basicDed - pensionDed - specialDed);
-
-  let calcTax: number;
-  if (taxBase <= 14_000_000) {
-    calcTax = taxBase * 0.06;
-  } else if (taxBase <= 50_000_000) {
-    calcTax = 840_000 + (taxBase - 14_000_000) * 0.15;
-  } else if (taxBase <= 88_000_000) {
-    calcTax = 6_240_000 + (taxBase - 50_000_000) * 0.24;
-  } else if (taxBase <= 150_000_000) {
-    calcTax = 15_360_000 + (taxBase - 88_000_000) * 0.35;
-  } else if (taxBase <= 300_000_000) {
-    calcTax = 37_060_000 + (taxBase - 150_000_000) * 0.38;
-  } else if (taxBase <= 500_000_000) {
-    calcTax = 94_060_000 + (taxBase - 300_000_000) * 0.4;
-  } else if (taxBase <= 1_000_000_000) {
-    calcTax = 174_060_000 + (taxBase - 500_000_000) * 0.42;
-  } else {
-    calcTax = 384_060_000 + (taxBase - 1_000_000_000) * 0.45;
-  }
-
-  const rawCredit =
-    calcTax <= 1_300_000 ? calcTax * 0.55 : 715_000 + (calcTax - 1_300_000) * 0.3;
-
-  let creditLimit: number;
-  if (annual <= 33_000_000) {
-    creditLimit = 740_000;
-  } else if (annual <= 70_000_000) {
-    creditLimit = Math.max(660_000, 740_000 - (annual - 33_000_000) * 0.008);
-  } else if (annual <= 120_000_000) {
-    creditLimit = Math.max(500_000, 660_000 - (annual - 70_000_000) * 0.5);
-  } else {
-    creditLimit = Math.max(200_000, 500_000 - (annual - 120_000_000) * 0.5);
-  }
-  const taxCredit = Math.min(rawCredit, creditLimit);
-
-  let monthlyTax = Math.max(0, (calcTax - taxCredit) / 12.0);
 
   let childDed: number;
   if (children <= 0) childDed = 0;
@@ -223,7 +155,6 @@ export function calculateNtsSimplifiedIncomeTax(
 
   monthlyTax = Math.max(0, monthlyTax - childDed);
   monthlyTax *= (pct / 100.0) * cal;
-
   return floorToTen(monthlyTax);
 }
 
@@ -624,10 +555,18 @@ export function calculateShift(
   }
 
   let effectiveBreak: number;
-  if (rawMinutes <= breakMinutes) effectiveBreak = 0;
-  else if (rawMinutes < 240) effectiveBreak = 0;
-  else if (rawMinutes < 480) effectiveBreak = Math.min(breakMinutes, 30);
-  else effectiveBreak = breakMinutes;
+  if (breakMinutes <= 0) {
+    effectiveBreak = 0;
+  } else if (rawMinutes >= 240 && breakMinutes >= rawMinutes) {
+    effectiveBreak = rawMinutes;
+  } else if (rawMinutes < 240) {
+    effectiveBreak = 0;
+  } else if (rawMinutes < 480) {
+    effectiveBreak = Math.min(rawMinutes - 240, Math.min(breakMinutes, 30));
+  } else {
+    const firstTierBreak = Math.min(breakMinutes, 30);
+    effectiveBreak = Math.min(rawMinutes - 480 + firstTierBreak, breakMinutes);
+  }
 
   const startDateStr = localDateFromMillis(recognizedStartMillis);
   const regularStartMillis = localDateTimeToMillis(
@@ -870,7 +809,7 @@ export function calculateDailySummary(
   const earlyHours = breakdowns.reduce((sum, b) => sum + b.earlyOvertimeHours, 0);
   const otHours = breakdowns.reduce((sum, b) => sum + b.weekdayOvertimeHours, 0);
   const holNightHours = breakdowns.reduce(
-    (sum, b) => sum + b.nightHolidayHours + b.holidayHours + b.holidayOvertimeHours,
+    (sum, b) => sum + b.holidayHours + b.holidayOvertimeHours,
     0,
   );
   const extraPay = floorToTen(breakdowns.reduce((sum, b) => sum + b.totalExtraPay, 0));
@@ -988,7 +927,7 @@ export function calculatePeriodSummary(
     nightHolidayHours * settings.hourlyWage * settings.nightAddMultiplier;
   const overtimePay = floorToTen(rawOvertimePay);
   const holidayAndNightPay = floorToTen(rawHolidayAndNightPay);
-  const totalExtraPay = floorToTen(rawOvertimePay + rawHolidayAndNightPay);
+  const totalExtraPay = overtimePay + holidayAndNightPay;
 
   const periodAdjustments = adjustments.filter((a) => a.periodKey === period.key);
   const taxableBonuses = periodAdjustments
@@ -1012,10 +951,11 @@ export function calculatePeriodSummary(
   if (settings.useAutoInsurance) {
     const insBase = Math.max(0, fixedBaseTotal - settings.nonTaxableMonthly);
     if (insBase > 0) {
-      const pensionBase = clamp(insBase, 390_000, 6_170_000);
-      pension = floorToTen(pensionBase * 0.045);
-      healthBase = floorToTen(insBase * 0.03545);
-      healthLtc = floorToTen(healthBase * 0.1295);
+      // 2026년 4대보험 요율 (국민연금 4.75%·하한41만/상한659만 천원절사, 건보 3.595%·상하한, 장기요양 13.14%)
+      const pensionBase = Math.floor(clamp(insBase, 410_000, 6_590_000) / 1_000) * 1_000;
+      pension = floorToTen(pensionBase * 0.0475);
+      healthBase = clamp(floorToTen(insBase * 0.03595), 10_080, 4_591_740);
+      healthLtc = floorToTen(healthBase * 0.1314);
     } else {
       pension = 0;
       healthBase = 0;
@@ -1069,6 +1009,7 @@ export function calculatePeriodSummary(
     bonusAndExtraAllowance,
     extraDeduction,
     grossPay,
+    taxableGross,
     incomeTax,
     localIncomeTax,
     healthInsuranceBase: healthBase,

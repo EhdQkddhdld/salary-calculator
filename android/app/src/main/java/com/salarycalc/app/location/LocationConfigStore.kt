@@ -89,18 +89,19 @@ class LocationConfigStore(private val context: Context) {
         Unit
     }
 
-    fun notificationText(): JSONObject =
+    fun notificationText(): JSONObject = runCatching {
         JSONObject(prefs.getString("attendance_notification_text", "{}") ?: "{}")
+    }.getOrElse { JSONObject() }
 
-    fun saveNotificationText(json: String): Boolean {
+    fun saveNotificationText(json: String): Boolean = runCatching {
         val input = JSONObject(json)
         val text = JSONObject()
         for (key in listOf("inTitle", "inBody", "outTitle", "outBody")) {
             val limit = if (key.endsWith("Title")) 80 else 240
-            text.put(key, input.getString(key).trim().take(limit))
+            text.put(key, input.optString(key, "").trim().take(limit))
         }
-        return prefs.edit().putString("attendance_notification_text", text.toString()).commit()
-    }
+        prefs.edit().putString("attendance_notification_text", text.toString()).commit()
+    }.getOrDefault(false)
 
     fun markEventTimestamp(nowMillis: Long = System.currentTimeMillis()) = synchronized(clockOutPromptLock) {
         save(load().copy(lastEventEpochMillis = nowMillis))
@@ -110,7 +111,7 @@ class LocationConfigStore(private val context: Context) {
         prefs.getInt("geofence_registered_version", 0) == BuildConfig.VERSION_CODE
 
     fun invalidateGeofenceRegistration() {
-        prefs.edit().remove("geofence_registered_version").apply()
+        prefs.edit().remove("geofence_registered_version").commit()
     }
 
     fun recordGeofenceRegistration(registered: Boolean, message: String) {
@@ -118,7 +119,7 @@ class LocationConfigStore(private val context: Context) {
             .putInt("geofence_registered_version", if (registered) BuildConfig.VERSION_CODE else 0)
             .putLong("geofence_registration_at", System.currentTimeMillis())
             .putString("geofence_registration_message", message)
-            .apply()
+            .commit()
     }
 
     fun recordGeofenceTransition(entered: Boolean, nowMillis: Long) = synchronized(clockOutPromptLock) {
@@ -126,7 +127,7 @@ class LocationConfigStore(private val context: Context) {
             .putString("geofence_transition", if (entered) "enter" else "exit")
             .putLong("geofence_transition_at", nowMillis)
             .remove(KEY_PENDING_CLOCK_OUT)
-            .apply()
+            .commit()
     }
 
     private fun lastExitMillis() =
@@ -187,7 +188,7 @@ class LocationConfigStore(private val context: Context) {
             .remove("geofence_registered_version")
             .putLong("geofence_error_at", System.currentTimeMillis())
             .putInt("geofence_error_code", errorCode)
-            .apply()
+            .commit()
     }
 
     fun hasFineLocationPermission(): Boolean {

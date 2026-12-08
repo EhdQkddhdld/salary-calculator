@@ -71,7 +71,7 @@ internal object AttendanceNotificationHistory {
     private fun read(file: AtomicFile): List<AttendanceNotificationEntry> {
         val raw = try {
             file.readFully().toString(Charsets.UTF_8)
-        } catch (_: FileNotFoundException) {
+        } catch (_: Exception) {
             return emptyList()
         }
         return AttendanceNotificationHistoryCodec.decode(raw)

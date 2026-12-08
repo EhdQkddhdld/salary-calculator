@@ -1,5 +1,5 @@
 const CACHE_PREFIX = 'salary-calc-pwa-';
-const CACHE_NAME = `${CACHE_PREFIX}v2.3.4`;
+const CACHE_NAME = `${CACHE_PREFIX}v2.4.0`;
 const PRECACHE_URLS = ['./', './index.html', './manifest.webmanifest', './icons/icon.svg', './icons/icon-192.png'];
 
 self.addEventListener('install', (event) => {
@@ -30,8 +30,10 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(
       fetch(new Request(request, { cache: 'no-cache' }))
         .then((res) => {
-          const clone = res.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(request, clone));
+          if (res.ok) {
+            const clone = res.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(request, clone));
+          }
           return res;
         })
         .catch(() => caches.match(request).then((hit) => hit || caches.match('./index.html')))

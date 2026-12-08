@@ -90,8 +90,10 @@ class SalaryJsBridge(
 
     @JavascriptInterface
     fun setPayDisplayAfterTax(afterTax: Boolean): Boolean {
-        return context.getSharedPreferences(UI_PREFS, Context.MODE_PRIVATE)
+        val ok = context.getSharedPreferences(UI_PREFS, Context.MODE_PRIVATE)
             .edit().putString(PAY_DISPLAY_AFTER_TAX, afterTax.toString()).commit()
+        if (ok) SlimBarWidgetProvider.refreshAllWidgets(context)
+        return ok
     }
 
     @JavascriptInterface
@@ -101,10 +103,12 @@ class SalaryJsBridge(
 
     @JavascriptInterface
     fun shareBackupJson(json: String, filename: String): Boolean {
+        if (json.length > 5_000_000) return false
         return try {
             val safeName =
                 filename.replace(Regex("[^a-zA-Z0-9._-]"), "_").ifBlank { "salary_backup.json" }
             val dir = File(context.cacheDir, "backups").apply { mkdirs() }
+            dir.listFiles()?.sortedByDescending { it.lastModified() }?.drop(2)?.forEach { it.delete() }
             val outFile = File(dir, safeName)
             outFile.writeText(json, Charsets.UTF_8)
 
@@ -117,6 +121,7 @@ class SalaryJsBridge(
                 type = "application/json"
                 putExtra(Intent.EXTRA_STREAM, uri)
                 putExtra(Intent.EXTRA_SUBJECT, safeName)
+                clipData = android.content.ClipData.newRawUri(safeName, uri)
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
             onShareIntent(Intent.createChooser(shareIntent, "월급 계산기 백업 저장 / 공유"))
@@ -145,11 +150,16 @@ class SalaryJsBridge(
             val obj = JSONObject(json)
             val store = LocationConfigStore(context)
             val prev = store.load()
+            val rawLat = obj.optDouble("latitude", prev.latitude)
+            val rawLng = obj.optDouble("longitude", prev.longitude)
+            if (!rawLat.isFinite() || rawLat !in -90.0..90.0 || !rawLng.isFinite() || rawLng !in -180.0..180.0) {
+                return false
+            }
             val next = LocationConfig(
                 enabled = obj.optBoolean("enabled", prev.enabled),
                 mode = obj.optString("mode", prev.mode),
-                latitude = obj.optDouble("latitude", prev.latitude),
-                longitude = obj.optDouble("longitude", prev.longitude),
+                latitude = rawLat,
+                longitude = rawLng,
                 radiusMeters = obj.optInt("radiusMeters", prev.radiusMeters).coerceIn(50, 1000),
                 clockInUnitMinutes = obj.optInt("clockInUnitMinutes", prev.clockInUnitMinutes).coerceIn(5, 60),
                 clockOutUnitMinutes = obj.optInt("clockOutUnitMinutes", prev.clockOutUnitMinutes).coerceIn(5, 60),

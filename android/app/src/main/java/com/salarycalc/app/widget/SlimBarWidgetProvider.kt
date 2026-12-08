@@ -82,7 +82,10 @@ class SlimBarWidgetProvider : AppWidgetProvider() {
             // Old widgets/notifications do not carry a rendered action or session. A legacy
             // click can refresh the controls after upgrading, but may not change attendance.
             ACTION_TOGGLE_WORK -> refreshAllWidgets(context)
-            ACTION_REFRESH_WIDGET -> {
+            ACTION_REFRESH_WIDGET,
+            Intent.ACTION_DATE_CHANGED,
+            Intent.ACTION_TIME_CHANGED,
+            Intent.ACTION_TIMEZONE_CHANGED -> {
                 refreshAllWidgets(context)
             }
         }
@@ -111,8 +114,8 @@ class SlimBarWidgetProvider : AppWidgetProvider() {
             }
         }
 
-        /** 앱 아이콘을 넣어도 누적 금액이 남는 폭(dp). */
-        private const val NOTIFICATION_STYLE_MIN_WIDTH_DP = 318f
+        /** 표준 알림형 캡슐 레이아웃 최소 폭(dp). */
+        private const val NORMAL_STYLE_MIN_WIDTH_DP = 318f
 
         private fun updateWidget(
             context: Context,
@@ -124,7 +127,7 @@ class SlimBarWidgetProvider : AppWidgetProvider() {
                 RemoteViews(
                     mapOf(
                         SizeF(200f, 40f) to buildViews(context, snap, R.layout.widget_slim_bar_compact),
-                        SizeF(NOTIFICATION_STYLE_MIN_WIDTH_DP, 40f) to buildViews(context, snap, R.layout.widget_slim_bar),
+                        SizeF(NORMAL_STYLE_MIN_WIDTH_DP, 40f) to buildViews(context, snap, R.layout.widget_slim_bar),
                         SizeF(440f, 60f) to buildViews(context, snap, R.layout.widget_slim_bar_wide)
                     )
                 )
@@ -135,7 +138,7 @@ class SlimBarWidgetProvider : AppWidgetProvider() {
                     .getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT)
                 val layout = when {
                     width >= 440 && height >= 60 -> R.layout.widget_slim_bar_wide
-                    width >= NOTIFICATION_STYLE_MIN_WIDTH_DP -> R.layout.widget_slim_bar
+                    width >= NORMAL_STYLE_MIN_WIDTH_DP -> R.layout.widget_slim_bar
                     else -> R.layout.widget_slim_bar_compact
                 }
                 buildViews(context, snap, layout)
@@ -152,10 +155,9 @@ class SlimBarWidgetProvider : AppWidgetProvider() {
                 context.packageName,
                 layout
             )
-            views.setOnClickPendingIntent(
-                R.id.slim_body_area,
-                WidgetDataHelper.openAppPendingIntent(context, 2230)
-            )
+            val openAppIntent = WidgetDataHelper.openAppPendingIntent(context, 2230)
+            views.setOnClickPendingIntent(R.id.slim_body_area, openAppIntent)
+            views.setOnClickPendingIntent(R.id.slim_timer_area, openAppIntent)
             views.setOnClickPendingIntent(
                 R.id.slim_refresh_btn,
                 WidgetDataHelper.refreshPendingIntent(context, 2231)
@@ -166,10 +168,14 @@ class SlimBarWidgetProvider : AppWidgetProvider() {
                 WidgetDataHelper.attendanceActionPendingIntent(context, 2232, snap.active?.rawStartEpochMillis)
             )
 
-            val today = "${WidgetDataHelper.wonFormat.format(snap.todayNetWon)}원"
+            val todayWon = if (snap.showAfterTax) snap.todayNetWon else snap.todayGrossWon
+            val accruedWon = if (snap.showAfterTax) snap.accruedNetPay else snap.accruedGrossPay
+            val modeLabel = if (snap.showAfterTax) "세후" else "세전"
+            val today = "${WidgetDataHelper.formatWon(todayWon)}원"
             views.setTextViewText(R.id.slim_amount, today)
-            views.setContentDescription(R.id.slim_amount, "오늘 세후 급여 $today")
-            val accrued = "누적 ${WidgetDataHelper.wonFormat.format(snap.accruedNetPay)}원"
+            views.setContentDescription(R.id.slim_amount, "오늘 $modeLabel 급여 $today")
+            val accruedPrefix = if (snap.showAfterTax) "누적" else "세전 누적"
+            val accrued = "$accruedPrefix ${WidgetDataHelper.formatWon(accruedWon)}원"
             views.setTextViewText(R.id.slim_sub, accrued)
             views.setContentDescription(R.id.slim_sub, accrued)
             views.setProgressBar(R.id.slim_tax_bar, 100, snap.netPct, false)
@@ -195,11 +201,14 @@ class SlimBarWidgetProvider : AppWidgetProvider() {
             }
             views.setTextViewText(R.id.slim_status_badge, badge)
             views.setContentDescription(R.id.slim_status_badge, status)
-            views.setTextColor(R.id.slim_status_badge, if (working) 0xFFDCFCE7.toInt() else 0xFFD1D5DB.toInt())
-            views.setInt(
-                R.id.slim_status_badge, "setBackgroundResource",
-                if (working) R.drawable.widget_badge_working else R.drawable.widget_badge_idle
-            )
+            val (badgeTextColor, badgeBgRes) = when {
+                !working -> 0xFFE2E8F0.toInt() to R.drawable.widget_badge_idle
+                !started -> 0xFFFEF08A.toInt() to R.drawable.widget_badge_pending
+                active?.isHoliday == true -> 0xFFF3E8FF.toInt() to R.drawable.widget_badge_holiday
+                else -> 0xFFDCFCE7.toInt() to R.drawable.widget_badge_working
+            }
+            views.setTextColor(R.id.slim_status_badge, badgeTextColor)
+            views.setInt(R.id.slim_status_badge, "setBackgroundResource", badgeBgRes)
             views.setTextViewText(R.id.slim_action_button, if (working) "퇴근" else "출근")
             views.setInt(
                 R.id.slim_action_button, "setBackgroundResource",

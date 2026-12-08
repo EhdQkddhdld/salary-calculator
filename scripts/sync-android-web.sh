@@ -1,14 +1,26 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
+cd "$ROOT_DIR/web"
+npm run typecheck
+npm test
+npm run build
 
-echo "[1/2] Building web PWA..."
-(cd "$ROOT_DIR/web" && npm run build)
+TARGET_DIR="$ROOT_DIR/android/app/src/main/assets/web"
+rm -rf "$TARGET_DIR"
+mkdir -p "$TARGET_DIR"
+cp -R "$ROOT_DIR/web/dist/." "$TARGET_DIR/"
 
-echo "[2/2] Syncing web/dist -> android/app/src/main/assets/web..."
-rm -rf "$ROOT_DIR/android/app/src/main/assets/web"
-mkdir -p "$ROOT_DIR/android/app/src/main/assets/web"
-cp -r "$ROOT_DIR/web/dist/"* "$ROOT_DIR/android/app/src/main/assets/web/"
+if [ "${FIXED_BUNDLE:-false}" = "true" ]; then
+  python3 - "$TARGET_DIR/index.html" << 'PY'
+import re, sys
+from pathlib import Path
+p = Path(sys.argv[1])
+html = p.read_text(encoding='utf-8')
+html = re.sub(r'<link[^>]+cdn\.jsdelivr\.net[^>]*>\s*', '', html)
+p.write_text(html, encoding='utf-8')
+PY
+fi
 
-echo "Done! Offline fallback bundle synced."
+echo "Synced web/dist -> $TARGET_DIR"

@@ -211,6 +211,7 @@ data class PeriodSummary(
     val bonusAndExtraAllowance: Long,
     val extraDeduction: Long,
     val grossPay: Long,
+    val taxableGross: Long = grossPay,
     val incomeTax: Long,
     val localIncomeTax: Long,
     val healthInsuranceBase: Long,

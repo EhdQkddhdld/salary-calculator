@@ -20,11 +20,17 @@ class GeofenceBroadcastReceiver : BroadcastReceiver() {
             ACTION_GEOFENCE_EVENT -> handleGeofenceEvent(context, intent)
             ACTION_LOC_CLOCK_IN -> {
                 val repo = SalaryRepository(context)
-                if (repo.loadActiveSession() == null) {
+                val nowMillis = System.currentTimeMillis()
+                val rawMillis = intent.getLongExtra(EXTRA_TIME_MILLIS, nowMillis)
+                if (repo.loadActiveSession() == null &&
+                    rawMillis > 0L &&
+                    kotlin.math.abs(nowMillis - rawMillis) <= 86_400_000L
+                ) {
                     val config = LocationConfigStore(context).load()
                     val settings = repo.loadSettings()
-                    val rawMillis = intent.getLongExtra(EXTRA_TIME_MILLIS, System.currentTimeMillis())
-                    val isHoliday = SalaryCalculator.isWeekend(LocalDate.now())
+                    val arrivalDate = java.time.Instant.ofEpochMilli(rawMillis)
+                        .atZone(java.time.ZoneId.systemDefault()).toLocalDate()
+                    val isHoliday = SalaryCalculator.isWeekend(arrivalDate)
                     val snapped = SalaryCalculator.snapClockInWithUnit(
                         rawMillis,
                         isHoliday,
@@ -137,10 +143,10 @@ class GeofenceBroadcastReceiver : BroadcastReceiver() {
                 }
             }
             Geofence.GEOFENCE_TRANSITION_EXIT -> {
+                if (config.skipLunchExit && isLunchWindow(nowMillis)) return
                 store.recordGeofenceTransition(entered = false, nowMillis = nowMillis)
                 LocationNotificationHelper.cancelActiveClockOutPrompt(context)
                 if (active == null) return
-                if (config.skipLunchExit && isLunchWindow(nowMillis)) return
 
                 val (earlierSlot, nearSlot) = SalaryCalculator.computeExitQuarterOptions(
                     nowMillis,

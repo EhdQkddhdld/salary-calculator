@@ -114,7 +114,8 @@ describe('wizard figures and payslip evidence', () => {
     expect(html).not.toMatch(/<details[^>]+\sopen(?:\s|=|>)/);
     expect(html).toContain('명세서로 정밀 검산');
     const detail = html.split('<details')[1].split('</details>')[0];
-    expect(detail.match(/<input type="text"/g)).toHaveLength(6);
+    const textInputs = [...detail.matchAll(/<input\b[^>]*>/g)].filter(([tag]) => /\stype="text"/.test(tag));
+    expect(textInputs).toHaveLength(6);
     expect(detail).toContain('지급총액 (원)');
     expect(detail).toContain('공제총액 (원)');
     expect(detail).toContain('연장수당 (원)');

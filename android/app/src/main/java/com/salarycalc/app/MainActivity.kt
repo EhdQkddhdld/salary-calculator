@@ -146,7 +146,15 @@ class MainActivity : ComponentActivity() {
                     context = this@MainActivity,
                     repository = repository,
                     onShareIntent = { shareIntent ->
-                        runOnUiThread { startActivity(shareIntent) }
+                        runOnUiThread {
+                            if (!isFinishing && !isDestroyed) {
+                                try {
+                                    startActivity(shareIntent)
+                                } catch (_: Exception) {
+                                    // ignore missing share target
+                                }
+                            }
+                        }
                     },
                     onRequestLocationPermissions = {
                         runOnUiThread { requestLocationPermissionFlow() }
@@ -162,6 +170,23 @@ class MainActivity : ComponentActivity() {
             )
 
             webViewClient = object : WebViewClient() {
+                override fun shouldOverrideUrlLoading(
+                    view: WebView?,
+                    request: WebResourceRequest?
+                ): Boolean {
+                    val uri = request?.url ?: return false
+                    val allowedHost = Uri.parse(BuildConfig.WEBAPP_URL).host
+                    if (uri.host == LOCAL_ASSET_HOST || (allowedHost != null && uri.host == allowedHost)) {
+                        return false
+                    }
+                    try {
+                        startActivity(Intent(Intent.ACTION_VIEW, uri))
+                    } catch (_: Exception) {
+                        // ignore
+                    }
+                    return true
+                }
+
                 override fun shouldInterceptRequest(
                     view: WebView,
                     request: WebResourceRequest
@@ -307,6 +332,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         isForeground = true
+        webView.onResume()
         SlimBarWidgetProvider.refreshAllWidgets(this)
         WorkplaceGeofenceManager.restoreGeofence(this) {
             if (!isDestroyed && pageReady) {
@@ -322,15 +348,20 @@ class MainActivity : ComponentActivity() {
 
     override fun onPause() {
         isForeground = false
+        webView.onPause()
         super.onPause()
     }
 
     override fun onDestroy() {
+        fileChooserCallback?.onReceiveValue(null)
+        fileChooserCallback = null
         try {
             unregisterReceiver(widgetStateReceiver)
         } catch (_: Exception) {
             // already unregistered
         }
+        webView.removeJavascriptInterface(SalaryJsBridge.JS_BRIDGE_NAME)
+        (webView.parent as? android.view.ViewGroup)?.removeView(webView)
         webView.destroy()
         super.onDestroy()
     }
@@ -388,19 +419,25 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun pushNativeStateToWebView() {
+        if (isDestroyed || isFinishing) return
         val stateJson = repository.exportFullStateJson()
         val quoted = JSONObject.quote(stateJson)
         val script = "window.__onNativeStateUpdated && window.__onNativeStateUpdated($quoted);"
         webView.post {
-            webView.evaluateJavascript(script, null)
+            if (!isDestroyed && !isFinishing) {
+                webView.evaluateJavascript(script, null)
+            }
         }
     }
 
     private fun pushLocationStatusToWebView(statusJson: String) {
+        if (isDestroyed || isFinishing) return
         val quoted = JSONObject.quote(statusJson)
         val script = "window.__onLocationStatusUpdated && window.__onLocationStatusUpdated($quoted);"
         webView.post {
-            webView.evaluateJavascript(script, null)
+            if (!isDestroyed && !isFinishing) {
+                webView.evaluateJavascript(script, null)
+            }
         }
     }
 

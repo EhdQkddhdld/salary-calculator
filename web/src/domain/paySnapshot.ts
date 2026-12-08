@@ -61,7 +61,7 @@ function settle(
   const gross = Math.floor(work.baseAccrued + work.extraAccrued + bonus);
   const ratio = gross > 0 ? gross / Math.max(reference.grossPay, gross) : 0;
   const incomeTax = floorToTen(reference.incomeTax * ratio);
-  const localIncomeTax = floorToTen(incomeTax * 0.1);
+  const localIncomeTax = floorToTen(reference.localIncomeTax * ratio);
   const healthBase = floorToTen(reference.healthInsuranceBase * ratio);
   const healthLtc = floorToTen(reference.healthInsuranceLongTerm * ratio);
   const nationalPension = floorToTen(reference.nationalPension * ratio);
@@ -71,7 +71,7 @@ function settle(
     + employmentInsurance + unionFee + extraDeduction;
   // Apply the period proportions before flooring the displayed total to one won.
   // The detail rows retain their legacy ten-won display, with the remainder disclosed.
-  const proportionalDeduction = (reference.incomeTax * 1.1 + reference.healthInsuranceBase +
+  const proportionalDeduction = (reference.incomeTax + reference.localIncomeTax + reference.healthInsuranceBase +
     reference.healthInsuranceLongTerm + reference.nationalPension + reference.unionFee) * ratio
     + gross * settings.employmentInsuranceRate + extraDeduction;
   const netPay = Math.max(0, Math.floor(gross - proportionalDeduction));

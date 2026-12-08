@@ -22,12 +22,14 @@ import kotlin.math.abs
 import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
-import kotlin.math.round
 import kotlin.math.roundToLong
 
 object SalaryCalculator {
 
-    private val zoneId: ZoneId = ZoneId.systemDefault()
+    private val zoneId: ZoneId
+        get() = ZoneId.systemDefault()
+
+    private fun roundHalfUp(value: Double): Double = floor(value + 0.5)
 
     fun isWeekend(date: LocalDate): Boolean {
         return date.dayOfWeek == DayOfWeek.SATURDAY || date.dayOfWeek == DayOfWeek.SUNDAY
@@ -42,9 +44,9 @@ object SalaryCalculator {
         nonTaxableMonthly: Long = 0L
     ): Pair<Long, Double> {
         val safeDiv = divisor.coerceIn(1, 24)
-        val monthlyBase = if (annualSalary > 0L) round(annualSalary.toDouble() / safeDiv).toLong() else 0L
+        val monthlyBase = if (annualSalary > 0L) roundHalfUp(annualSalary.toDouble() / safeDiv).toLong() else 0L
         val hourlyBase = max(0L, monthlyBase - nonTaxableMonthly)
-        val hourly = if (hourlyBase > 0L) round((hourlyBase / 209.0) * 100.0) / 100.0 else 0.0
+        val hourly = if (hourlyBase > 0L) roundHalfUp((hourlyBase / 209.0) * 100.0) / 100.0 else 0.0
         return monthlyBase to hourly
     }
 
@@ -58,7 +60,7 @@ object SalaryCalculator {
     ): Double {
         if (overtimePayWon <= 0L || overtimeHours <= 0.0 || multiplier <= 0.0) return 0.0
         val raw = overtimePayWon.toDouble() / overtimeHours / multiplier
-        return round(raw * 100.0) / 100.0
+        return roundHalfUp(raw * 100.0) / 100.0
     }
 
     /**
@@ -79,83 +81,20 @@ object SalaryCalculator {
         val pct = withholdingPercent.coerceIn(80, 120)
         val cal = calibrationFactor.coerceIn(0.5, 1.5)
 
-        val midMonthly: Double = when {
-            monthlyTaxableWon < 1_500_000L -> ((monthlyTaxableWon / 5_000L) * 5_000L + 2_500L).toDouble()
-            monthlyTaxableWon < 3_000_000L -> ((monthlyTaxableWon / 10_000L) * 10_000L + 5_000L).toDouble()
-            monthlyTaxableWon < 10_000_000L -> ((monthlyTaxableWon / 20_000L) * 20_000L + 10_000L).toDouble()
-            else -> monthlyTaxableWon.toDouble()
-        }
-        val annual = midMonthly * 12.0
-
-        val earnedDedRaw = when {
-            annual <= 5_000_000.0 -> annual * 0.70
-            annual <= 15_000_000.0 -> 3_500_000.0 + (annual - 5_000_000.0) * 0.40
-            annual <= 45_000_000.0 -> 7_500_000.0 + (annual - 15_000_000.0) * 0.15
-            annual <= 100_000_000.0 -> 12_000_000.0 + (annual - 45_000_000.0) * 0.05
-            else -> 14_750_000.0 + (annual - 100_000_000.0) * 0.02
-        }
-        val earnedDed = min(earnedDedRaw, 20_000_000.0)
-        val earnedIncome = annual - earnedDed
-
-        val basicDed = deps * 1_500_000.0
-
-        val pensionBase = midMonthly.coerceIn(390_000.0, 6_170_000.0)
-        val pensionDed = floor((pensionBase * 0.045) / 10.0) * 10.0 * 12.0
-
-        val over40m = max(0.0, annual - 40_000_000.0)
-        val specialDed = when {
-            annual <= 30_000_000.0 -> when (deps) {
-                1 -> 3_100_000.0 + annual * 0.04
-                2 -> 3_600_000.0 + annual * 0.04
-                else -> 5_000_000.0 + annual * 0.07
+        var monthlyTax: Double = if (monthlyTaxableWon > 10_000_000L) {
+            val baseAt10M = NtsTaxTable.lookupBaseTax(10_000_000L, deps).toDouble()
+            val overTax = when {
+                monthlyTaxableWon <= 14_000_000L -> (monthlyTaxableWon - 10_000_000L) * 0.98 * 0.35 + 25_000.0
+                monthlyTaxableWon <= 28_000_000L -> 1_397_000.0 + (monthlyTaxableWon - 14_000_000L) * 0.98 * 0.38
+                monthlyTaxableWon <= 30_000_000L -> 6_610_600.0 + (monthlyTaxableWon - 28_000_000L) * 0.98 * 0.40
+                monthlyTaxableWon <= 45_000_000L -> 7_394_600.0 + (monthlyTaxableWon - 30_000_000L) * 0.40
+                monthlyTaxableWon <= 87_000_000L -> 13_394_600.0 + (monthlyTaxableWon - 45_000_000L) * 0.42
+                else -> 31_034_600.0 + (monthlyTaxableWon - 87_000_000L) * 0.45
             }
-            annual <= 45_000_000.0 -> {
-                val over30m = annual - 30_000_000.0
-                when (deps) {
-                    1 -> 3_100_000.0 + annual * 0.04 - over30m * 0.05
-                    2 -> 3_600_000.0 + annual * 0.04 - over30m * 0.05
-                    else -> 5_000_000.0 + annual * 0.07 - over30m * 0.05 + over40m * 0.04
-                }
-            }
-            annual <= 70_000_000.0 -> when (deps) {
-                1 -> 3_100_000.0 + annual * 0.015
-                2 -> 3_600_000.0 + annual * 0.02
-                else -> 5_000_000.0 + annual * 0.05 + over40m * 0.04
-            }
-            else -> when (deps) {
-                1 -> 3_100_000.0 + annual * 0.005
-                2 -> 3_600_000.0 + annual * 0.01
-                else -> 5_000_000.0 + annual * 0.03 + over40m * 0.04
-            }
-        }
-
-        val taxBase = max(0.0, earnedIncome - basicDed - pensionDed - specialDed)
-
-        val calcTax = when {
-            taxBase <= 14_000_000.0 -> taxBase * 0.06
-            taxBase <= 50_000_000.0 -> 840_000.0 + (taxBase - 14_000_000.0) * 0.15
-            taxBase <= 88_000_000.0 -> 6_240_000.0 + (taxBase - 50_000_000.0) * 0.24
-            taxBase <= 150_000_000.0 -> 15_360_000.0 + (taxBase - 88_000_000.0) * 0.35
-            taxBase <= 300_000_000.0 -> 37_060_000.0 + (taxBase - 150_000_000.0) * 0.38
-            taxBase <= 500_000_000.0 -> 94_060_000.0 + (taxBase - 300_000_000.0) * 0.40
-            taxBase <= 1_000_000_000.0 -> 174_060_000.0 + (taxBase - 500_000_000.0) * 0.42
-            else -> 384_060_000.0 + (taxBase - 1_000_000_000.0) * 0.45
-        }
-
-        val rawCredit = if (calcTax <= 1_300_000.0) {
-            calcTax * 0.55
+            baseAt10M + overTax
         } else {
-            715_000.0 + (calcTax - 1_300_000.0) * 0.30
+            NtsTaxTable.lookupBaseTax(monthlyTaxableWon, deps).toDouble()
         }
-        val creditLimit = when {
-            annual <= 33_000_000.0 -> 740_000.0
-            annual <= 70_000_000.0 -> max(660_000.0, 740_000.0 - (annual - 33_000_000.0) * 0.008)
-            annual <= 120_000_000.0 -> max(500_000.0, 660_000.0 - (annual - 70_000_000.0) * 0.5)
-            else -> max(200_000.0, 500_000.0 - (annual - 120_000_000.0) * 0.5)
-        }
-        val taxCredit = min(rawCredit, creditLimit)
-
-        var monthlyTax = max(0.0, (calcTax - taxCredit) / 12.0)
 
         val childDed = when {
             children <= 0 -> 0.0
@@ -165,7 +104,6 @@ object SalaryCalculator {
         }
         monthlyTax = max(0.0, monthlyTax - childDed)
         monthlyTax *= (pct / 100.0) * cal
-
         return floorToTen(monthlyTax)
     }
 
@@ -180,7 +118,7 @@ object SalaryCalculator {
         val extraPay = input.overtimePay.coerceAtLeast(0L) + input.holidayPay.coerceAtLeast(0L) + input.nightPay.coerceAtLeast(0L)
         val safeDiv = input.annualDivisor.coerceIn(1, 24)
         val contractMonthlyBase = if (input.annualSalary > 0L) {
-            round(input.annualSalary.toDouble() / safeDiv).toLong()
+            roundHalfUp(input.annualSalary.toDouble() / safeDiv).toLong()
         } else 0L
 
         val finalBaseSalary: Long
@@ -239,11 +177,11 @@ object SalaryCalculator {
         val usedOvertimeReverseCalc: Boolean
         val derivedHourlyWage: Double
         if (extraPay > 0L && weightedExtraHours > 0.0) {
-            derivedHourlyWage = round((extraPay.toDouble() / weightedExtraHours) * 100.0) / 100.0
+            derivedHourlyWage = roundHalfUp((extraPay.toDouble() / weightedExtraHours) * 100.0) / 100.0
             usedOvertimeReverseCalc = true
         } else {
             val baseForHourly = max(0L, payslipFixedBase - input.nonTaxableMonthly)
-            derivedHourlyWage = if (baseForHourly > 0L) round((baseForHourly / 209.0) * 100.0) / 100.0 else 0.0
+            derivedHourlyWage = if (baseForHourly > 0L) roundHalfUp((baseForHourly / 209.0) * 100.0) / 100.0 else 0.0
             usedOvertimeReverseCalc = false
         }
 
@@ -257,7 +195,7 @@ object SalaryCalculator {
                 0.009
             } else {
                 val rawRate = (input.employmentInsurance.toDouble() / refTaxableGross.toDouble()).coerceIn(0.0, 0.05)
-                val rounded = round(rawRate * 100_000.0) / 100_000.0
+                val rounded = roundHalfUp(rawRate * 100_000.0) / 100_000.0
                 warnings.add("고용보험료가 표준 0.9%(${stdEmp}원)와 다릅니다. 월 비과세액이 있거나 요율이 다를 수 있어 감지된 비율(${String.format(Locale.US, "%.3f", rounded * 100)}%)로 반영했습니다.")
                 rounded
             }
@@ -283,7 +221,7 @@ object SalaryCalculator {
                 if (diff > 50L) {
                     val rawFactor = input.incomeTax.toDouble() / baseTaxAtMatched.toDouble()
                     if (rawFactor in 0.5..1.5) {
-                        calibrationFactor = round(rawFactor * 10_000.0) / 10_000.0
+                        calibrationFactor = roundHalfUp(rawFactor * 10_000.0) / 10_000.0
                     } else {
                         warnings.add("직전 소득세가 국세청 간이세액표 기준과 크게 다릅니다. 부양가족 수나 비과세액을 확인해 주세요.")
                     }
@@ -318,7 +256,7 @@ object SalaryCalculator {
             unionFee = input.unionFee.coerceAtLeast(0L),
             employmentInsuranceRate = detectedEmploymentRate,
             incomeTaxRate = if (refTaxableGross > 0L && input.incomeTax > 0L) {
-                round((input.incomeTax.toDouble() / refTaxableGross.toDouble()) * 1_000_000.0) / 1_000_000.0
+                roundHalfUp((input.incomeTax.toDouble() / refTaxableGross.toDouble()) * 1_000_000.0) / 1_000_000.0
             } else currentSettings.incomeTaxRate
         )
 
@@ -442,7 +380,7 @@ object SalaryCalculator {
      * 예: unit=30, 20:19 이탈 -> (19:30, 20:00)
      */
     fun computeExitQuarterOptions(exitMillis: Long, unitMinutes: Int = 15): Pair<Long, Long> {
-        val unit = unitMinutes.coerceIn(5, 60)
+        val unit = (if (unitMinutes <= 0) 15 else unitMinutes).coerceIn(5, 60)
         val zdt = Instant.ofEpochMilli(exitMillis).atZone(zoneId)
         val totalMin = zdt.hour * 60 + zdt.minute
         // Match the web app: subtract the local-clock remainder from the original
@@ -499,10 +437,14 @@ object SalaryCalculator {
         }
 
         val effectiveBreak = when {
-            rawMinutes <= breakMinutes -> 0
-            rawMinutes < 240 -> 0
-            rawMinutes < 480 -> min(breakMinutes, 30)
-            else -> breakMinutes
+            breakMinutes <= 0 -> 0.0
+            rawMinutes >= 240.0 && breakMinutes >= rawMinutes -> rawMinutes
+            rawMinutes < 240.0 -> 0.0
+            rawMinutes < 480.0 -> min(rawMinutes - 240.0, min(breakMinutes, 30).toDouble())
+            else -> {
+                val firstTierBreak = min(breakMinutes, 30).toDouble()
+                min(rawMinutes - 480.0 + firstTierBreak, breakMinutes.toDouble())
+            }
         }
 
         val startZdt = Instant.ofEpochMilli(recognizedStartMillis).atZone(zoneId)
@@ -712,7 +654,7 @@ object SalaryCalculator {
 
     fun floorToTen(amount: Double): Long {
         if (amount <= 0.0) return 0L
-        return (floor(amount / 10.0) * 10.0).toLong()
+        return floor((amount + 1e-6) / 10.0).toLong() * 10L
     }
 
     fun calculateDailySummary(
@@ -741,7 +683,7 @@ object SalaryCalculator {
         val workedHours = breakdowns.sumOf { it.totalWorkedHours }
         val earlyHours = breakdowns.sumOf { it.earlyOvertimeHours }
         val otHours = breakdowns.sumOf { it.weekdayOvertimeHours }
-        val holNightHours = breakdowns.sumOf { it.nightHolidayHours + it.holidayHours + it.holidayOvertimeHours }
+        val holNightHours = breakdowns.sumOf { it.holidayHours + it.holidayOvertimeHours }
         val extraPay = floorToTen(breakdowns.sumOf { it.totalExtraPay }.toDouble())
         val dayRegularHours = breakdowns.filter { it.regularHours > 0.0 }
             .maxOfOrNull { it.scheduledRegularHours } ?: 0.0
@@ -842,7 +784,7 @@ object SalaryCalculator {
             nightHolidayHours * settings.hourlyWage * settings.nightAddMultiplier
         val overtimePay = floorToTen(rawOvertimePay)
         val holidayAndNightPay = floorToTen(rawHolidayAndNightPay)
-        val totalExtraPay = floorToTen(rawOvertimePay + rawHolidayAndNightPay)
+        val totalExtraPay = overtimePay + holidayAndNightPay
 
         val periodAdjustments = adjustments.filter { it.periodKey == period.key }
         val taxableBonuses = periodAdjustments.filter { it.amount > 0L && it.isTaxable }.sumOf { it.amount }
@@ -859,10 +801,11 @@ object SalaryCalculator {
         if (settings.useAutoInsurance) {
             val insBase = max(0L, settings.fixedBaseTotal - settings.nonTaxableMonthly)
             if (insBase > 0L) {
-                val pensionBase = insBase.coerceIn(390_000L, 6_170_000L)
-                pension = floorToTen(pensionBase * 0.045)
-                healthBase = floorToTen(insBase * 0.03545)
-                healthLtc = floorToTen(healthBase * 0.1295)
+                // 2026년 4대보험 요율 (국민연금 4.75%·하한41만/상한659만 천원절사, 건보 3.595%·상하한, 장기요양 13.14%)
+                val pensionBase = (insBase.coerceIn(410_000L, 6_590_000L) / 1_000L) * 1_000L
+                pension = floorToTen(pensionBase * 0.0475)
+                healthBase = floorToTen(insBase * 0.03595).coerceIn(10_080L, 4_591_740L)
+                healthLtc = floorToTen(healthBase * 0.1314)
             } else {
                 pension = 0L
                 healthBase = 0L
@@ -917,6 +860,7 @@ object SalaryCalculator {
             bonusAndExtraAllowance = bonusAndExtraAllowance,
             extraDeduction = extraDeduction,
             grossPay = grossPay,
+            taxableGross = taxableGross,
             incomeTax = incomeTax,
             localIncomeTax = localIncomeTax,
             healthInsuranceBase = healthBase,
