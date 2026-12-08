@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Calculator, ChevronDown } from 'lucide-react';
+import { ChevronDown } from 'lucide-react';
 import { calculatePeriodSummary, deriveFromAnnualSalary, getBillingPeriod, localDateFromMillis } from '../domain/calculator';
-import { formatWon } from '../domain/formatters';
+import { formatWon, formatWonPlain } from '../domain/formatters';
 import type { SalarySettings } from '../domain/models';
 import { DecimalInput, MoneyInput } from './FormControls';
 import { PayDisplayToggle } from './PayDisplayToggle';
@@ -187,30 +187,23 @@ export function WizardView({
 
   return (
     <div className="space-y-4">
-      {/* 현재 적용 중인 급여 요약 */}
-      <section className="rounded-2xl bg-[#111827] p-4 ring-1 ring-white/8">
-        <div className="flex items-start justify-between gap-2">
-          <div>
-            <div className="text-xs font-medium text-slate-300">
-              현재 적용된 급여
-            </div>
-            <div className="mt-1 flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
-              <span className="tabular-nums text-base font-extrabold text-white">
-                {showAfterTax ? '월 예상 실수령' : '월 세전 고정급'} {formatWon(displayedMonthlyPay)}
-              </span>
-              <span className="tabular-nums text-xs font-semibold text-emerald-400">
-                시급 {displayedHourlyWage}
-              </span>
-            </div>
-          </div>
-
+      {/* 현재 적용 중인 급여: 주인공 금액 48px 800 (오른쪽 창 40px) */}
+      <section aria-label="현재 적용된 급여">
+        <div className="ds-rowflex">
+          <span className="ds-lbl">{showAfterTax ? '월 예상 실수령' : '월 세전 고정급'}</span>
           <PayDisplayToggle
             idPrefix="btn-wizard"
             showAfterTax={showAfterTax}
             onShowAfterTaxChange={onShowAfterTaxChange}
           />
         </div>
-        <p className="app-help mt-2">
+        <div id="wizard-current-pay" className="ds-hero ds-hero-48">
+          {formatWonPlain(displayedMonthlyPay)}<span className="ds-u">원</span>
+        </div>
+        <p className="ds-cap ds-tnum mt-2">
+          시급 {displayedHourlyWage} ({showAfterTax ? '세후' : '세전'}) · 현재 적용된 급여
+        </p>
+        <p className="ds-cap mt-1">
           연봉으로 예상액을 계산하고, 직전 명세서의 지급·공제·수당 금액으로 연봉과 일치하는지 대조한 뒤 저장할 수 있어요.
           입력 내용은 이 기기에 임시 저장돼요.
         </p>
@@ -254,18 +247,17 @@ export function WizardView({
             type="button"
             disabled={annualSalary <= 0}
             onClick={handleQuickEstimate}
-            className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-emerald-500 px-3 py-3 text-sm font-bold text-slate-950 hover:bg-emerald-400 disabled:cursor-not-allowed disabled:bg-slate-700 disabled:text-slate-200"
+            className="ds-btn disabled:cursor-not-allowed disabled:bg-slate-700 disabled:text-slate-200"
           >
-            <Calculator className="h-4 w-4" aria-hidden="true" />
             예상액 보기
           </button>
         </WizardCard>
 
         {renderReport()}
 
-        <details className="group rounded-2xl bg-[#111827] p-4 ring-1 ring-white/8">
-          <summary className="flex min-h-10 cursor-pointer list-none items-center justify-between gap-2 text-sm font-bold text-white [&::-webkit-details-marker]:hidden">
-            <span>명세서로 정밀 검산 <span className="ml-1 text-xs font-medium text-slate-300">선택</span></span>
+        <details className="group border-y border-[var(--line)]">
+          <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-2 text-base text-[var(--text)] [&::-webkit-details-marker]:hidden">
+            <span>명세서로 정밀 검산 <span className="ml-1 text-caption text-[var(--text2)]">선택</span></span>
             <ChevronDown className="h-4 w-4 shrink-0 text-slate-300 group-open:rotate-180" aria-hidden="true" />
           </summary>
           <div className="mt-3 space-y-3.5">
@@ -341,18 +333,14 @@ function DivisorChips({
   onSelectCustom: () => void;
 }) {
   return (
-    <div className="grid grid-cols-5 gap-1.5">
+    <div className="ds-chips">
       {[12, 13, 14, 16].map((div) => (
         <button
           key={div}
           type="button"
           onClick={() => onSelectFixed(div)}
           aria-pressed={!useCustomDivisor && annualDivisor === div}
-          className={`min-h-11 rounded-lg py-2 text-xs font-bold transition ${
-            !useCustomDivisor && annualDivisor === div
-              ? 'bg-sky-500/20 text-sky-300 ring-1 ring-sky-400/60'
-              : 'bg-[#0b1120] text-slate-400 ring-1 ring-white/8'
-          }`}
+          className="ds-chip !min-h-12"
         >
           {div}분할
         </button>
@@ -361,11 +349,7 @@ function DivisorChips({
         type="button"
         onClick={onSelectCustom}
         aria-pressed={useCustomDivisor}
-        className={`min-h-11 rounded-lg py-2 text-xs font-bold transition ${
-          useCustomDivisor
-            ? 'bg-sky-500/20 text-sky-300 ring-1 ring-sky-400/60'
-            : 'bg-[#0b1120] text-slate-400 ring-1 ring-white/8'
-        }`}
+        className="ds-chip !min-h-12"
       >
         직접
       </button>
@@ -425,37 +409,30 @@ function CalibrationReport({
 }) {
   const { settings } = result;
   return (
-    <section aria-labelledby="wizard-result-title" className="rounded-2xl bg-[#0a1f24] p-4 ring-1 ring-emerald-500/50">
-      <div className="flex items-center gap-2">
-        <Calculator className="h-5 w-5 text-sky-300" aria-hidden="true" />
-        <h3 id="wizard-result-title" className="text-sm font-bold text-emerald-300">연봉 기준 예상 급여</h3>
-      </div>
-      <p className="app-help mt-2">연봉과 분할 기준에 따른 추정치예요. 명세서 수치는 반영하지 않았어요.</p>
-      <div className="mt-3 space-y-2 text-xs">
+    <section aria-labelledby="wizard-result-title">
+      <h3 id="wizard-result-title" className="ds-cap">연봉 기준 예상 급여</h3>
+      <p className="ds-cap mt-1">연봉과 분할 기준에 따른 추정치예요. 명세서 수치는 반영하지 않았어요.</p>
+      <div className="mt-2">
         <ReportRow label="월 고정 기본임금" value={formatWon(result.monthlyGross)} bold />
         <ReportRow
           label="적용 시급 (세전)"
           value={`${settings.hourlyWage.toLocaleString('ko-KR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}원`}
           bold
-          valueClass="text-emerald-400"
         />
         <ReportRow
           label="  · 시급 산출 방식"
           value="표준 월 209h 기준"
         />
-        <ReportRow label="소득세 계산 기준" value={`${settings.taxWithholdingPercent}% (현재 설정)`} valueClass="text-sky-300" />
+        <ReportRow label="소득세 계산 기준" value={`${settings.taxWithholdingPercent}% (현재 설정)`} />
         <ReportRow
           label="고용보험 요율"
           value={`${(settings.employmentInsuranceRate * 100).toFixed(2)}%`}
         />
 
-        <div className="my-2 border-t border-emerald-900/60" />
-
         <ReportRow
           label={showAfterTax ? '월 예상 실수령' : '월 세전 예상액'}
           value={formatWon(showAfterTax ? result.monthlyNet : result.monthlyGross)}
           bold
-          valueClass="text-sky-300"
         />
       </div>
 
@@ -464,7 +441,7 @@ function CalibrationReport({
         id="btn-wizard-apply"
         type="button"
         onClick={onApply}
-        className="mt-4 w-full rounded-xl bg-emerald-500 py-3 text-sm font-bold text-slate-950 transition hover:bg-emerald-400"
+        className="ds-btn mt-4"
       >
         예상급여 저장하기
       </button>
@@ -612,16 +589,16 @@ function PayslipVerificationCard({
     check.impliedHours.holidayOvertime > 0;
 
   return (
-    <div className="space-y-2.5 rounded-xl bg-[#0b1120] p-3.5 text-xs ring-1 ring-white/10">
+    <div className="space-y-2.5 rounded-xl bg-[var(--surface)] p-3.5 text-xs ring-1 ring-white/10">
       <div className="flex items-center justify-between gap-2">
         <span className="font-bold text-slate-200">연봉 · 명세서 대조 결과</span>
         {check.status === 'match' && (
-          <span className="rounded-full bg-emerald-500/20 px-2.5 py-0.5 text-[11px] font-bold text-emerald-300">
+          <span className="rounded-full bg-emerald-500/20 px-2.5 py-0.5 text-caption font-bold text-emerald-300">
             연봉과 일치
           </span>
         )}
         {(check.status === 'higher' || check.status === 'lower') && (
-          <span className="rounded-full bg-amber-500/20 px-2.5 py-0.5 text-[11px] font-bold text-amber-300">
+          <span className="rounded-full bg-amber-500/20 px-2.5 py-0.5 text-caption font-bold text-amber-300">
             고정급 차이 있음
           </span>
         )}
@@ -723,10 +700,10 @@ function WizardCard({
   children: React.ReactNode;
 }) {
   return (
-    <section className="space-y-3 rounded-2xl bg-[#111827] p-4 ring-1 ring-white/8">
+    <section className="space-y-3">
       <div>
-        <h3 className="text-sm font-bold text-sky-300">{title}</h3>
-        <p className="app-help mt-1">{subtitle}</p>
+        <h3 className="ds-cap">{title}</h3>
+        <p className="ds-cap">{subtitle}</p>
       </div>
       {children}
     </section>
@@ -737,7 +714,7 @@ function ReportRow({
   label,
   value,
   bold = false,
-  valueClass = 'text-white',
+  valueClass = '',
 }: {
   label: string;
   value: string;
@@ -745,9 +722,9 @@ function ReportRow({
   valueClass?: string;
 }) {
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] items-baseline gap-2">
-      <span className={`app-wrap ${bold ? 'font-bold text-white' : 'text-slate-300'}`}>{label}</span>
-      <span className={`app-wrap text-right tabular-nums ${bold ? 'font-bold' : 'font-medium'} ${valueClass}`}>
+    <div className="ds-row">
+      <span className="app-wrap min-w-0">{label.trim()}</span>
+      <span className={`ds-v app-wrap text-right ${bold ? 'ds-amt' : ''} ${valueClass}`}>
         {value}
       </span>
     </div>

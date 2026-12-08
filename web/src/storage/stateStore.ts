@@ -51,6 +51,7 @@ export interface SalaryNativeBridgeApi {
   getPayDisplayAfterTax?(): string;
   setPayDisplayAfterTax?(afterTax: boolean): boolean;
   shareBackupJson?(json: string, filename: string): boolean;
+  shareText?(text: string, title: string): boolean;
   getAppInfo?(): string;
   getLocationConfig?(): string;
   saveLocationConfig?(json: string): boolean;

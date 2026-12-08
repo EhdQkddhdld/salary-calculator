@@ -249,10 +249,11 @@ export function SettingsView({
   const periodEndPreview = s.periodStartDay === 1 ? '말일' : `다음달 ${s.periodStartDay - 1}일`;
 
   return (
-    <div className="settings-view space-y-4">
+    <div className="settings-view space-y-6">
+      <h1 className="ds-title">설정</h1>
       <UsageGuide locationSupported={locationSupported} />
       {feedback && (
-        <div className="flex items-center gap-2 rounded-xl bg-emerald-500/20 px-3.5 py-2.5 text-xs font-semibold text-emerald-200 ring-1 ring-emerald-500/40">
+        <div className="flex items-center gap-2 rounded-xl bg-[var(--surface)] px-3.5 py-2.5 text-sm font-semibold text-[var(--accent)]">
           <Check className="h-4 w-4 shrink-0" />
           <span>{feedback}</span>
         </div>
@@ -267,14 +268,14 @@ export function SettingsView({
         {!locationSupported ? (
           <div
             id="location-disabled-notice"
-            className="rounded-xl bg-[#0b1120] p-3.5 ring-1 ring-white/8"
+            className="rounded-xl bg-[var(--surface)] p-3.5 ring-1 ring-white/8"
           >
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2 text-xs font-bold text-slate-200">
                 <MapPinOff className="h-4 w-4 text-slate-400" />
                 <span>자동 출퇴근 비활성화</span>
               </div>
-              <span className="rounded-md bg-slate-800 px-2 py-0.5 text-[11px] font-semibold text-slate-400">
+              <span className="rounded-md bg-slate-800 px-2 py-0.5 text-caption font-semibold text-slate-400">
                 Android 앱 전용
               </span>
             </div>
@@ -301,10 +302,10 @@ export function SettingsView({
               </div>
             )}
 
-            <div className="space-y-2 rounded-xl bg-[#0b1120] p-3 ring-1 ring-white/8">
+            <div className="space-y-2 rounded-xl bg-[var(--surface)] p-3 ring-1 ring-white/8">
               <h3 className="text-sm font-bold text-slate-100">1. 권한 허용</h3>
               <div className="flex items-center justify-between gap-2">
-                <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-bold">
+                <div className="flex flex-wrap items-center gap-1.5 text-caption font-bold">
                   <PermBadge label="정밀 위치" ok={locStatus.fineGranted} />
                   <PermBadge label="항상 허용" ok={locStatus.backgroundGranted} />
                   <PermBadge label="알림" ok={locStatus.notificationGranted} />
@@ -329,7 +330,7 @@ export function SettingsView({
             </div>
 
             {/* 회사 위치 등록 & 감지 반경 */}
-            <div className="space-y-2.5 rounded-xl bg-[#0b1120] p-3 ring-1 ring-white/8">
+            <div className="space-y-2.5 rounded-xl bg-[var(--surface)] p-3 ring-1 ring-white/8">
               <h3 className="text-sm font-bold text-slate-100">2. 회사 위치 등록</h3>
               <div className="flex items-start gap-2 text-xs">
                 <MapPin
@@ -361,7 +362,7 @@ export function SettingsView({
                 </span>
               </button>
 
-              <details className="rounded-lg bg-[#111827] px-3 py-2 text-xs text-slate-300">
+              <details className="rounded-lg bg-[var(--bg)] px-3 py-2 text-xs text-slate-300">
                 <summary className="cursor-pointer font-semibold">감지 범위 조정 · {locStatus.radiusMeters}m</summary>
                 <p className="app-help my-2">회사로 인식할 반경이에요. 필요한 경우에만 바꿔 주세요 (50~1000m).</p>
                 <div className="grid grid-cols-5 gap-1.5">
@@ -373,7 +374,7 @@ export function SettingsView({
                       className={`rounded-lg py-1.5 text-xs font-bold tabular-nums transition ${
                         locStatus.radiusMeters === r
                           ? 'bg-sky-500/20 text-sky-300 ring-1 ring-sky-400/60'
-                          : 'bg-[#111827] text-slate-400 ring-1 ring-white/8'
+                          : 'bg-[var(--bg)] text-slate-400 ring-1 ring-white/8'
                       }`}
                     >
                       {r}m
@@ -396,7 +397,7 @@ export function SettingsView({
                 </div>
               </details>
               {locStatus.hasWorkplace && (
-                <details className="rounded-lg bg-[#111827] px-3 py-2 text-xs text-slate-300">
+                <details className="rounded-lg bg-[var(--bg)] px-3 py-2 text-xs text-slate-300">
                   <summary className="cursor-pointer font-semibold">등록된 회사 위치 확인</summary>
                   <p className="mt-2 tabular-nums">
                     위도 {locStatus.latitude.toFixed(6)} · 경도 {locStatus.longitude.toFixed(6)}
@@ -453,7 +454,7 @@ export function SettingsView({
                       className={`location-mode-card rounded-xl p-2.5 text-left transition ${
                         active
                           ? 'bg-emerald-500/20 text-emerald-200 ring-1 ring-emerald-400/60'
-                          : 'bg-[#0b1120] text-slate-300 ring-1 ring-white/8'
+                          : 'bg-[var(--surface)] text-slate-300 ring-1 ring-white/8'
                       }`}
                     >
                       <span className="location-mode-title text-xs font-bold">{title}</span>
@@ -476,7 +477,7 @@ export function SettingsView({
               }}
             />
 
-            <div className="rounded-xl bg-[#0b1120] ring-1 ring-white/8">
+            <div className="rounded-xl bg-[var(--surface)] ring-1 ring-white/8">
               <ToggleSwitch
                 inList
                 label="근무 중 상시표시 알림창"
@@ -512,7 +513,7 @@ export function SettingsView({
               <span>퇴근 선택 알림 미리 테스트하기</span>
             </button>
 
-            <details className="group rounded-xl bg-[#0b1120] ring-1 ring-white/8">
+            <details className="group rounded-xl bg-[var(--surface)] ring-1 ring-white/8">
               <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 rounded-xl px-3 py-2.5 text-xs font-semibold text-slate-100 marker:content-none [&::-webkit-details-marker]:hidden">
                 <span className="app-wrap">알림 · 점심시간 세부 설정</span>
                 <ChevronDown aria-hidden="true" className="h-4 w-4 shrink-0 text-slate-400 transition-transform group-open:rotate-180" />
@@ -543,7 +544,7 @@ export function SettingsView({
             </details>
 
             {locStatus.geofenceRegistrationAt !== undefined && (
-              <details className="rounded-xl bg-[#0b1120] p-3 text-xs text-slate-300 ring-1 ring-white/8">
+              <details className="rounded-xl bg-[var(--surface)] p-3 text-xs text-slate-300 ring-1 ring-white/8">
                 <summary className="cursor-pointer font-semibold text-slate-100">위치 감지 기록</summary>
                 <dl className="mt-2 space-y-2">
                   <div>
@@ -617,11 +618,11 @@ export function SettingsView({
         />
 
         {/* 출근 체크 단위 + 수동/자동 퇴근 질문 단위 & 범위 */}
-        <div className="space-y-3 rounded-xl bg-[#0b1120] p-3 ring-1 ring-white/8">
+        <div className="space-y-3 rounded-xl bg-[var(--surface)] p-3 ring-1 ring-white/8">
           <div>
             <div className="flex items-center justify-between text-xs">
               <span className="font-semibold text-slate-200">출근 시간 올림 단위</span>
-              <span className="tabular-nums text-[11px] text-slate-400">
+              <span className="tabular-nums text-caption text-slate-400">
                 예: 07:01~07:{String(Math.min(59, s.clockInUnitMinutes)).padStart(2, '0')} →{' '}
                 {s.clockInUnitMinutes === 60
                   ? '08:00'
@@ -637,7 +638,7 @@ export function SettingsView({
                   className={`rounded-lg py-1.5 text-xs font-bold tabular-nums transition ${
                     s.clockInUnitMinutes === u
                       ? 'bg-emerald-500/20 text-emerald-300 ring-1 ring-emerald-400/60'
-                      : 'bg-[#111827] text-slate-400 ring-1 ring-white/8'
+                      : 'bg-[var(--bg)] text-slate-400 ring-1 ring-white/8'
                   }`}
                 >
                   {u}분
@@ -671,7 +672,7 @@ export function SettingsView({
                   className={`rounded-lg py-1.5 text-xs font-bold tabular-nums transition ${
                     s.clockOutUnitMinutes === u
                       ? 'bg-sky-500/20 text-sky-300 ring-1 ring-sky-400/60'
-                      : 'bg-[#111827] text-slate-400 ring-1 ring-white/8'
+                      : 'bg-[var(--bg)] text-slate-400 ring-1 ring-white/8'
                   }`}
                 >
                   {u}분
@@ -695,14 +696,14 @@ export function SettingsView({
                   className={`rounded-lg py-1.5 text-xs font-bold tabular-nums transition ${
                     s.clockOutRangeMinutes === r
                       ? 'bg-sky-500/20 text-sky-300 ring-1 ring-sky-400/60'
-                      : 'bg-[#111827] text-slate-400 ring-1 ring-white/8'
+                      : 'bg-[var(--bg)] text-slate-400 ring-1 ring-white/8'
                   }`}
                 >
                   {r}분
                 </button>
               ))}
             </div>
-            <div className="mt-2 rounded-lg bg-[#111827] px-2.5 py-1.5 tabular-nums text-[11px] text-slate-300">
+            <div className="mt-2 rounded-lg bg-[var(--bg)] px-2.5 py-1.5 tabular-nums text-caption text-slate-300">
               예시 (20:19 퇴근): <strong className="text-rose-300">{clockOutPreview}</strong> 먼저
               제시 → 펼치면 더 이전·직접 입력
             </div>
@@ -759,7 +760,7 @@ export function SettingsView({
           <p className="text-xs text-slate-300">
             하루 기준 실근무 <strong className="tabular-nums text-sky-300">{formatHours(getRegularHoursPerDay(s))}</strong>
           </p>
-          <section aria-labelledby="unpaid-break-settings-title" className="space-y-2.5 rounded-xl bg-[#0b1120] p-3 ring-1 ring-white/8">
+          <section aria-labelledby="unpaid-break-settings-title" className="space-y-2.5 rounded-xl bg-[var(--surface)] p-3 ring-1 ring-white/8">
             <div className="flex items-center justify-between gap-2">
               <h4 id="unpaid-break-settings-title" className="text-xs font-semibold text-slate-200">무급 휴게시간</h4>
               <span className="text-xs font-bold tabular-nums text-sky-300">
@@ -903,7 +904,7 @@ export function SettingsView({
                     className={`rounded-lg py-2 text-xs font-bold transition ${
                       s.taxWithholdingPercent === pct
                         ? 'bg-sky-500/20 text-sky-300 ring-1 ring-sky-400/60'
-                        : 'bg-[#0b1120] text-slate-400 ring-1 ring-white/8'
+                        : 'bg-[var(--surface)] text-slate-400 ring-1 ring-white/8'
                     }`}
                   >
                     {label}
@@ -943,7 +944,7 @@ export function SettingsView({
             </div>
 
             {Math.abs(s.taxCalibrationFactor - 1.0) >= 0.001 && (
-              <div className="flex items-center justify-between rounded-xl bg-[#0b1120] px-3 py-2 text-xs">
+              <div className="flex items-center justify-between rounded-xl bg-[var(--surface)] px-3 py-2 text-xs">
                 <span className="text-sky-300 tabular-nums">
                   명세서 기준 세금 미세 보정 적용 중 (×{s.taxCalibrationFactor.toFixed(4)})
                 </span>
@@ -1061,7 +1062,7 @@ export function SettingsView({
           <button
             type="button"
             onClick={handleCopyBackup}
-            className="flex items-center justify-center gap-1.5 rounded-xl bg-[#0b1120] py-2 text-xs font-semibold text-slate-300 ring-1 ring-white/8 hover:bg-slate-800"
+            className="flex items-center justify-center gap-1.5 rounded-xl bg-[var(--surface)] py-2 text-xs font-semibold text-slate-300 ring-1 ring-white/8 hover:bg-slate-800"
           >
             <Copy className="h-3.5 w-3.5" />
             <span>백업 텍스트 복사</span>
@@ -1069,7 +1070,7 @@ export function SettingsView({
           <button
             type="button"
             onClick={() => setShowPasteBox((v) => !v)}
-            className="flex items-center justify-center gap-1.5 rounded-xl bg-[#0b1120] py-2 text-xs font-semibold text-slate-300 ring-1 ring-white/8 hover:bg-slate-800"
+            className="flex items-center justify-center gap-1.5 rounded-xl bg-[var(--surface)] py-2 text-xs font-semibold text-slate-300 ring-1 ring-white/8 hover:bg-slate-800"
           >
             <span>텍스트 붙여넣기 복원</span>
           </button>
@@ -1082,7 +1083,7 @@ export function SettingsView({
               value={pasteJson}
               onChange={(e) => setPasteJson(e.target.value)}
               placeholder='복사한 백업 텍스트를 여기에 붙여넣으세요'
-              className="w-full rounded-xl bg-[#0b1120] p-2.5 font-mono text-xs text-slate-200 ring-1 ring-white/10"
+              className="w-full rounded-xl bg-[var(--surface)] p-2.5 font-mono text-xs text-slate-200 ring-1 ring-white/10"
             />
             <button
               type="button"
@@ -1105,7 +1106,7 @@ export function SettingsView({
         <button
           type="button"
           onClick={() => setShowResetConfirm(true)}
-          className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-rose-500/10 py-2.5 text-xs font-bold text-rose-300 ring-1 ring-rose-500/30 hover:bg-rose-500/20"
+          className="flex min-h-12 w-full items-center justify-center gap-1.5 rounded-xl text-sm font-bold text-[var(--ot-over)] ring-1 ring-inset ring-[var(--ot-over)]/50"
         >
           <RotateCcw className="h-3.5 w-3.5" />
           <span>전체 데이터 0원 초기화</span>
@@ -1130,10 +1131,10 @@ export function SettingsView({
           </div>
           <span>웹 v{WEB_VERSION}</span>
         </div>
-        <div className="text-[11px] text-slate-400">
+        <div className="text-caption text-slate-400">
           © 2026 EhdQkddhdld · 비영리 개인 사용 전용 (상업적 이용 금지)
         </div>
-        <div className="text-[11px] text-slate-400">made by 충전실 마스터이</div>
+        <div className="text-caption text-slate-400">made by 충전실 마스터이</div>
       </div>
 
       {showApplyBreakSchedule && recordsWithDifferentBreaks.length > 0 && (
@@ -1200,16 +1201,17 @@ function SectionCard({
     <section
       id={id}
       aria-labelledby={`${id}-title`}
-      className={`scroll-mt-24 space-y-3.5 rounded-2xl bg-[#111827] p-4 ring-1 ${danger ? 'ring-rose-500/35' : 'ring-white/10'}`}
+      className="scroll-mt-6 space-y-3.5 border-t border-[var(--line)] pt-5"
     >
       <div>
+        {/* 그룹 라벨 13px (spec 7) */}
         <h2
           id={`${id}-title`}
           tabIndex={-1}
-          className={`text-base font-bold ${danger ? 'text-rose-200' : 'text-slate-100'}`}
+          className={`text-caption ${danger ? 'text-[var(--ot-over)]' : 'text-[var(--text2)]'}`}
         >{title}</h2>
         {description && (
-          <p className="app-help mt-1">{description}</p>
+          <p className="ds-cap mt-1">{description}</p>
         )}
       </div>
       {children}
@@ -1251,7 +1253,7 @@ function AttendanceTextSettings({ notify }: { notify: (message: string) => void 
   });
 
   return (
-    <details className="rounded-xl bg-[#0b1120] p-3 ring-1 ring-white/8">
+    <details className="rounded-xl bg-[var(--surface)] p-3 ring-1 ring-white/8">
       <summary className="cursor-pointer text-sm font-semibold text-slate-100">출퇴근 알림 문구</summary>
       <p className="app-help mt-2">비워 두고 저장하면 해당 항목은 기본 문구를 사용해요.</p>
       {fields.map(([key, label, limit]) => (

@@ -1,0 +1,130 @@
+package com.salarycalc.app.widget
+
+import android.os.SystemClock
+import android.util.TypedValue
+import android.view.View
+import android.widget.RemoteViews
+import com.salarycalc.app.R
+import java.time.Instant
+import java.time.ZoneId
+import java.util.Locale
+import kotlin.math.roundToInt
+
+/**
+ * 홈 위젯(4×1 · 2×2 · 4×2)과 상시알림(4×1)이 함께 쓰는 금액 · 보조 줄 그리기 (design v2.5, spec 8 · 8A).
+ * 색은 레이아웃 XML의 위젯 색 리소스(values · values-night · values-v31 · values-night-v31)가 정한다.
+ * 계산은 하지 않는다: 값은 모두 [WidgetDisplaySnapshot]에서 온다.
+ */
+internal object PayBarRenderer {
+
+    /** 금액 글자 크기(sp). 큰 크기에서 자릿수가 늘면 한 단계씩 줄이고, 4×1 · 2×2는 22sp 밑으로 내리지 않는다. */
+    fun amountTextSizeSp(amountText: String, large: Boolean): Float {
+        val len = amountText.length // "45,987" = 6, "1,234,567" = 9
+        return if (large) {
+            if (len <= 9) 44f else 36f
+        } else {
+            when {
+                len <= 7 -> 28f
+                len <= 9 -> 24f
+                else -> 22f
+            }
+        }
+    }
+
+    fun todayWon(snap: WidgetDisplaySnapshot): Long =
+        if (snap.showAfterTax) snap.todayNetWon else snap.todayGrossWon
+
+    fun accruedWon(snap: WidgetDisplaySnapshot): Long =
+        if (snap.showAfterTax) snap.accruedNetPay else snap.accruedGrossPay
+
+    /** 금액 숫자와 "원"을 따로 넣는다 ("원"은 XML에서 0.55배 · 보조색). */
+    fun bindAmount(views: RemoteViews, snap: WidgetDisplaySnapshot, large: Boolean) {
+        val modeLabel = if (snap.showAfterTax) "세후" else "세전"
+        val number = WidgetDataHelper.formatWon(todayWon(snap))
+        val size = amountTextSizeSp(number, large)
+        views.setTextViewText(R.id.slim_amount, number)
+        views.setTextViewTextSize(R.id.slim_amount, TypedValue.COMPLEX_UNIT_SP, size)
+        views.setTextViewTextSize(
+            R.id.slim_amount_unit, TypedValue.COMPLEX_UNIT_SP, (size * 0.55f).roundToInt().toFloat()
+        )
+        views.setContentDescription(R.id.slim_amount, "오늘 $modeLabel 급여 ${number}원, 누르면 새로고침")
+    }
+
+    /**
+     * 보조 줄: "근무 중 · 02:40:02" / "출근 대기 · 08:30" / "퇴근 · 8시간 15분" / "출근 전".
+     * "근무 중"은 포인트색 TextView, 그 밖의 상태는 보조색 TextView를 보인다.
+     */
+    fun bindStatus(views: RemoteViews, snap: WidgetDisplaySnapshot) {
+        val active = snap.active
+        val live = snap.live
+        val working = active != null
+        val started = working && live?.isPendingStart == false
+
+        val onLabel = when {
+            !working -> null
+            !started -> "출근 대기"
+            active?.isHoliday == true -> "휴일 근무 중"
+            else -> "근무 중"
+        }
+        val workedMinutes = (snap.todayWorkedHours * 60.0).roundToInt()
+        val offLabel = when {
+            working -> null
+            workedMinutes > 0 -> "퇴근"
+            else -> "출근 전"
+        }
+        if (onLabel != null) {
+            views.setTextViewText(R.id.slim_status_on, onLabel)
+            views.setViewVisibility(R.id.slim_status_on, View.VISIBLE)
+            views.setViewVisibility(R.id.slim_status_off, View.GONE)
+        } else {
+            views.setTextViewText(R.id.slim_status_off, offLabel)
+            views.setViewVisibility(R.id.slim_status_on, View.GONE)
+            views.setViewVisibility(R.id.slim_status_off, View.VISIBLE)
+        }
+
+        val elapsedBase = if (started && active != null) {
+            SystemClock.elapsedRealtime() - (snap.nowMillis - active.recognizedStartEpochMillis).coerceAtLeast(0L)
+        } else {
+            SystemClock.elapsedRealtime()
+        }
+        views.setChronometer(R.id.slim_chronometer, elapsedBase, null, started)
+
+        val idleText: String? = when {
+            started -> null
+            working && active != null -> Instant.ofEpochMilli(active.recognizedStartEpochMillis)
+                .atZone(ZoneId.systemDefault())
+                .format(WidgetDataHelper.timeFormat)
+            workedMinutes > 0 -> formatWorked(workedMinutes)
+            else -> null
+        }
+        val showTimerArea = started || idleText != null
+        views.setViewVisibility(R.id.slim_status_sep, if (showTimerArea) View.VISIBLE else View.GONE)
+        views.setViewVisibility(R.id.slim_timer_area, if (showTimerArea) View.VISIBLE else View.GONE)
+        views.setViewVisibility(R.id.slim_chronometer, if (started) View.VISIBLE else View.GONE)
+        views.setViewVisibility(R.id.slim_timer_idle, if (!started && idleText != null) View.VISIBLE else View.GONE)
+        if (idleText != null) {
+            views.setTextViewText(R.id.slim_timer_idle, idleText)
+            views.setContentDescription(
+                R.id.slim_timer_idle,
+                if (working) "$idleText 출근 대기" else "오늘 $idleText 근무"
+            )
+        }
+    }
+
+    /** "8시간 15분" / "45분" / "8시간". */
+    fun formatWorked(totalMinutes: Int): String {
+        val h = totalMinutes / 60
+        val m = totalMinutes % 60
+        return when {
+            h > 0 && m > 0 -> "${h}시간 ${m}분"
+            h > 0 -> "${h}시간"
+            else -> "${m}분"
+        }
+    }
+
+    /** 초당 금액: 세후 보기면 세후 비율, 세전 보기면 세전 비율 (홈 화면 표기와 같음). */
+    fun perSecRateText(snap: WidgetDisplaySnapshot): String {
+        val rate = if (snap.showAfterTax) snap.perSecNetRate else (snap.live?.perSecRate ?: 0.0)
+        return String.format(Locale.KOREA, "+%.2f원/초", rate)
+    }
+}

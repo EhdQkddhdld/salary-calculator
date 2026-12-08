@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { CalendarClock, Home, Settings, Wand2 } from 'lucide-react';
 import { HistoryView } from './components/HistoryView';
 import { HomeView, type ClockOutPromptRequest } from './components/HomeView';
 import { SettingsView } from './components/SettingsView';
 import { WizardView } from './components/WizardView';
+import { TodaySlipCard } from './components/TodaySlipCard';
 import { closeTopOverlay, installBrowserBackGuard, useBackOverlay, type BackDecision } from './components/backNavigation';
 import { formatTime } from './domain/formatters';
 import { createPaySnapshot, projectActiveRecord } from './domain/paySnapshot';
@@ -37,6 +37,29 @@ import {
 
 type NavTab = 'home' | 'history' | 'wizard' | 'settings';
 
+const NAV_TABS = [
+  ['home', '홈'],
+  ['history', '기록'],
+  ['wizard', '급여산출기'],
+  ['settings', '설정'],
+] as const satisfies readonly (readonly [NavTab, string])[];
+const RIGHT_TABS = NAV_TABS.filter(([key]) => key !== 'home') as readonly (readonly [Exclude<NavTab, 'home'>, string])[];
+const WIDE_QUERY = '(min-width: 700px)';
+
+function useIsWide(): boolean {
+  const [wide, setWide] = useState(() =>
+    typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia(WIDE_QUERY).matches);
+  useEffect(() => {
+    if (typeof window.matchMedia !== 'function') return;
+    const media = window.matchMedia(WIDE_QUERY);
+    const update = () => setWide(media.matches);
+    update();
+    media.addEventListener('change', update);
+    return () => media.removeEventListener('change', update);
+  }, []);
+  return wide;
+}
+
 const PATCH_NOTE_ID = WEB_VERSION;
 const PATCH_SEEN_KEY = 'salarycalc.patchNotesSeen';
 const AFTER_TAX_KEY = 'salarycalc.wizardShowAfterTax';
@@ -55,7 +78,11 @@ export function App() {
     setActiveTab(next);
   }, []);
   const [nowMillis, setNowMillis] = useState(Date.now);
-  const tracksPay = tab === 'home' || tab === 'history';
+  const isWide = useIsWide();
+  // "오늘 명세서" shows after clock-out until the user goes back to 홈 (reset on each clock-out).
+  const [slipHidden, setSlipHidden] = useState(false);
+  // On the inner screen 홈 is always visible, so pay keeps ticking for every tab.
+  const tracksPay = isWide || tab === 'home' || tab === 'history';
   const isWorking = state.activeSession !== null;
   useEffect(() => {
     if (!tracksPay) return;
@@ -312,6 +339,7 @@ export function App() {
       showToast('근무 상태가 바뀌었어요. 다시 확인해 주세요.');
       return;
     }
+    setSlipHidden(false);
     const hhmm = formatTime(roundedEnd);
     if (roundedEnd < requestedSession.recognizedStartEpochMillis) {
       showToast(`출근 시각(${formatTime(requestedSession.recognizedStartEpochMillis)})보다 빨라요. 0시간으로 기록했어요.`);
@@ -351,6 +379,7 @@ export function App() {
       }
     }
     if (status === 'saved') {
+      setSlipHidden(false);
       const rounded = snapClockOutMillis(selectedEndMillis, currentState.current.settings.clockOutUnitMinutes);
       if (rounded < active.recognizedStartEpochMillis) {
         showToast(`출근 시각(${formatTime(active.recognizedStartEpochMillis)})보다 빨라요. 0시간으로 기록했어요.`);
@@ -491,174 +520,221 @@ export function App() {
     commit(() => createInitialAppState());
   };
 
-  const bridgeActive = isAndroidBridgeAvailable();
+  const hasClockedOutToday = pay !== null && !state.activeSession && state.records.some((record) =>
+    record.endEpochMillis <= pay.nowMillis && todayLocalDateStr(record.endEpochMillis) === pay.today
+  );
+  // The daily breakdown is assigned to the record's work date, not its checkout date.
+  // Keep the completed status but don't open a zero-value slip after an overnight shift.
+  const canShowTodaySlip = hasClockedOutToday && Boolean(pay?.daily.hasWork);
+  const showSlip = canShowTodaySlip && !slipHidden && tab === 'home';
+
+  const handleShareSlip = useCallback(async (text: string) => {
+    const title = '오늘 명세서';
+    try {
+      if (window.SalaryNativeBridge?.shareText?.(text, title)) return;
+    } catch {
+      // Fall through to the browser share sheet.
+    }
+    if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+      try {
+        await navigator.share({ title, text });
+        return;
+      } catch (error) {
+        if (error instanceof DOMException && error.name === 'AbortError') return;
+      }
+    }
+    try {
+      await navigator.clipboard.writeText(text);
+      showToast('복사했어요');
+    } catch {
+      showToast('공유하지 못했어요. 다시 시도해 주세요.');
+    }
+  }, [showToast]);
+
+  const toastNode = toast && (
+    <div role="status" className="fixed left-1/2 top-4 z-[90] w-max max-w-[calc(100%-2rem)] -translate-x-1/2 text-center rounded-2xl bg-slate-100 px-4 py-2 text-xs font-bold text-slate-950 shadow-xl">
+      {toast}
+    </div>
+  );
+
+  const patchNotesNode = showPatchNotes && (
+    <div ref={showPatchNotes ? patchOverlay : undefined} className="fixed inset-0 z-[80] flex items-end justify-center bg-black/70 p-4 sm:items-center">
+      <section
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="patch-notes-title"
+        className="flex max-h-[85dvh] w-full max-w-md flex-col rounded-2xl bg-[var(--surface)] p-5 ring-1 ring-white/10"
+      >
+        <p className="text-xs font-semibold text-emerald-300">v2.2.12 이후</p>
+        <h2 id="patch-notes-title" className="mt-1 text-xl font-extrabold text-white">패치 내역</h2>
+        <div className="mt-3 min-h-0 flex-1 space-y-3 overflow-y-auto pr-1">
+          {PATCH_HISTORY.map(({ version, title, items }) => (
+            <section key={version} className="rounded-xl bg-[var(--bg)] p-3">
+              <h3 className="text-sm font-bold text-slate-100">
+                <span className="mr-2 text-emerald-300">v{version}</span>{title}
+              </h3>
+              <ul className="mt-2 list-disc space-y-1 pl-4 text-xs leading-relaxed text-slate-200">
+                {items.map((note) => <li key={note}>{note}</li>)}
+              </ul>
+            </section>
+          ))}
+        </div>
+        <button type="button" onClick={dismissPatchNotes} className="ds-btn mt-4">
+          확인
+        </button>
+      </section>
+    </div>
+  );
+
+  const homeNode = pay && (
+    <HomeView
+      showAfterTax={showAfterTax}
+      onShowAfterTaxChange={handleShowAfterTaxChange}
+      settings={state.settings}
+      pay={pay}
+      hourlyWageLabel={displayedHourlyWage}
+      activeSession={state.activeSession}
+      hasClockedOutToday={hasClockedOutToday}
+      onOpenSlip={canShowTodaySlip ? () => {
+        setSlipHidden(false);
+        setTab('home');
+      } : undefined}
+      clockOutRequest={clockOutRequest}
+      onClockOutRequestHandled={clearClockOutRequest}
+      onClockIn={handleClockIn}
+      onClockInWithPreset={handleClockInWithPreset}
+      onClockOut={handleClockOut}
+      onGeofenceClockOut={handleGeofenceClockOut}
+      onCancelActiveSession={handleCancelActiveSession}
+      onToggleActiveHoliday={handleToggleActiveHoliday}
+      onOpenWizard={() => setTab('wizard')}
+    />
+  );
+
+  const slipNode = (inPane: boolean) => pay && (
+    <TodaySlipCard
+      pay={pay}
+      inPane={inPane}
+      onShare={handleShareSlip}
+      onClose={inPane ? undefined : () => setSlipHidden(true)}
+    />
+  );
+
+  const historyNode = pay && (
+    <HistoryView
+      showAfterTax={showAfterTax}
+      onShowAfterTaxChange={handleShowAfterTaxChange}
+      settings={state.settings}
+      records={state.records}
+      adjustments={state.adjustments}
+      pay={pay}
+      onAddAdjustment={handleAddAdjustment}
+      onDeleteAdjustment={handleDeleteAdjustment}
+      onOpenWizard={() => setTab('wizard')}
+      onAddRecord={handleAddRecord}
+      onUpdateRecord={handleUpdateRecord}
+      onDeleteRecord={handleDeleteRecord}
+    />
+  );
+
+  const wizardNode = (
+    <WizardView
+      currentSettings={settings}
+      showAfterTax={showAfterTax}
+      onShowAfterTaxChange={handleShowAfterTaxChange}
+      displayedMonthlyPay={displayedPay.monthly}
+      displayedHourlyWage={displayedHourlyWage}
+      onApplySettings={handleApplyWizardSettings}
+    />
+  );
+
+  const settingsNode = (
+    <SettingsView
+      state={state}
+      onUpdateSettings={handleUpdateSettings}
+      onApplyBreakSchedule={handleApplyBreakSchedule}
+      onImportState={handleImportState}
+      onResetAll={handleResetAll}
+      onOpenPatchNotes={() => setShowPatchNotes(true)}
+    />
+  );
+
+  if (isWide) {
+    // Fold inner screen: left = 홈 (440px), right = 기록 / 급여산출기 / 설정 / 오늘 명세서 (spec 4).
+    const rightTab: Exclude<NavTab, 'home'> = tab === 'home' ? 'history' : tab;
+    return (
+      <div className="min-h-dvh bg-[var(--bg)] text-[var(--text)]">
+        {toastNode}
+        {patchNotesNode}
+        <div className="ds-split">
+          <section className="ds-pane" aria-label="홈">
+            <main className="ds-pane-scroll">{homeNode}</main>
+          </section>
+          <div className="ds-divider" aria-hidden="true" />
+          <section className="ds-pane ds-pane-right" aria-label={showSlip ? '오늘 명세서' : RIGHT_TABS.find(([key]) => key === rightTab)?.[1]}>
+            {showSlip ? (
+              <div className="ds-hdr">
+                <span className="ds-hdr-title">오늘 명세서</span>
+                <button type="button" className="ml-auto" onClick={() => setSlipHidden(true)}>닫기</button>
+              </div>
+            ) : (
+              <nav className="ds-hdr" aria-label="주요 메뉴" role="tablist">
+                {RIGHT_TABS.map(([key, label]) => (
+                  <button
+                    key={key}
+                    id={`nav-${key}`}
+                    type="button"
+                    role="tab"
+                    aria-selected={rightTab === key}
+                    onClick={() => setTab(key)}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </nav>
+            )}
+            <div className="ds-pane-scroll">
+              {showSlip
+                ? slipNode(true)
+                : rightTab === 'history'
+                  ? historyNode
+                  : rightTab === 'wizard'
+                    ? wizardNode
+                    : settingsNode}
+            </div>
+          </section>
+        </div>
+      </div>
+    );
+  }
 
   return (
-    <div className="min-h-dvh bg-[#0b1120] text-slate-100">
+    <div className="min-h-dvh bg-[var(--bg)] text-[var(--text)]">
       <div className="mx-auto flex min-h-dvh max-w-lg flex-col">
-        {/* 상단 헤더 */}
-        <header className="safe-top sticky top-0 z-30 border-b border-white/6 bg-[#0b1120]/92 px-4 pb-3 backdrop-blur-md">
-          <div className="flex items-center justify-between gap-2">
-            <div>
-              <h1 className="text-lg font-extrabold tracking-tight text-white">월급 계산기</h1>
-              <p className="text-[11px] text-slate-400">
-                {bridgeActive
-                  ? 'Android 홈 위젯 실시간 동기화'
-                  : '기기 로컬 전용 · 2026 간이세액표'}
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => setTab('wizard')}
-              className="rounded-lg bg-slate-800/90 px-2.5 py-1 text-[11px] font-semibold tabular-nums text-emerald-300 ring-1 ring-white/8 hover:bg-slate-800"
-            >
-              {settings.hourlyWage > 0
-                ? `${showAfterTax ? '세후' : '세전'} 시급 ${displayedHourlyWage}`
-                : '급여 미설정'}
-            </button>
-          </div>
-        </header>
+        {toastNode}
+        {patchNotesNode}
 
-        {/* 토스트 알림 */}
-        {toast && (
-          <div role="status" className="fixed left-1/2 top-16 z-[90] w-max max-w-[calc(100%-2rem)] -translate-x-1/2 text-center rounded-2xl bg-slate-100 px-4 py-2 text-xs font-bold text-slate-950 shadow-xl">
-            {toast}
-          </div>
-        )}
-
-        {showPatchNotes && (
-          <div ref={showPatchNotes ? patchOverlay : undefined} className="fixed inset-0 z-[80] flex items-end justify-center bg-black/70 p-4 sm:items-center">
-            <section
-              role="dialog"
-              aria-modal="true"
-              aria-labelledby="patch-notes-title"
-              className="flex max-h-[85dvh] w-full max-w-md flex-col rounded-2xl bg-[#172033] p-5 ring-1 ring-white/10"
-            >
-              <p className="text-xs font-semibold text-emerald-300">v2.2.12 이후</p>
-              <h2 id="patch-notes-title" className="mt-1 text-xl font-extrabold text-white">패치 내역</h2>
-              <div className="mt-3 min-h-0 flex-1 space-y-3 overflow-y-auto pr-1">
-                {PATCH_HISTORY.map(({ version, title, items }) => (
-                  <section key={version} className="rounded-xl bg-slate-950/40 p-3">
-                    <h3 className="text-sm font-bold text-slate-100">
-                      <span className="mr-2 text-emerald-300">v{version}</span>{title}
-                    </h3>
-                    <ul className="mt-2 list-disc space-y-1 pl-4 text-xs leading-relaxed text-slate-200">
-                      {items.map((note) => <li key={note}>{note}</li>)}
-                    </ul>
-                  </section>
-                ))}
-              </div>
-              <button
-                type="button"
-                onClick={dismissPatchNotes}
-                className="mt-4 w-full rounded-xl bg-emerald-500 py-3 text-sm font-bold text-slate-950"
-              >
-                확인
-              </button>
-            </section>
-          </div>
-        )}
-
-        {/* 본문 */}
-        <main className="flex-1 px-4 pb-24 pt-4">
-          {tab === 'home' && pay && (
-            <HomeView
-              showAfterTax={showAfterTax}
-              onShowAfterTaxChange={handleShowAfterTaxChange}
-              settings={state.settings}
-              pay={pay}
-              onOpenCurrentHistory={() => {
-                window.scrollTo(0, 0);
-                setTab('history');
-              }}
-              activeSession={state.activeSession}
-              hasClockedOutToday={!state.activeSession && state.records.some((record) =>
-                record.endEpochMillis <= pay.nowMillis && todayLocalDateStr(record.endEpochMillis) === pay.today
-              )}
-              clockOutRequest={clockOutRequest}
-              onClockOutRequestHandled={clearClockOutRequest}
-              onClockIn={handleClockIn}
-              onClockInWithPreset={handleClockInWithPreset}
-              onClockOut={handleClockOut}
-              onGeofenceClockOut={handleGeofenceClockOut}
-              onCancelActiveSession={handleCancelActiveSession}
-              onToggleActiveHoliday={handleToggleActiveHoliday}
-              onOpenWizard={() => setTab('wizard')}
-            />
-          )}
-
-          {tab === 'history' && pay && (
-            <HistoryView
-              showAfterTax={showAfterTax}
-              onShowAfterTaxChange={handleShowAfterTaxChange}
-              settings={state.settings}
-              records={state.records}
-              adjustments={state.adjustments}
-              pay={pay}
-              onAddAdjustment={handleAddAdjustment}
-              onDeleteAdjustment={handleDeleteAdjustment}
-              onOpenWizard={() => setTab('wizard')}
-              onAddRecord={handleAddRecord}
-              onUpdateRecord={handleUpdateRecord}
-              onDeleteRecord={handleDeleteRecord}
-            />
-          )}
-
-          {tab === 'wizard' && (
-            <WizardView
-              currentSettings={settings}
-              showAfterTax={showAfterTax}
-              onShowAfterTaxChange={handleShowAfterTaxChange}
-              displayedMonthlyPay={displayedPay.monthly}
-              displayedHourlyWage={displayedHourlyWage}
-              onApplySettings={handleApplyWizardSettings}
-            />
-          )}
-
-          {tab === 'settings' && (
-            <SettingsView
-              state={state}
-              onUpdateSettings={handleUpdateSettings}
-              onApplyBreakSchedule={handleApplyBreakSchedule}
-              onImportState={handleImportState}
-              onResetAll={handleResetAll}
-              onOpenPatchNotes={() => setShowPatchNotes(true)}
-            />
-          )}
+        {/* 본문 (앱 상단 헤더 없음, spec 5-1) */}
+        <main className="ds-main flex-1 px-5 pt-5">
+          {tab === 'home' && (showSlip ? slipNode(false) : homeNode)}
+          {tab === 'history' && historyNode}
+          {tab === 'wizard' && wizardNode}
+          {tab === 'settings' && settingsNode}
         </main>
 
-        {/* 하단 네비게이션 */}
-        <nav
-          aria-label="주요 메뉴"
-          className="safe-bottom fixed bottom-0 left-0 right-0 z-30 border-t border-white/8 bg-[#0b1120]/95 backdrop-blur-md"
-        >
-          <div className="mx-auto grid max-w-lg grid-cols-4 px-2 pt-1.5">
-            {(
-              [
-                ['home', '홈', Home],
-                ['history', '기록', CalendarClock],
-                ['wizard', '급여산출', Wand2],
-                ['settings', '설정', Settings],
-              ] as const
-            ).map(([key, label, Icon]) => {
-              const active = tab === key;
-              return (
-                <button
-                  key={key}
-                  id={`nav-${key}`}
-                  aria-current={active ? "page" : undefined}
-                  type="button"
-                  onClick={() => setTab(key)}
-                  className={`flex flex-col items-center gap-1 rounded-xl py-1.5 text-[11px] font-semibold transition ${
-                    active ? 'text-emerald-400' : 'text-slate-400 hover:text-slate-200'
-                  }`}
-                >
-                  <Icon className="h-5 w-5" />
-                  <span>{label}</span>
-                </button>
-              );
-            })}
-          </div>
+        {/* 하단 탭: 글자만, 아이콘 없음 */}
+        <nav aria-label="주요 메뉴" className="ds-nav fixed bottom-0 left-0 right-0 z-30 mx-auto max-w-lg">
+          {NAV_TABS.map(([key, label]) => (
+            <button
+              key={key}
+              id={`nav-${key}`}
+              aria-current={tab === key ? 'page' : undefined}
+              type="button"
+              onClick={() => setTab(key)}
+            >
+              {label}
+            </button>
+          ))}
         </nav>
       </div>
     </div>

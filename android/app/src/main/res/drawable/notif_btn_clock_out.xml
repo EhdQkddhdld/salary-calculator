@@ -1,9 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- 퇴근 button (widget + ongoing notification): fixed red pill, no border (spec 8A). -->
 <shape xmlns:android="http://schemas.android.com/apk/res/android"
     android:shape="rectangle">
-    <solid android:color="#E11D48" />
-    <stroke
-        android:width="1dp"
-        android:color="#33FDA4AF" />
-    <corners android:radius="14dp" />
+    <solid android:color="@color/widget_stop" />
+    <corners android:radius="24dp" />
 </shape>

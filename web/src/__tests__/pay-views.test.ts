@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { HomeView } from '../components/HomeView';
 import { HistoryView } from '../components/HistoryView';
 import { localDateTimeToMillis } from '../domain/calculator';
-import { formatDurationKorean, formatWon } from '../domain/formatters';
+import { formatDurationKorean, formatWonPlain } from '../domain/formatters';
 import { createDefaultSalarySettings } from '../domain/models';
 import { createPaySnapshot, projectActiveRecord } from '../domain/paySnapshot';
 
@@ -31,15 +31,17 @@ describe('pay amounts in Home and History', () => {
       ...shared, records, adjustments: [], onAddRecord: noop, onUpdateRecord: noop, onDeleteRecord: noop,
       onAddAdjustment: noop, onDeleteAdjustment: noop, onOpenWizard: noop,
     }));
-    const monthly = formatWon(showAfterTax ? pay.currentAccrued.netPay : pay.currentAccrued.gross);
-    expect(home).toMatch(new RegExp('id="home-month-pay"[^>]*>' + monthly));
-    expect(history).toMatch(new RegExp('id="history-month-pay"[^>]*>' + monthly));
+    const monthly = formatWonPlain(showAfterTax ? pay.currentAccrued.netPay : pay.currentAccrued.gross);
+    // Design v2.5: the 정산 누적 shortcut left 홈 (spec 5-6); 기록 keeps the shared monthly value.
+    expect(home).not.toContain('id="home-month-pay"');
+    expect(history).toMatch(new RegExp('id="history-month-pay"[^>]*>' + monthly + '<span class="ds-u">원'));
     expect(home).toContain('이전 정산분 포함');
     expect(home).toContain('weekly-overtime-card');
     expect(history).not.toContain('weekly-overtime-card');
     expect(home).not.toContain('지난 정산');
     expect(history).toContain('지난 정산');
-    expect(history).toContain('[근무 중 · 실시간]');
+    expect(history).toContain('id="history-live-shift"');
+    expect(history).toContain('근무 중');
     expect(home).not.toContain('계산 기준이 달라요');
     expect(history).not.toContain('계산 기준이 달라요');
   });
@@ -57,8 +59,10 @@ describe('pay amounts in Home and History', () => {
     expect(home).not.toContain('id="home-live-pay"');
     expect(home).not.toContain('오늘 예상 급여');
     expect(home).toContain('이번 주 누적');
-    expect(home).toMatch(new RegExp('id="home-week-pay"[^>]*>' + formatWon(completePay.week.netPay)));
-    expect(home).toContain('id="home-month-pay"');
+    expect(home).toMatch(new RegExp('id="home-week-pay"[^>]*>' + formatWonPlain(completePay.week.netPay) + '<span class="ds-u">원'));
+    expect(home).not.toContain('id="home-month-pay"');
+    expect(home).toContain(hasClockedOutToday ? 'id="home-today-pay"' : '출근 시각 빠른 지정');
+    expect(home).toContain('weekly-overtime-card');
   });
 
   it('makes fractional work hours readable and rounds minute boundaries', () => {

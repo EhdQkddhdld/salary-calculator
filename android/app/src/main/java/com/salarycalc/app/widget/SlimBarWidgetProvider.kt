@@ -7,7 +7,6 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
-import android.os.SystemClock
 import android.util.SizeF
 import android.view.View
 import android.widget.RemoteViews
@@ -16,10 +15,8 @@ import com.salarycalc.app.R
 import com.salarycalc.app.data.SalaryRepository
 import com.salarycalc.app.location.LocationConfigStore
 import com.salarycalc.app.location.LocationNotificationHelper
-import java.time.Instant
-import java.time.ZoneId
 
-/** 가로 4칸, 세로 1칸 고정 슬림 바. 근무 상태와 무관하게 숫자 슬롯을 유지한다. */
+/** 홈 위젯: 4×1 · 2×2 · 4×2 (크기 조절 가능, design v2.5 spec 8). 근무 상태와 무관하게 숫자 슬롯을 유지한다. */
 class SlimBarWidgetProvider : AppWidgetProvider() {
 
     override fun onUpdate(
@@ -114,8 +111,9 @@ class SlimBarWidgetProvider : AppWidgetProvider() {
             }
         }
 
-        /** 표준 알림형 캡슐 레이아웃 최소 폭(dp). */
-        private const val NORMAL_STYLE_MIN_WIDTH_DP = 318f
+        /** 2칸 폭 · 2칸 높이 기준(dp). spec 8-1: 폭 <250 또는 높이 <110 → 4×1. */
+        private const val WIDE_MIN_WIDTH_DP = 250f
+        private const val TALL_MIN_HEIGHT_DP = 110f
 
         private fun updateWidget(
             context: Context,
@@ -124,26 +122,30 @@ class SlimBarWidgetProvider : AppWidgetProvider() {
             snap: WidgetDisplaySnapshot
         ) {
             val views = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                // 런처가 실제 크기에 맞는 가장 큰 항목을 고른다 (폭·높이 모두 그 이하인 것 중 최대).
                 RemoteViews(
                     mapOf(
-                        SizeF(200f, 40f) to buildViews(context, snap, R.layout.widget_slim_bar_compact),
-                        SizeF(NORMAL_STYLE_MIN_WIDTH_DP, 40f) to buildViews(context, snap, R.layout.widget_slim_bar),
-                        SizeF(440f, 60f) to buildViews(context, snap, R.layout.widget_slim_bar_wide)
+                        SizeF(110f, 40f) to buildViews(context, snap, R.layout.widget_slim_bar),
+                        SizeF(WIDE_MIN_WIDTH_DP, 40f) to buildViews(context, snap, R.layout.widget_slim_bar),
+                        SizeF(110f, TALL_MIN_HEIGHT_DP) to buildViews(context, snap, R.layout.widget_slim_bar_compact),
+                        SizeF(WIDE_MIN_WIDTH_DP, TALL_MIN_HEIGHT_DP) to buildViews(context, snap, R.layout.widget_slim_bar_wide)
                     )
                 )
             } else {
-                val width = appWidgetManager.getAppWidgetOptions(appWidgetId)
-                    .getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH)
-                val height = appWidgetManager.getAppWidgetOptions(appWidgetId)
-                    .getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT)
-                val layout = when {
-                    width >= 440 && height >= 60 -> R.layout.widget_slim_bar_wide
-                    width >= NORMAL_STYLE_MIN_WIDTH_DP -> R.layout.widget_slim_bar
-                    else -> R.layout.widget_slim_bar_compact
-                }
-                buildViews(context, snap, layout)
+                val options = appWidgetManager.getAppWidgetOptions(appWidgetId)
+                val width = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH)
+                val height = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT)
+                buildViews(context, snap, layoutFor(width.toFloat(), height.toFloat()))
             }
             appWidgetManager.updateAppWidget(appWidgetId, views)
+        }
+
+        /** spec 8-1 레이아웃 선택 기준 (API 30 이하). */
+        internal fun layoutFor(widthDp: Float, heightDp: Float): Int = when {
+            heightDp < TALL_MIN_HEIGHT_DP -> R.layout.widget_slim_bar
+            widthDp >= WIDE_MIN_WIDTH_DP -> R.layout.widget_slim_bar_wide
+            widthDp >= 110f -> R.layout.widget_slim_bar_compact
+            else -> R.layout.widget_slim_bar
         }
 
         private fun buildViews(
@@ -151,87 +153,25 @@ class SlimBarWidgetProvider : AppWidgetProvider() {
             snap: WidgetDisplaySnapshot,
             layout: Int
         ): RemoteViews {
-            val views = RemoteViews(
-                context.packageName,
-                layout
-            )
-            val openAppIntent = WidgetDataHelper.openAppPendingIntent(context, 2230)
-            views.setOnClickPendingIntent(R.id.slim_body_area, openAppIntent)
-            views.setOnClickPendingIntent(R.id.slim_timer_area, openAppIntent)
+            val views = RemoteViews(context.packageName, layout)
+            // spec 8-3 · 8-3-1: 위젯은 앱을 열지 않는다. 금액 영역 탭 = 새로고침, 버튼 탭 = 출근/퇴근. 그 밖은 클릭 없음.
             views.setOnClickPendingIntent(
-                R.id.slim_refresh_btn,
+                R.id.slim_body_area,
                 WidgetDataHelper.refreshPendingIntent(context, 2231)
             )
-            views.setContentDescription(R.id.slim_refresh_btn, context.getString(R.string.widget_refresh_label))
-            views.setOnClickPendingIntent(
-                R.id.slim_action_button,
-                WidgetDataHelper.attendanceActionPendingIntent(context, 2232, snap.active?.rawStartEpochMillis)
+            val attendance = WidgetDataHelper.attendanceActionPendingIntent(
+                context, 2232, snap.active?.rawStartEpochMillis
             )
+            views.setOnClickPendingIntent(R.id.slim_action_button, attendance)
+            views.setOnClickPendingIntent(R.id.slim_clock_in_button, attendance)
 
-            val todayWon = if (snap.showAfterTax) snap.todayNetWon else snap.todayGrossWon
-            val accruedWon = if (snap.showAfterTax) snap.accruedNetPay else snap.accruedGrossPay
-            val modeLabel = if (snap.showAfterTax) "세후" else "세전"
-            val today = "${WidgetDataHelper.formatWon(todayWon)}원"
-            views.setTextViewText(R.id.slim_amount, today)
-            views.setContentDescription(R.id.slim_amount, "오늘 $modeLabel 급여 $today")
-            val accruedPrefix = if (snap.showAfterTax) "누적" else "세전 누적"
-            val accrued = "$accruedPrefix ${WidgetDataHelper.formatWon(accruedWon)}원"
-            views.setTextViewText(R.id.slim_sub, accrued)
-            views.setContentDescription(R.id.slim_sub, accrued)
-            views.setProgressBar(R.id.slim_tax_bar, 100, snap.netPct, false)
-            views.setViewVisibility(
-                R.id.slim_tax_bar, if (snap.todayGrossWon > 0L) View.VISIBLE else View.INVISIBLE
-            )
+            val working = snap.active != null
+            // 퇴근 = 고정 빨강, 출근 = 포인트색. 글자색이 달라 버튼 뷰를 둘 두고 보이기만 바꾼다.
+            views.setViewVisibility(R.id.slim_action_button, if (working) View.VISIBLE else View.GONE)
+            views.setViewVisibility(R.id.slim_clock_in_button, if (working) View.GONE else View.VISIBLE)
 
-            val active = snap.active
-            val live = snap.live
-            val working = active != null
-            val started = working && live?.isPendingStart == false
-            val status = when {
-                !working -> "퇴근"
-                !started -> "출근 대기"
-                active?.isHoliday == true -> "휴일 근무"
-                else -> "근무 중"
-            }
-            val badge = when {
-                !working -> "퇴근"
-                !started -> "대기"
-                active?.isHoliday == true -> "휴일"
-                else -> "근무"
-            }
-            views.setTextViewText(R.id.slim_status_badge, badge)
-            views.setContentDescription(R.id.slim_status_badge, status)
-            val (badgeTextColor, badgeBgRes) = when {
-                !working -> 0xFFE2E8F0.toInt() to R.drawable.widget_badge_idle
-                !started -> 0xFFFEF08A.toInt() to R.drawable.widget_badge_pending
-                active?.isHoliday == true -> 0xFFF3E8FF.toInt() to R.drawable.widget_badge_holiday
-                else -> 0xFFDCFCE7.toInt() to R.drawable.widget_badge_working
-            }
-            views.setTextColor(R.id.slim_status_badge, badgeTextColor)
-            views.setInt(R.id.slim_status_badge, "setBackgroundResource", badgeBgRes)
-            views.setTextViewText(R.id.slim_action_button, if (working) "퇴근" else "출근")
-            views.setInt(
-                R.id.slim_action_button, "setBackgroundResource",
-                if (working) R.drawable.notif_btn_clock_out else R.drawable.widget_btn_clock_in
-            )
-
-            val elapsedBase = if (started && active != null) {
-                SystemClock.elapsedRealtime() - (snap.nowMillis - active.recognizedStartEpochMillis).coerceAtLeast(0L)
-            } else {
-                SystemClock.elapsedRealtime()
-            }
-            val idleTimer = if (working && !started && active != null) {
-                Instant.ofEpochMilli(active.recognizedStartEpochMillis).atZone(ZoneId.systemDefault())
-                    .format(WidgetDataHelper.timeFormat)
-            } else "00:00:00"
-
-            views.setChronometer(R.id.slim_chronometer, elapsedBase, null, started)
-            views.setTextViewText(R.id.slim_timer_idle, idleTimer)
-            if (working && !started) {
-                views.setContentDescription(R.id.slim_timer_idle, "$idleTimer 출근 대기")
-            }
-            views.setViewVisibility(R.id.slim_chronometer, if (started) View.VISIBLE else View.INVISIBLE)
-            views.setViewVisibility(R.id.slim_timer_idle, if (started) View.INVISIBLE else View.VISIBLE)
+            PayBarRenderer.bindAmount(views, snap, large = layout == R.layout.widget_slim_bar_wide)
+            PayBarRenderer.bindStatus(views, snap)
             return views
         }
     }

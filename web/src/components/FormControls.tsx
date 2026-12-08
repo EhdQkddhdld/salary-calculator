@@ -30,9 +30,9 @@ export function MoneyInput({
   return (
     <div>
       <div className="flex items-baseline justify-between gap-2">
-        <label htmlFor={inputId} className="block text-[11px] font-medium text-slate-400">{label}</label>
+        <label htmlFor={inputId} className={`block ${compact ? 'text-caption' : 'text-sm'} text-[var(--text2)]`}>{label}</label>
         {readable && (
-          <span className="truncate text-caption font-semibold text-sky-400/90">{readable}</span>
+          <span className="truncate text-caption text-[var(--text2)]">{readable}</span>
         )}
       </div>
       <input
@@ -72,8 +72,8 @@ export function MoneyInput({
             });
           }
         }}
-        className={`mt-1 w-full rounded-xl bg-[#0b1120] px-3 tabular-nums text-white ring-1 ring-white/10 placeholder:text-slate-500 focus:outline-none focus:ring-sky-400 ${
-          compact ? 'py-2 text-xs' : 'py-2.5 text-sm'
+        className={`w-full rounded-xl bg-[var(--surface)] tabular-nums text-[var(--text)] placeholder:text-slate-500 focus:outline-none focus:ring-1 focus:ring-[var(--accent)] ${
+          compact ? 'mt-1 px-3 py-2 text-xs ring-1 ring-white/10' : 'mt-2 h-14 px-4 text-xl font-semibold'
         }`}
       />
     </div>
@@ -122,8 +122,8 @@ export function DecimalInput({
 
   return (
     <div>
-      <label htmlFor={inputId} className="block text-[11px] font-medium text-slate-400">{label}</label>
-      <div className="relative mt-1">
+      <label htmlFor={inputId} className={`block ${compact ? 'text-caption' : 'text-sm'} text-[var(--text2)]`}>{label}</label>
+      <div className={`relative ${compact ? 'mt-1' : 'mt-2'}`}>
         <input
           id={inputId}
           type="text"
@@ -160,14 +160,14 @@ export function DecimalInput({
               onChange(integerOnly ? Math.trunc(parsed) : parsed);
             }
           }}
-          className={`w-full rounded-xl bg-[#0b1120] px-3 tabular-nums text-white ring-1 ring-white/10 placeholder:text-slate-500 focus:outline-none focus:ring-sky-400 ${
+          className={`w-full rounded-xl bg-[var(--surface)] px-3 tabular-nums text-[var(--text)] ring-1 ring-white/10 placeholder:text-slate-500 focus:outline-none focus:ring-[var(--accent)] ${
             suffix ? 'pr-10' : ''
-          } ${compact ? 'py-2 text-xs' : 'py-2.5 text-sm'}`}
+          } ${compact ? 'py-2 text-xs' : 'min-h-12 py-2.5 text-base'}`}
         />
         {suffix && (
           <span
             aria-hidden="true"
-            className={`decimal-suffix-preview pointer-events-none absolute inset-x-3 top-1/2 flex -translate-y-1/2 items-baseline gap-1 ${compact ? 'text-xs' : 'text-sm'}`}
+            className={`decimal-suffix-preview pointer-events-none absolute inset-x-3 top-1/2 flex -translate-y-1/2 items-baseline gap-1 ${compact ? 'text-xs' : 'text-base'}`}
           >
             <span className="invisible max-w-[calc(100%-1.75rem)] overflow-hidden whitespace-pre tabular-nums">
               {text || placeholder}
@@ -202,20 +202,21 @@ export function ToggleSwitch({
       role="switch"
       aria-checked={checked}
       onClick={() => onChange(!checked)}
-      className={`flex w-full items-center justify-between gap-3 py-3 text-left transition active:scale-[0.995] ${inList ? 'min-h-12 px-3' : 'rounded-xl bg-[#0b1120] px-3.5'}`}
+      className={`flex min-h-14 w-full items-center justify-between gap-3 py-2 text-left ${inList ? 'px-3' : ''}`}
     >
       <div className="min-w-0 flex-1">
-        <div className={`text-xs font-semibold text-slate-200 ${inList ? 'app-wrap' : ''}`}>{label}</div>
-        {description && <div className="app-help mt-1">{description}</div>}
+        <div className="app-wrap text-base text-[var(--text)]">{label}</div>
+        {description && <div className="ds-cap mt-0.5">{description}</div>}
       </div>
+      {/* 스위치 48×28 (spec 7) */}
       <span
-        className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${
-          checked ? 'bg-emerald-500' : 'bg-slate-700'
+        className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition-colors ${
+          checked ? 'bg-[var(--accent)]' : 'bg-[var(--line)]'
         }`}
       >
         <span
-          className={`inline-block h-4.5 w-4.5 rounded-full bg-white shadow transition-transform ${
-            checked ? 'translate-x-5.5' : 'translate-x-1'
+          className={`inline-block h-[22px] w-[22px] rounded-full transition-transform ${
+            checked ? 'translate-x-[23px] bg-[var(--on-accent)]' : 'translate-x-[3px] bg-[var(--text2)]'
           }`}
         />
       </span>
@@ -246,24 +247,24 @@ export function ConfirmModal({
   const overlay = useBackOverlay(onCancel);
   return (
     <div ref={overlay} className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-5">
-      <div role="dialog" aria-modal="true" aria-label={title} className="w-full max-w-sm rounded-2xl bg-[#111827] p-5 shadow-2xl ring-1 ring-white/12">
+      <div role="dialog" aria-modal="true" aria-label={title} className="w-full max-w-sm rounded-2xl bg-[var(--surface)] p-5 ring-1 ring-white/12">
         <h3 className="text-base font-bold text-white">{title}</h3>
         <p className="app-help mt-2">{message}</p>
         <div className="mt-5 grid grid-cols-2 gap-2.5">
           <button
             type="button"
             onClick={onCancel}
-            className="rounded-xl bg-slate-800 py-2.5 text-xs font-bold text-slate-200 hover:bg-slate-700"
+            className="min-h-12 rounded-xl bg-[var(--line)] text-base font-semibold text-[var(--text)]"
           >
             {cancelLabel}
           </button>
           <button
             type="button"
             onClick={onConfirm}
-            className={`rounded-xl py-2.5 text-xs font-bold ${
+            className={`min-h-12 rounded-xl text-base font-bold ${
               danger
-                ? 'bg-rose-600 text-white hover:bg-rose-500'
-                : 'bg-emerald-500 text-slate-950 hover:bg-emerald-400'
+                ? 'text-[var(--ot-over)] ring-1 ring-inset ring-[var(--ot-over)]/60'
+                : 'bg-[var(--accent)] text-[var(--on-accent)]'
             }`}
           >
             {confirmLabel}

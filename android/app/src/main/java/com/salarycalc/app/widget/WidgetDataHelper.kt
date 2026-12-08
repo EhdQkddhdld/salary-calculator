@@ -35,7 +35,9 @@ data class WidgetDisplaySnapshot(
     val netPct: Int,
     val taxPct: Int,
     val showAfterTax: Boolean,
-    val nowMillis: Long
+    val nowMillis: Long,
+    /** 오늘 근무 시간(시간 단위, 표시용). 퇴근 후 위젯 보조 줄 "퇴근 · 8시간 15분"에 쓴다. */
+    val todayWorkedHours: Double = 0.0
 )
 
 object WidgetDataHelper {
@@ -92,6 +94,8 @@ object WidgetDataHelper {
             100
         }
         val taxPct = if (todayGrossWon > 0L) 100 - netPct else 0
+        // 표시 전용: 기존 근무시간 계산을 그대로 불러 합친다 (계산 로직 변경 없음).
+        val todayWorkedHours = todayRecords.sumOf { SalaryCalculator.calculateRecordShift(it, settings).totalWorkedHours }
 
         return WidgetDisplaySnapshot(
             period = period,
@@ -106,7 +110,8 @@ object WidgetDataHelper {
             netPct = netPct,
             taxPct = taxPct,
             showAfterTax = showAfterTax,
-            nowMillis = nowMillis
+            nowMillis = nowMillis,
+            todayWorkedHours = todayWorkedHours
         )
     }
 
