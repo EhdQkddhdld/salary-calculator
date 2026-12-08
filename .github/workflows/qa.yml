@@ -1,4 +1,4 @@
-name: Web and Android QA
+name: Pre-release Android v2.4.0 QA
 
 on:
   push:
@@ -50,6 +50,6 @@ jobs:
           mkdir -p android/app/src/main/assets/web
           cp -r web/dist/. android/app/src/main/assets/web/
 
-      - name: Test Android and compile debug (no release signing or publishing)
+      - name: Test Android and compile unsigned release (no release signing or publishing)
         working-directory: android
-        run: ./gradlew testDebugUnitTest assembleDebug --no-daemon
+        run: ./gradlew testDebugUnitTest assembleRelease --no-daemon
