@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 홈 위젯 4×1 (v2.6.5): 좌측 2줄(● 근무 중 / 근무시간) · 정중앙 초대형 금액(44sp)+초당 · 우측 2줄(누적/금액) -->
+<!-- 홈 위젯 4×1 (v2.7.0): 리얼 블랙 + Canvas 메탈릭 초대형 금액 + 네온 캡슐 뱃지 + 인셋 글로우 게이지 -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/widget_slim_root"
     android:layout_width="match_parent"
@@ -15,7 +15,7 @@
     android:paddingEnd="8dp"
     android:paddingBottom="1dp">
 
-    <!-- 상단 메인 행: 좌측 2줄 · 중앙 금액+초당 · 우측 2줄 -->
+    <!-- 상단 메인 행: 좌측 2줄 · 중앙 Canvas 금액+네온 뱃지 · 우측 2줄 -->
     <LinearLayout
         android:id="@+id/slim_body_area"
         android:layout_width="match_parent"
@@ -26,7 +26,7 @@
         android:gravity="center_vertical"
         android:orientation="horizontal">
 
-        <!-- 좌측 끝 2줄 스택: ● 근무 중 (위) / 근무시간 (아래) -->
+        <!-- 좌측 끝 2줄 스택: ● 근무 중 (위) / 실시간 Chronometer (아래) -->
         <LinearLayout
             android:layout_width="0dp"
             android:layout_height="wrap_content"
@@ -42,7 +42,7 @@
                 android:singleLine="true"
                 android:text="● 근무 중"
                 android:textColor="@color/widget_accent"
-                android:textSize="13sp"
+                android:textSize="12.5sp"
                 android:textStyle="bold"
                 android:visibility="gone" />
 
@@ -67,7 +67,7 @@
                 android:id="@+id/slim_timer_area"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="4dp"
+                android:layout_marginTop="3dp"
                 android:visibility="gone">
 
                 <Chronometer
@@ -98,53 +98,48 @@
             </FrameLayout>
         </LinearLayout>
 
-        <!-- 정중앙: 초대형 오늘 금액 + 원 + 바로 옆 +00원/초 -->
+        <!-- 정중앙: Canvas 메탈릭 초대형 금액 + Canvas 네온 캡슐 뱃지 -->
         <LinearLayout
             android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:baselineAligned="true"
+            android:layout_height="match_parent"
             android:gravity="center_vertical"
             android:orientation="horizontal">
 
+            <ImageView
+                android:id="@+id/slim_amount_img"
+                android:layout_width="wrap_content"
+                android:layout_height="match_parent"
+                android:adjustViewBounds="true"
+                android:contentDescription="오늘 급여"
+                android:scaleType="centerInside" />
+
+            <ImageView
+                android:id="@+id/slim_rate_img"
+                android:layout_width="wrap_content"
+                android:layout_height="22dp"
+                android:layout_marginStart="5dp"
+                android:adjustViewBounds="true"
+                android:contentDescription="초당 급여"
+                android:scaleType="fitCenter"
+                android:visibility="gone" />
+
+            <!-- 호환용 숨김 텍스트 슬롯 -->
             <TextView
                 android:id="@+id/slim_amount"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:ellipsize="end"
-                android:fontFeatureSettings="'tnum'"
-                android:includeFontPadding="false"
-                android:letterSpacing="-0.02"
-                android:maxLines="1"
-                android:text="0"
-                android:textColor="@color/widget_text"
-                android:textSize="44sp"
-                android:textStyle="bold" />
+                android:layout_width="0dp"
+                android:layout_height="0dp"
+                android:visibility="gone" />
 
             <TextView
                 android:id="@+id/slim_amount_unit"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="2dp"
-                android:includeFontPadding="false"
-                android:text="원"
-                android:textColor="@color/widget_text2"
-                android:textSize="20sp"
-                android:textStyle="bold" />
+                android:layout_width="0dp"
+                android:layout_height="0dp"
+                android:visibility="gone" />
 
             <TextView
                 android:id="@+id/slim_rate"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="5dp"
-                android:ellipsize="end"
-                android:fontFeatureSettings="'tnum'"
-                android:includeFontPadding="false"
-                android:letterSpacing="0.01"
-                android:maxLines="1"
-                android:text="+0.00원/초"
-                android:textColor="@color/widget_accent"
-                android:textSize="13sp"
-                android:textStyle="bold"
+                android:layout_width="0dp"
+                android:layout_height="0dp"
                 android:visibility="gone" />
 
             <TextView
@@ -156,12 +151,12 @@
                 android:singleLine="true"
                 android:text="세후"
                 android:textColor="@color/widget_text2"
-                android:textSize="13sp"
+                android:textSize="12.5sp"
                 android:textStyle="bold"
                 android:visibility="gone" />
         </LinearLayout>
 
-        <!-- 우측 맨 끝 2줄 스택: 누적 (위) / 2,579,924원 (아래) -->
+        <!-- 우측 맨 끝 2줄 스택: 누적 (위) / 금액 (아래) -->
         <TextView
             android:id="@+id/slim_sub"
             android:layout_width="0dp"
@@ -180,15 +175,22 @@
             android:textStyle="bold" />
     </LinearLayout>
 
-    <!-- 바닥 얇은 공제 게이지 (API 31+ 포인트색 동적 연동) -->
+    <!-- 바닥 인셋 글로우 그라데이션 게이지 (모서리 잘림 방지 여백 12dp) -->
+    <ImageView
+        android:id="@+id/slim_tax_bar_img"
+        android:layout_width="match_parent"
+        android:layout_height="4dp"
+        android:layout_marginStart="12dp"
+        android:layout_marginTop="1dp"
+        android:layout_marginEnd="12dp"
+        android:contentDescription="실수령 비율 게이지"
+        android:scaleType="fitXY"
+        android:visibility="gone" />
+
     <ProgressBar
         android:id="@+id/slim_tax_bar"
         style="?android:attr/progressBarStyleHorizontal"
-        android:layout_width="match_parent"
-        android:layout_height="2dp"
-        android:layout_marginTop="1dp"
-        android:max="100"
-        android:progress="85"
-        android:progressDrawable="@drawable/widget_tax_progress"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
         android:visibility="gone" />
 </LinearLayout>

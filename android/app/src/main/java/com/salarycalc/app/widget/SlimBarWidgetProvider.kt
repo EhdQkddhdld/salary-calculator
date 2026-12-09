@@ -172,8 +172,8 @@ class SlimBarWidgetProvider : AppWidgetProvider() {
             val side = maxOf(dp(61f), width(accrued, 13f), width("● 휴일 근무", 13f))
             val center = dp(size.width - 16f) - side * 2f
             val tag = if (started) PayBarRenderer.perSecRateText(snap, compactUnit = false) else "세후"
-            val tagWidth = width(tag, 13f) + dp(9f)
-            val height = dp(size.height - if (snap.showAfterTax && snap.todayGrossWon > 0L) 5f else 2f)
+            val tagWidth = width(tag, 13f) + dp(if (started) 31f else 15f)
+            val height = dp(size.height - if (snap.showAfterTax && snap.todayGrossWon > 0L) 7f else 2f)
             val preferred = PayBarRenderer.amountTextSizeSp(today, large = false, slimBar = true).toInt()
             for (sp in preferred downTo 16) {
                 val numberWidth = width(today, sp.toFloat())
@@ -217,37 +217,121 @@ class SlimBarWidgetProvider : AppWidgetProvider() {
             }
             PayBarRenderer.bindAmount(views, snap, large = isWide, amountSizeOverride = fittedAmountSize)
             PayBarRenderer.bindStatus(views, snap)
-            if (!isWide && !isCompact) {
+
+            val accentColor = PayBarRenderer.accentColorInt(snap)
+            val tierColor = PayBarRenderer.tierColor(snap)
+            val secondaryColor = PayBarRenderer.secondaryTextColorInt(snap)
+            val showGauge = snap.showAfterTax && snap.todayGrossWon > 0L
+
+            if (!isCompact) {
                 if (started) {
-                    val color = PayBarRenderer.tierColor(snap)
-                    views.setTextColor(R.id.slim_chronometer, color)
-                    views.setTextColor(R.id.slim_timer_idle, color)
-                    views.setViewVisibility(R.id.slim_status_sep, View.GONE)
-                    // 4×1 좌측 끝: '● 근무 중' (또는 '● 휴게 중' / '● 휴일') 포인트색 표시
+                    views.setTextColor(R.id.slim_chronometer, tierColor)
+                    views.setTextColor(R.id.slim_timer_idle, tierColor)
                     val shortStatus = when {
                         snap.live?.isOnBreak == true -> "● 휴게 중"
                         snap.active?.isHoliday == true -> "● 휴일 근무"
                         else -> "● 근무 중"
                     }
-                    views.setTextColor(R.id.slim_status_on, color)
+                    views.setTextColor(R.id.slim_status_on, tierColor)
                     views.setTextViewText(R.id.slim_status_on, shortStatus)
                     views.setViewVisibility(R.id.slim_status_on, View.VISIBLE)
                     views.setViewVisibility(R.id.slim_status_off, View.GONE)
-                } else {
+                }
+                if (!isWide) {
                     views.setViewVisibility(R.id.slim_status_sep, View.GONE)
                 }
-            }
 
-            val showGauge = snap.showAfterTax && snap.todayGrossWon > 0L
-            views.setProgressBar(R.id.slim_tax_bar, 100, snap.netPct, false)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                views.setColorStateList(
-                    R.id.slim_tax_bar,
-                    "setProgressTintList",
-                    ColorStateList.valueOf(PayBarRenderer.accentColorInt(snap))
+                // v2.7.0 고해상도 Canvas 메탈릭 초대형 금액 + 네온 캡슐 뱃지 + 글로우 게이지
+                val numberText = WidgetDataHelper.formatWon(PayBarRenderer.todayWon(snap))
+                val modeTag = if (snap.showAfterTax) "세후" else "세전"
+                val heroDp = if (isWide) {
+                    PayBarRenderer.amountTextSizeSp(numberText, large = true).coerceIn(26f, 38f)
+                } else {
+                    (fittedAmountSize ?: PayBarRenderer.amountTextSizeSp(numberText, large = false, slimBar = true))
+                        .coerceIn(16f, 36f)
+                }
+                val heroBmp = WidgetGraphicRenderer.renderHeroAmount(
+                    context = context,
+                    numberText = numberText,
+                    unitText = "원",
+                    accentColor = tierColor,
+                    unitColor = secondaryColor,
+                    textSizeDp = heroDp
                 )
+                views.setImageViewBitmap(R.id.slim_amount_img, heroBmp)
+                views.setContentDescription(R.id.slim_amount_img, "오늘 $modeTag 급여 ${numberText}원")
+
+                if (started) {
+                    val rateText = PayBarRenderer.perSecRateText(snap, compactUnit = false)
+                    val pillBmp = WidgetGraphicRenderer.renderRatePill(
+                        context = context,
+                        text = rateText,
+                        accentColor = tierColor,
+                        textSizeDp = if (isWide) 12.5f else 11.5f
+                    )
+                    views.setImageViewBitmap(R.id.slim_rate_img, pillBmp)
+                    views.setContentDescription(R.id.slim_rate_img, rateText)
+                    views.setViewVisibility(R.id.slim_rate_img, View.VISIBLE)
+                } else {
+                    views.setViewVisibility(R.id.slim_rate_img, View.GONE)
+                }
+
+                if (showGauge) {
+                    val barBmp = WidgetGraphicRenderer.renderGlowBar(
+                        context = context,
+                        netPct = snap.netPct,
+                        accentColor = accentColor,
+                        widthDp = if (isWide) 220f else 300f,
+                        heightDp = if (isWide) 5f else 4f
+                    )
+                    views.setImageViewBitmap(R.id.slim_tax_bar_img, barBmp)
+                    views.setViewVisibility(R.id.slim_tax_bar_img, View.VISIBLE)
+                } else {
+                    views.setViewVisibility(R.id.slim_tax_bar_img, View.GONE)
+                }
+                views.setViewVisibility(R.id.slim_tax_bar, View.GONE)
+
+                if (isWide) {
+                    views.setTextColor(R.id.slim_mode_tag, secondaryColor)
+                    views.setTextViewText(R.id.slim_mode_tag, modeTag)
+                    views.setViewVisibility(R.id.slim_mode_tag, View.VISIBLE)
+
+                    val ringPct = if (snap.showAfterTax) snap.netPct else 100
+                    val showRing = snap.todayGrossWon > 0L || snap.accruedGrossPay > 0L
+                    if (showRing) {
+                        val ringBmp = WidgetGraphicRenderer.renderArcGauge(
+                            context = context,
+                            pct = ringPct,
+                            subLabel = if (snap.showAfterTax) "실수령" else "세전",
+                            accentColor = accentColor,
+                            secondaryColor = secondaryColor,
+                            sizeDp = 64f
+                        )
+                        views.setImageViewBitmap(R.id.slim_ring_img, ringBmp)
+                        views.setContentDescription(
+                            R.id.slim_ring_img,
+                            "${if (snap.showAfterTax) "실수령" else "세전"} ${ringPct}%"
+                        )
+                        views.setViewVisibility(R.id.slim_ring_img, View.VISIBLE)
+                    } else {
+                        views.setViewVisibility(R.id.slim_ring_img, View.GONE)
+                    }
+                } else {
+                    views.setTextColor(R.id.slim_mode_tag, secondaryColor)
+                    views.setTextViewText(R.id.slim_mode_tag, modeTag)
+                    views.setViewVisibility(R.id.slim_mode_tag, if (started) View.GONE else View.VISIBLE)
+                }
+            } else {
+                views.setProgressBar(R.id.slim_tax_bar, 100, snap.netPct, false)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    views.setColorStateList(
+                        R.id.slim_tax_bar,
+                        "setProgressTintList",
+                        ColorStateList.valueOf(accentColor)
+                    )
+                }
+                views.setViewVisibility(R.id.slim_tax_bar, if (showGauge) View.VISIBLE else View.GONE)
             }
-            views.setViewVisibility(R.id.slim_tax_bar, if (showGauge) View.VISIBLE else View.GONE)
 
             val accruedFormatted = "${WidgetDataHelper.formatWon(PayBarRenderer.accruedWon(snap))}원"
             val subText = when {
@@ -255,27 +339,9 @@ class SlimBarWidgetProvider : AppWidgetProvider() {
                 isCompact -> "누적 $accruedFormatted"
                 else -> "누적\n$accruedFormatted"
             }
-            views.setTextColor(R.id.slim_sub, PayBarRenderer.secondaryTextColorInt(snap))
+            views.setTextColor(R.id.slim_sub, secondaryColor)
             views.setTextViewText(R.id.slim_sub, subText)
             views.setContentDescription(R.id.slim_sub, "이번 정산 누적 $accruedFormatted")
-
-            if (!isCompact) {
-                val modeTag = if (snap.showAfterTax) "세후" else "세전"
-                if (isWide) {
-                    views.setTextColor(R.id.slim_mode_tag, PayBarRenderer.secondaryTextColorInt(snap))
-                    views.setTextViewText(R.id.slim_mode_tag, "· $modeTag")
-                    views.setTextViewText(R.id.slim_rate, if (started) PayBarRenderer.perSecRateText(snap) else "")
-                    views.setViewVisibility(R.id.slim_rate, if (started) View.VISIBLE else View.GONE)
-                } else {
-                    // 4×1: 근무 중에는 원/초를, 대기·퇴근 중에는 세후/세전 태그를 표시한다.
-                    views.setTextColor(R.id.slim_rate, PayBarRenderer.accentColorInt(snap))
-                    views.setTextViewText(R.id.slim_rate, if (started) PayBarRenderer.perSecRateText(snap, compactUnit = false) else "")
-                    views.setViewVisibility(R.id.slim_rate, if (started) View.VISIBLE else View.GONE)
-                    views.setTextColor(R.id.slim_mode_tag, PayBarRenderer.secondaryTextColorInt(snap))
-                    views.setTextViewText(R.id.slim_mode_tag, modeTag)
-                    views.setViewVisibility(R.id.slim_mode_tag, if (started) View.GONE else View.VISIBLE)
-                }
-            }
             return views
         }
     }
