@@ -1,55 +1,77 @@
+diff --git a/android/app/build.gradle.kts b/android/app/build.gradle.kts
+index 48287e3..44c2cbf 100644
 --- a/android/app/build.gradle.kts
 +++ b/android/app/build.gradle.kts
-@@ -10,3 +10,3 @@
+@@ -8,7 +8,7 @@ android {
+     compileSdk = 35
+
      defaultConfig {
 -        applicationId = "com.salarycalc.app"
 +        applicationId = "com.salarycalc.app.fixed"
          minSdk = 26
-@@ -19,3 +19,3 @@
+         targetSdk = 35
+         versionCode = 73
+@@ -17,7 +17,7 @@ android {
+         buildConfigField(
+             "String",
              "WEBAPP_URL",
 -            "\"https://ehdqkddhdld.github.io/salary-calculator/\""
 +            "\"https://appassets.androidplatform.net/assets/web/index.html\""
          )
+         buildConfigField(
+             "boolean",
+diff --git a/android/app/src/main/AndroidManifest.xml b/android/app/src/main/AndroidManifest.xml
+index df361ba..66ea6cc 100644
 --- a/android/app/src/main/AndroidManifest.xml
 +++ b/android/app/src/main/AndroidManifest.xml
-@@ -4,3 +4,2 @@
+@@ -2,7 +2,6 @@
+ <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
      <!-- GitHub Pages 최신 PWA 자동 반영용 (오프라인 시 내장 번들 자동 fallback, 급여 데이터 외부 전송 없음) -->
 -    <uses-permission android:name="android.permission.INTERNET" />
      <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
-@@ -15,3 +14,3 @@
-     <application
--        android:allowBackup="true"
-+        android:allowBackup="false"
-         android:icon="@drawable/ic_app_launcher"
-@@ -50,6 +49,6 @@
+
+     <!-- 위치 연동 출퇴근(Geofencing) 및 15분 단위 퇴근 알림용 (선택 기능, 기기 로컬 전용) -->
+@@ -46,12 +45,12 @@
+             android:name=".location.GeofenceBroadcastReceiver"
+             android:exported="false">
              <intent-filter>
 -                <action android:name="com.salarycalc.app.ACTION_GEOFENCE_EVENT" />
 -                <action android:name="com.salarycalc.app.ACTION_LOC_CLOCK_IN" />
 -                <action android:name="com.salarycalc.app.ACTION_LOC_CANCEL_CLOCK_IN" />
 -                <action android:name="com.salarycalc.app.ACTION_LOC_CLOCK_OUT_AT" />
+-                <action android:name="com.salarycalc.app.ACTION_LOC_CANCEL_CLOCK_OUT" />
+-                <action android:name="com.salarycalc.app.ACTION_LOC_TEST_CLOCK_OUT" />
 +                <action android:name="com.salarycalc.app.fixed.ACTION_GEOFENCE_EVENT" />
 +                <action android:name="com.salarycalc.app.fixed.ACTION_LOC_CLOCK_IN" />
 +                <action android:name="com.salarycalc.app.fixed.ACTION_LOC_CANCEL_CLOCK_IN" />
 +                <action android:name="com.salarycalc.app.fixed.ACTION_LOC_CLOCK_OUT_AT" />
++                <action android:name="com.salarycalc.app.fixed.ACTION_LOC_CANCEL_CLOCK_OUT" />
++                <action android:name="com.salarycalc.app.fixed.ACTION_LOC_TEST_CLOCK_OUT" />
              </intent-filter>
---- a/android/app/src/main/res/values/strings.xml
-+++ b/android/app/src/main/res/values/strings.xml
-@@ -3,3 +3,3 @@
-     <string name="clock_out_before_start">출근 시각(%1$s)보다 빨라요</string>
--    <string name="app_name">월급 계산기</string>
-+    <string name="app_name">월급 계산기 고정판</string>
-     <string name="widget_slim_bar_name">슬림 티커 바 (가로 4칸)</string>
+         </receiver>
+
+diff --git a/android/app/src/main/java/com/salarycalc/app/MainActivity.kt b/android/app/src/main/java/com/salarycalc/app/MainActivity.kt
+index 88251e1..bbeab9e 100644
 --- a/android/app/src/main/java/com/salarycalc/app/MainActivity.kt
 +++ b/android/app/src/main/java/com/salarycalc/app/MainActivity.kt
-@@ -155,2 +155,5 @@
-             webViewClient = object : WebViewClient() {
-+                override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean =
-+                    request.url.toString() != LOCAL_BUNDLE_URL
-+
-                 override fun shouldInterceptRequest(
+@@ -174,7 +174,8 @@ class MainActivity : ComponentActivity() {
+                     view: WebView?,
+                     request: WebResourceRequest?
+                 ): Boolean {
+-                    val uri = request?.url ?: return false
++                    val uri = request?.url ?: return true
++                    if (BuildConfig.FORCE_BUNDLED_WEB) return uri.toString() != LOCAL_BUNDLE_URL
+                     val allowedHost = Uri.parse(BuildConfig.WEBAPP_URL).host
+                     if (uri.host == LOCAL_ASSET_HOST || (allowedHost != null && uri.host == allowedHost)) {
+                         return false
+diff --git a/android/app/src/main/java/com/salarycalc/app/location/GeofenceBroadcastReceiver.kt b/android/app/src/main/java/com/salarycalc/app/location/GeofenceBroadcastReceiver.kt
+index cba7bcc..faa8ca7 100644
 --- a/android/app/src/main/java/com/salarycalc/app/location/GeofenceBroadcastReceiver.kt
 +++ b/android/app/src/main/java/com/salarycalc/app/location/GeofenceBroadcastReceiver.kt
-@@ -180,8 +180,8 @@
+@@ -195,12 +195,12 @@ class GeofenceBroadcastReceiver : BroadcastReceiver() {
+     }
+
      companion object {
 -        const val ACTION_GEOFENCE_EVENT = "com.salarycalc.app.ACTION_GEOFENCE_EVENT"
 -        const val ACTION_LOC_CLOCK_IN = "com.salarycalc.app.ACTION_LOC_CLOCK_IN"
@@ -64,9 +86,14 @@
 +        const val ACTION_LOC_CANCEL_CLOCK_OUT = "com.salarycalc.app.fixed.ACTION_LOC_CANCEL_CLOCK_OUT"
 +        const val ACTION_LOC_TEST_CLOCK_OUT = "com.salarycalc.app.fixed.ACTION_LOC_TEST_CLOCK_OUT"
          const val EXTRA_TIME_MILLIS = "extra_time_millis"
+         const val EXTRA_SESSION_START_MILLIS = "extra_session_start_millis"
+         const val EXTRA_EXIT_EVENT_MILLIS = "extra_exit_event_millis"
+diff --git a/android/app/src/main/java/com/salarycalc/app/widget/SlimBarWidgetProvider.kt b/android/app/src/main/java/com/salarycalc/app/widget/SlimBarWidgetProvider.kt
+index ffebff1..9abda01 100644
 --- a/android/app/src/main/java/com/salarycalc/app/widget/SlimBarWidgetProvider.kt
 +++ b/android/app/src/main/java/com/salarycalc/app/widget/SlimBarWidgetProvider.kt
-@@ -90,10 +90,10 @@
+@@ -56,12 +56,12 @@ class SlimBarWidgetProvider : BroadcastReceiver() {
+     }
 
      companion object {
 -        private const val ACTION_TOGGLE_WORK = "com.salarycalc.app.ACTION_TOGGLE_WORK"
@@ -81,4 +108,16 @@
 +        const val ACTION_REFRESH_WIDGET = "com.salarycalc.app.fixed.ACTION_REFRESH_WIDGET"
 +        const val ACTION_STATE_CHANGED = "com.salarycalc.app.fixed.ACTION_STATE_CHANGED"
 
+         /** 상시표시 알림창 및 1분 주기 갱신 알람을 현재 근무 상태로 동기화한다. */
          fun refreshAllWidgets(context: Context) {
+diff --git a/android/app/src/main/res/values/strings.xml b/android/app/src/main/res/values/strings.xml
+index c555090..de0e44e 100644
+--- a/android/app/src/main/res/values/strings.xml
++++ b/android/app/src/main/res/values/strings.xml
+@@ -3,5 +3,5 @@
+     <string name="widget_refresh_label">근무 정보 새로고침</string>
+     <string name="back_press_again_to_exit">한 번 더 누르면 종료</string>
+     <string name="clock_out_before_start">출근 시각(%1$s)보다 빨라요</string>
+-    <string name="app_name">월급 계산기</string>
++    <string name="app_name">월급 계산기 고정판</string>
+ </resources>
