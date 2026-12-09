@@ -1,8 +1,15 @@
-export const WEB_VERSION = '2.6.4';
+export const WEB_VERSION = '2.6.5';
 
 export const PATCH_HISTORY = [
   {
     version: WEB_VERSION,
+    title: '기록 탭 정산 요약(일수·총시간·OT) 크기 확대 및 색상 구분',
+    items: [
+      '기록 탭 상단 정산 요약 줄의 글자 크기를 15px로 키우고 출근 일수(민트)·총 근무시간(스카이블루)·OT 시간(앰버)을 색상별로 구분해 한눈에 들어오도록 다듬었어요.',
+    ],
+  },
+  {
+    version: '2.6.4',
     title: '4×1 위젯 중앙 금액·좌측 ● 근무 중 배치 · 출근 취소 버튼 pill 감싸기',
     items: [
       '4×1 홈 위젯을 좌측 ● 근무 중(포인트색) · 정중앙 오늘 금액 · 우측 2줄 스택(근무시간·초당 / 누적액)으로 재배치해 시계 위젯과 수직 중앙 정렬을 맞췄어요.',

@@ -176,9 +176,18 @@ export function HistoryView({
         <div id="history-month-pay" className="ds-hero ds-hero-48">
           {formatWonPlain(showAfterTax ? periodAccrued.netPay : periodAccrued.gross)}<span className="ds-u">원</span>
         </div>
-        <p className="ds-cap ds-tnum mt-2">
-          {periodOffset === 0 ? `${closeDays === 0 ? '오늘 마감' : `마감 D-${closeDays}`} · ` : ''}
-          {periodAccrued.days}일 · {formatDurationKorean(periodAccrued.hours)} · OT {formatDurationKorean(periodAccrued.overtime)}
+        <p className="ds-t2 ds-tnum mt-2 text-[15px] leading-snug">
+          {periodOffset === 0 && (
+            <>
+              <span>{closeDays === 0 ? '오늘 마감' : `마감 D-${closeDays}`}</span>
+              <span> · </span>
+            </>
+          )}
+          <span className="ds-tag-leave">{periodAccrued.days}일</span>
+          <span> · </span>
+          <span className="ds-tag-early">{formatDurationKorean(periodAccrued.hours)}</span>
+          <span> · </span>
+          <span className="ds-tag-ot">OT {formatDurationKorean(periodAccrued.overtime)}</span>
         </p>
         {periodAccrued.gross > 0 && (
           <>
