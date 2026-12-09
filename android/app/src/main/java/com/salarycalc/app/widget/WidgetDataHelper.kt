@@ -43,7 +43,8 @@ data class WidgetDisplaySnapshot(
     val hasTodayCompletedRecord: Boolean = false,
     /** 진행 중 근무의 휴게 차감 실근무 시간(ms). 위젯·상시알림 Chronometer 기준에 사용. */
     val liveWorkedMillis: Long = 0L,
-    val liveTimerPaused: Boolean = false
+    val liveTimerPaused: Boolean = false,
+    val accentColor: String = "#34d399"
 )
 
 object WidgetDataHelper {
@@ -138,7 +139,8 @@ object WidgetDataHelper {
                 SalaryCalculator.isLiveTimerPaused(
                     nowMillis - active.recognizedStartEpochMillis, settings.defaultBreakMinutes
                 )
-            )
+            ),
+            accentColor = settings.accentColor
         )
     }
 

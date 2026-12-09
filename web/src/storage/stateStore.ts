@@ -166,6 +166,9 @@ export function parseSettingsObject(obj: Record<string, unknown> | null | undefi
     lunchStartMinute: Math.round(clamp(toNum(obj.lunchStartMinute, d.lunchStartMinute ?? 0), 0, 59)),
     lunchEndHour: Math.round(clamp(toNum(obj.lunchEndHour, d.lunchEndHour ?? 13), 0, 23)),
     lunchEndMinute: Math.round(clamp(toNum(obj.lunchEndMinute, d.lunchEndMinute ?? 0), 0, 59)),
+    accentColor: typeof obj.accentColor === 'string' && /^#[0-9a-fA-F]{6}$/.test(obj.accentColor.trim())
+      ? obj.accentColor.trim().toLowerCase()
+      : (d.accentColor ?? '#34d399'),
     workingDaysPerMonthForDailyView: clamp(
       Math.trunc(toNum(obj.workingDaysPerMonthForDailyView, d.workingDaysPerMonthForDailyView)),
       1,

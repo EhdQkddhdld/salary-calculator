@@ -259,6 +259,58 @@ export function SettingsView({
         </div>
       )}
 
+      {/* 0. 글자 · 포인트 색상 (전체 탭 + 위젯 연동) */}
+      <SectionCard
+        id="settings-accent-color"
+        title="글자 · 포인트 색상"
+        description="홈·기록·급여산출기·설정 전체 탭과 Android 위젯의 강조 글자 색상을 바꿔요."
+      >
+        <div className="grid grid-cols-3 gap-2">
+          {([
+            ['#34d399', '에메랄드'],
+            ['#38bdf8', '아이스블루'],
+            ['#fbbf24', '골드'],
+            ['#a78bfa', '라벤더'],
+            ['#fb7185', '코랄핑크'],
+            ['#f3f4f6', '화이트'],
+          ] as const).map(([hex, label]) => {
+            const active = (s.accentColor ?? '#34d399').toLowerCase() === hex;
+            return (
+              <button
+                key={hex}
+                type="button"
+                aria-pressed={active}
+                onClick={() => patch({ accentColor: hex })}
+                className={`flex min-h-11 items-center justify-center gap-2 rounded-xl px-2.5 py-2 text-xs font-semibold ring-1 transition ${
+                  active
+                    ? 'bg-white/10 text-white ring-white/50'
+                    : 'bg-[var(--surface)] text-slate-300 ring-white/10'
+                }`}
+              >
+                <span
+                  aria-hidden="true"
+                  className="h-3.5 w-3.5 shrink-0 rounded-full ring-1 ring-white/30"
+                  style={{ backgroundColor: hex }}
+                />
+                <span>{label}</span>
+              </button>
+            );
+          })}
+        </div>
+        <div className="mt-2.5 flex items-center justify-between rounded-xl bg-[var(--surface)] px-3 py-2 ring-1 ring-white/10">
+          <label htmlFor="custom-accent-color" className="text-xs font-medium text-slate-300">
+            직접 색상 선택 ({(s.accentColor ?? '#34d399').toUpperCase()})
+          </label>
+          <input
+            id="custom-accent-color"
+            type="color"
+            value={s.accentColor ?? '#34d399'}
+            onChange={(e) => patch({ accentColor: e.target.value.toLowerCase() })}
+            className="h-8 w-12 cursor-pointer rounded border-0 bg-transparent p-0"
+          />
+        </div>
+      </SectionCard>
+
       {/* 1. 자동 출퇴근 (회사 위치 연동) */}
       <SectionCard
         id="settings-location"

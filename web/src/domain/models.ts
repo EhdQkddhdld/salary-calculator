@@ -26,6 +26,7 @@ export interface SalarySettings {
   lunchStartMinute?: number;
   lunchEndHour?: number;
   lunchEndMinute?: number;
+  accentColor?: string;
   workingDaysPerMonthForDailyView: number;
   enableClockInSnap: boolean;
   clockInUnitMinutes: number;
@@ -75,6 +76,7 @@ export function createDefaultSalarySettings(): SalarySettings {
     lunchStartMinute: 0,
     lunchEndHour: 13,
     lunchEndMinute: 0,
+    accentColor: '#34d399',
     workingDaysPerMonthForDailyView: 21,
     enableClockInSnap: true,
     clockInUnitMinutes: 30,

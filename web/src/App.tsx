@@ -197,6 +197,13 @@ export function App() {
   useEffect(() => subscribeNativeStateUpdates(applyState), [applyState]);
 
   useEffect(() => {
+    const color = state.settings.accentColor && /^#[0-9a-fA-F]{6}$/.test(state.settings.accentColor)
+      ? state.settings.accentColor
+      : '#34d399';
+    document.documentElement.style.setProperty('--accent', color);
+  }, [state.settings.accentColor]);
+
+  useEffect(() => {
     const handler = (sessionStartMillis?: number, referenceMillis?: number) => {
       setTab('home');
       setClockOutRequest({

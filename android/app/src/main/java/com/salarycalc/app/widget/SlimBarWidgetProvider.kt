@@ -210,7 +210,8 @@ class SlimBarWidgetProvider : AppWidgetProvider() {
                     views.setTextViewText(R.id.slim_rate, if (started) PayBarRenderer.perSecRateText(snap) else "")
                     views.setViewVisibility(R.id.slim_rate, if (started) View.VISIBLE else View.GONE)
                 } else {
-                    // 4x1 1줄 티커: 근무 중이면 +5.65/초 압축 표기, 대기/퇴근 중이면 세후/세전 태그 표시
+                    // 4x1 1줄 티커: 근무 중이면 +5.65/초 압축 표기(사용자 포인트색), 대기/퇴근 중이면 세후/세전 태그 표시
+                    views.setTextColor(R.id.slim_rate, PayBarRenderer.accentColorInt(snap))
                     views.setTextViewText(R.id.slim_rate, if (started) PayBarRenderer.perSecRateText(snap, compactUnit = true) else "")
                     views.setViewVisibility(R.id.slim_rate, if (started) View.VISIBLE else View.GONE)
                     views.setTextViewText(R.id.slim_mode_tag, modeTag)

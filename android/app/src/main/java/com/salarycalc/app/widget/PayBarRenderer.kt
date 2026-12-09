@@ -33,9 +33,10 @@ internal object PayBarRenderer {
                 else -> 20f
             }
             else -> when {
-                len <= 7 -> 29f
-                len <= 9 -> 24f
-                else -> 20f
+                len <= 6 -> 38f
+                len <= 7 -> 35f
+                len <= 9 -> 28f
+                else -> 22f
             }
         }
     }
@@ -139,16 +140,25 @@ internal object PayBarRenderer {
         }
     }
 
-    /** 배율 구간별 상태/타이머 강조색 (정규 초록 · 연장 주황 · 2배+ 보라 · 휴게 슬레이트). */
+    /** 사용자 지정 포인트 색상(기본 에메랄드 #34d399). */
+    fun accentColorInt(snap: WidgetDisplaySnapshot): Int =
+        try {
+            Color.parseColor(snap.accentColor)
+        } catch (_: Exception) {
+            Color.parseColor("#34d399")
+        }
+
+    /** 배율 구간별 상태/타이머 강조색 (정규 사용자색 · 연장 주황 · 2배+ 보라 · 휴게 슬레이트). */
     fun tierColor(snap: WidgetDisplaySnapshot): Int {
         val live = snap.live
         val started = snap.active != null && live?.isPendingStart == false
+        val accent = accentColorInt(snap)
         return when {
-            !started -> Color.parseColor("#34d399")
+            !started -> accent
             live?.isOnBreak == true -> Color.parseColor("#94a3b8")
             (live?.currentMultiplier ?: 1.0) >= 2.0 -> Color.parseColor("#a78bfa")
             (live?.currentMultiplier ?: 1.0) >= 1.5 -> Color.parseColor("#fbbf24")
-            else -> Color.parseColor("#34d399")
+            else -> accent
         }
     }
 

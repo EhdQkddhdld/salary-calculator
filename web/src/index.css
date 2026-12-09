@@ -490,3 +490,14 @@ header button.tabular-nums:hover::before {
 .ds-trend-col[aria-current='true'] .ds-trend-bar { background: var(--accent); }
 .ds-trend-lbl { font-size: 11px; color: var(--text2); white-space: nowrap; }
 .ds-trend-col[aria-current='true'] .ds-trend-lbl { color: var(--text); font-weight: 700; }
+
+/* v2.6.2 Global Custom Accent Text Color across all tabs */
+.text-emerald-400,
+.text-emerald-300,
+.text-sky-300,
+.text-sky-200 {
+  color: var(--accent) !important;
+}
+.ds-tier-overtime { color: #fbbf24 !important; }
+.ds-tier-high { color: #a78bfa !important; }
+.ds-tier-break { color: #94a3b8 !important; }

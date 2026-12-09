@@ -30,6 +30,7 @@ data class SalarySettings(
     val lunchStartMinute: Int = 0,
     val lunchEndHour: Int = 13,
     val lunchEndMinute: Int = 0,
+    val accentColor: String = "#34d399",
     val workingDaysPerMonthForDailyView: Int = 21,
     val enableClockInSnap: Boolean = true,
     val clockInUnitMinutes: Int = 30,
