@@ -191,10 +191,13 @@ export function HistoryView({
         </p>
         {periodAccrued.gross > 0 && (
           <>
-            <div className="ds-bar mt-4"><i style={{ width: `${netRatioPct}%` }} /></div>
+            <div className="ds-bar mt-4">
+              <i style={{ width: `${netRatioPct}%` }} />
+              {dedRatioPct > 0 && <i className="ds-bar-ded" style={{ width: `${dedRatioPct}%` }} />}
+            </div>
             <div className="ds-rowflex ds-cap ds-tnum mt-2">
               <span>실수령 {netRatioPct}%</span>
-              <span>공제 {dedRatioPct}%</span>
+              <span className={dedRatioPct > 0 ? 'ds-ded' : undefined}>공제 {dedRatioPct}%</span>
             </div>
           </>
         )}
@@ -424,7 +427,7 @@ export function HistoryView({
 
       <div className="ds-rowflex !mt-6">
         <span className="ds-lbl">근무 기록</span>
-        <div className="flex items-center">
+        <div className="flex items-center gap-2">
           <button
             type="button"
             aria-expanded={calendarOpen}
@@ -433,7 +436,11 @@ export function HistoryView({
               setCalendarOpen(!calendarOpen);
               setSelectedDate(null);
             }}
-            className="ds-btn2"
+            className={`inline-flex min-h-11 items-center rounded-lg border px-2.5 py-1 text-[13px] font-semibold transition ${
+              calendarOpen
+                ? 'border-[var(--accent)]/60 bg-[var(--accent)]/12 text-[var(--accent)]'
+                : 'border-white/15 bg-[var(--surface)] text-[var(--text)] hover:border-white/25'
+            }`}
           >
             {calendarOpen ? '달력 접기' : '달력 보기'}
           </button>
@@ -441,7 +448,7 @@ export function HistoryView({
             id="btn-add-manual-record"
             type="button"
             onClick={() => setModalMode({ editing: null })}
-            className="ds-btn2 ds-acc !pr-0"
+            className="inline-flex min-h-11 items-center rounded-lg border border-[var(--accent)]/45 bg-[var(--accent)]/12 px-2.5 py-1 text-[13px] font-semibold text-[var(--accent)] transition hover:bg-[var(--accent)]/20"
           >
             근무 기록 수동 추가
           </button>
@@ -492,12 +499,13 @@ export function HistoryView({
             const endDateStr = localDateFromMillis(rec.endEpochMillis);
             const shiftGross = valued.gross;
             const shiftNet = pay.shiftNet(valued);
+            const totalWeekdayOt = b.earlyOvertimeHours + b.weekdayOvertimeHours;
             const taggedParts: Array<{ text: string; cls: string }> = [
+              totalWeekdayOt > 0 ? { text: `총 연장 ${formatHours(totalWeekdayOt)}`, cls: 'ds-tag-ot' } : null,
               b.earlyOvertimeHours > 0 ? { text: `조출 ${formatHours(b.earlyOvertimeHours)}`, cls: 'ds-tag-early' } : null,
-              b.weekdayOvertimeHours > 0 ? { text: `연장 ${formatHours(b.weekdayOvertimeHours)}`, cls: 'ds-tag-ot' } : null,
               b.holidayHours > 0 ? { text: `휴일 ${formatHours(b.holidayHours)}`, cls: 'ds-tag-holiday' } : null,
               b.holidayOvertimeHours > 0 ? { text: `휴일연장 ${formatHours(b.holidayOvertimeHours)}`, cls: 'ds-tag-hol-ot' } : null,
-              b.nightHolidayHours > 0 ? { text: `야간 +${formatHours(b.nightHolidayHours)}`, cls: 'ds-tag-night' } : null,
+              b.nightHolidayHours > 0 ? { text: `야간 ${formatHours(b.nightHolidayHours)}`, cls: 'ds-tag-night' } : null,
             ].filter((x): x is { text: string; cls: string } => x !== null);
             return (
               <li key={rec.id} className="ds-row">
