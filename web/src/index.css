@@ -476,10 +476,14 @@ header button.tabular-nums:hover::before {
 /* 홈 fits the cover without a vertical scroll (spec 5-6). */
 .ds-main:has(> .ds-home) { padding-bottom: calc(60px + env(safe-area-inset-bottom)); }
 
-/* v2.6.0 Multiplier Tier Feedback */
+/* v2.7.2 6-Tier Pay Zone Colors (기본 · 평일연장 · 야간 · 주말 · 주말야간 · 주말야간연장) */
 .ds-tier-normal { color: var(--accent) !important; }
 .ds-tier-overtime { color: #fbbf24 !important; }
-.ds-tier-high { color: #a78bfa !important; }
+.ds-tier-night { color: #818cf8 !important; }
+.ds-tier-holiday { color: #38bdf8 !important; }
+.ds-tier-holiday-night { color: #c084fc !important; }
+.ds-tier-holiday-night-ot { color: #f472b6 !important; }
+.ds-tier-high { color: #c084fc !important; }
 .ds-tier-break { color: #94a3b8 !important; }
 
 /* v2.6.0 6-Month Trend Mini Chart */
@@ -499,7 +503,11 @@ header button.tabular-nums:hover::before {
   color: var(--accent) !important;
 }
 .ds-tier-overtime { color: #fbbf24 !important; }
-.ds-tier-high { color: #a78bfa !important; }
+.ds-tier-night { color: #818cf8 !important; }
+.ds-tier-holiday { color: #38bdf8 !important; }
+.ds-tier-holiday-night { color: #c084fc !important; }
+.ds-tier-holiday-night-ot { color: #f472b6 !important; }
+.ds-tier-high { color: #c084fc !important; }
 .ds-tier-break { color: #94a3b8 !important; }
 
 /* v2.6.3 Global Custom Secondary Text Color across all tabs */

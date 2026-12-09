@@ -165,16 +165,23 @@ internal object PayBarRenderer {
             Color.parseColor("#a3a9b5")
         }
 
-    /** 배율 구간별 상태/타이머 강조색 (정규 사용자색 · 연장 주황 · 2배+ 보라 · 휴게 슬레이트). */
+    /** 6단계 수당 구간별 강조색 (기본 · 평일연장 · 야간 · 주말 · 주말야간 · 주말야간연장 · 휴게). */
     fun tierColor(snap: WidgetDisplaySnapshot): Int {
         val live = snap.live
-        val started = snap.active != null && live?.isPendingStart == false
+        val active = snap.active
+        val started = active != null && live?.isPendingStart == false
         val accent = accentColorInt(snap)
+        if (!started || live == null) return accent
+        if (live.isOnBreak) return Color.parseColor("#94a3b8")
+        val mult = live.currentMultiplier
+        val isNight = live.isNightNow
+        val isHoliday = active?.isHoliday == true
         return when {
-            !started -> accent
-            live?.isOnBreak == true -> Color.parseColor("#94a3b8")
-            (live?.currentMultiplier ?: 1.0) >= 2.0 -> Color.parseColor("#a78bfa")
-            (live?.currentMultiplier ?: 1.0) >= 1.5 -> Color.parseColor("#fbbf24")
+            isHoliday && isNight && mult >= 2.5 -> Color.parseColor("#f472b6")
+            isHoliday && isNight -> Color.parseColor("#c084fc")
+            isHoliday -> Color.parseColor("#38bdf8")
+            isNight -> Color.parseColor("#818cf8")
+            mult >= 1.5 -> Color.parseColor("#fbbf24")
             else -> accent
         }
     }

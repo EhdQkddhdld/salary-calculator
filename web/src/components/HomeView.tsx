@@ -172,13 +172,21 @@ export function HomeView({
   })() : null;
 
   const gaugeFillPct = Math.round((liveSnapshot?.progressFraction ?? 0) * 100);
-  const tierClass = liveSnapshot?.isOnBreak
-    ? 'ds-tier-break'
-    : (liveSnapshot?.currentMultiplier ?? 0) >= 2.0
-      ? 'ds-tier-high'
-      : (liveSnapshot?.currentMultiplier ?? 0) >= 1.5
-        ? 'ds-tier-overtime'
-        : 'ds-tier-normal';
+  const tierClass = (() => {
+    if (!liveSnapshot) return 'ds-tier-normal';
+    if (liveSnapshot.isOnBreak) return 'ds-tier-break';
+    const mult = liveSnapshot.currentMultiplier ?? 1.0;
+    const isNight = Boolean(liveSnapshot.isNightNow);
+    const isHol = Boolean(activeSession?.isHoliday);
+    if (isHol) {
+      if (isNight && mult >= 2.5) return 'ds-tier-holiday-night-ot';
+      if (isNight) return 'ds-tier-holiday-night';
+      return 'ds-tier-holiday';
+    }
+    if (isNight) return 'ds-tier-night';
+    if (mult >= 1.5) return 'ds-tier-overtime';
+    return 'ds-tier-normal';
+  })();
   const gaugeDeduction = splitGaugeDeduction(
     liveSnapshot?.totalLiveWon ?? 0, liveSnapshot?.net ?? 0, gaugeFillPct, showAfterTax,
   );
@@ -249,7 +257,7 @@ export function HomeView({
       <div className="ds-status mt-2">
         <div className="min-w-0">
           {activeSession ? (
-            <><span className={`ds-acc ds-b ${tierClass}`}>{liveSnapshot?.isOnBreak ? '휴게 중' : '근무 중'}</span> <span className="ds-t2 font-semibold">· {liveSnapshot ? liveSnapshot.modeLabel.replace(' (1.0배)', '') : holidayLabel}</span></>
+            <><span className={`ds-acc ds-b ${tierClass}`}>{liveSnapshot?.isOnBreak ? '휴게 중' : '근무 중'}</span> <span className={`font-semibold ${tierClass}`}>· {liveSnapshot ? liveSnapshot.modeLabel.replace(' (1.0배)', '') : holidayLabel}</span></>
           ) : hasClockedOutToday ? (
             <><span className="ds-b">퇴근</span> <span className="ds-t2">· {holidayLabel}</span></>
           ) : (
@@ -279,13 +287,23 @@ export function HomeView({
           </span>
         </button>
       </div>
-      <div className="ds-cap ds-tnum mt-1 font-bold">
+      <div className="ds-cap ds-tnum mt-1 font-medium">
         {activeSession ? (
           <>
-            출근 {todayLocalDateStr(activeSession.recognizedStartEpochMillis) !== todayStr ? '어제 ' : ''}
-            {formatTime(activeSession.recognizedStartEpochMillis)}
-            {liveShift ? ` · 누적 ${formatHours(liveShift.totalWorkedHours)}` : ''}
-            {isNightNow ? ` · 야간 +${settings.nightAddMultiplier}배` : ''}
+            <span className="ds-t2">출근 </span>
+            <span className="font-bold text-[var(--text)]">
+              {todayLocalDateStr(activeSession.recognizedStartEpochMillis) !== todayStr ? '어제 ' : ''}
+              {formatTime(activeSession.recognizedStartEpochMillis)}
+            </span>
+            {liveShift && (
+              <>
+                <span className="ds-t2"> · 누적 </span>
+                <span className={`font-bold ${tierClass}`}>{formatHours(liveShift.totalWorkedHours)}</span>
+              </>
+            )}
+            {isNightNow && (
+              <span className={`font-semibold ${tierClass}`}> · 야간 +{settings.nightAddMultiplier}배</span>
+            )}
           </>
         ) : hasClockedOutToday && slipStart !== null && slipEnd !== null ? (
           <>출근 {formatTime(slipStart)} → 퇴근 {formatTime(slipEnd)} · {formatDurationKorean(pay.daily.totalWorkedHours)}</>
