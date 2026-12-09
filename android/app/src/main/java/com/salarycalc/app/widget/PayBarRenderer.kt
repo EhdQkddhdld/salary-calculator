@@ -33,9 +33,9 @@ internal object PayBarRenderer {
                 else -> 20f
             }
             else -> when {
-                len <= 7 -> 34f
-                len <= 9 -> 28f
-                else -> 22f
+                len <= 7 -> 29f
+                len <= 9 -> 24f
+                else -> 20f
             }
         }
     }
@@ -83,14 +83,7 @@ internal object PayBarRenderer {
             else -> "출근 전"
         }
         if (onLabel != null) {
-            val tierColor = when {
-                !started -> Color.parseColor("#34d399")
-                live?.isOnBreak == true -> Color.parseColor("#94a3b8")
-                (live?.currentMultiplier ?: 1.0) >= 2.0 -> Color.parseColor("#a78bfa")
-                (live?.currentMultiplier ?: 1.0) >= 1.5 -> Color.parseColor("#fbbf24")
-                else -> Color.parseColor("#34d399")
-            }
-            views.setTextColor(R.id.slim_status_on, tierColor)
+            views.setTextColor(R.id.slim_status_on, tierColor(snap))
             views.setTextViewText(R.id.slim_status_on, onLabel)
             views.setViewVisibility(R.id.slim_status_on, View.VISIBLE)
             views.setViewVisibility(R.id.slim_status_off, View.GONE)
@@ -146,9 +139,23 @@ internal object PayBarRenderer {
         }
     }
 
-    /** 초당 금액: 세후 보기면 세후 비율, 세전 보기면 세전 비율 (홈 화면 표기와 같음). */
-    fun perSecRateText(snap: WidgetDisplaySnapshot): String {
+    /** 배율 구간별 상태/타이머 강조색 (정규 초록 · 연장 주황 · 2배+ 보라 · 휴게 슬레이트). */
+    fun tierColor(snap: WidgetDisplaySnapshot): Int {
+        val live = snap.live
+        val started = snap.active != null && live?.isPendingStart == false
+        return when {
+            !started -> Color.parseColor("#34d399")
+            live?.isOnBreak == true -> Color.parseColor("#94a3b8")
+            (live?.currentMultiplier ?: 1.0) >= 2.0 -> Color.parseColor("#a78bfa")
+            (live?.currentMultiplier ?: 1.0) >= 1.5 -> Color.parseColor("#fbbf24")
+            else -> Color.parseColor("#34d399")
+        }
+    }
+
+    /** 초당 금액: 세후 보기면 세후 비율, 세전 보기면 세전 비율 (4×1 1줄 티커에서는 +%.2f/초 압축 표기). */
+    fun perSecRateText(snap: WidgetDisplaySnapshot, compactUnit: Boolean = false): String {
         val rate = if (snap.showAfterTax) snap.perSecNetRate else (snap.live?.perSecRate ?: 0.0)
-        return String.format(Locale.KOREA, "+%.2f원/초", rate)
+        val pattern = if (compactUnit) "+%.2f/초" else "+%.2f원/초"
+        return String.format(Locale.KOREA, pattern, rate)
     }
 }

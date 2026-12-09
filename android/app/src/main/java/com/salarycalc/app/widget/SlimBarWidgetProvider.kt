@@ -179,6 +179,15 @@ class SlimBarWidgetProvider : AppWidgetProvider() {
             PayBarRenderer.bindStatus(views, snap)
             if (!isWide && !isCompact) {
                 views.setViewVisibility(R.id.slim_status_sep, View.GONE)
+                if (started) {
+                    val color = PayBarRenderer.tierColor(snap)
+                    views.setTextColor(R.id.slim_chronometer, color)
+                    views.setTextColor(R.id.slim_timer_idle, color)
+                    // 4×1 1줄 티커: 근무 중이면 '근무 중' 라벨을 숨기고 시간 숫자 색으로 배율 표시
+                    if (snap.live?.isOnBreak != true) {
+                        views.setViewVisibility(R.id.slim_status_on, View.GONE)
+                    }
+                }
             }
 
             val showGauge = snap.showAfterTax && snap.todayGrossWon > 0L
@@ -201,8 +210,8 @@ class SlimBarWidgetProvider : AppWidgetProvider() {
                     views.setTextViewText(R.id.slim_rate, if (started) PayBarRenderer.perSecRateText(snap) else "")
                     views.setViewVisibility(R.id.slim_rate, if (started) View.VISIBLE else View.GONE)
                 } else {
-                    // 4x1: 근무 중이면 우측에 +원/초, 퇴근/대기 중이면 세후/세전 태그로 빈칸 없이 채움
-                    views.setTextViewText(R.id.slim_rate, if (started) PayBarRenderer.perSecRateText(snap) else "")
+                    // 4x1 1줄 티커: 근무 중이면 +5.65/초 압축 표기, 대기/퇴근 중이면 세후/세전 태그 표시
+                    views.setTextViewText(R.id.slim_rate, if (started) PayBarRenderer.perSecRateText(snap, compactUnit = true) else "")
                     views.setViewVisibility(R.id.slim_rate, if (started) View.VISIBLE else View.GONE)
                     views.setTextViewText(R.id.slim_mode_tag, modeTag)
                     views.setViewVisibility(R.id.slim_mode_tag, if (started) View.GONE else View.VISIBLE)
