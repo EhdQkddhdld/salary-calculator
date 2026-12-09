@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 홈 위젯 4×1 (v2.6.4): 좌측 ● 근무 중 / 정중앙 오늘 금액 / 우측 2줄 스택(근무시간·초당 / 누적액) + 하단 게이지 -->
+<!-- 홈 위젯 4×1 (v2.6.5): 좌측 2줄(● 근무 중 / 근무시간) · 정중앙 초대형 금액(44sp)+초당 · 우측 2줄(누적/금액) -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/widget_slim_root"
     android:layout_width="match_parent"
@@ -10,12 +10,12 @@
     android:focusable="true"
     android:gravity="center_vertical"
     android:orientation="vertical"
-    android:paddingStart="16dp"
-    android:paddingTop="10dp"
-    android:paddingEnd="16dp"
-    android:paddingBottom="9dp">
+    android:paddingStart="8dp"
+    android:paddingTop="1dp"
+    android:paddingEnd="8dp"
+    android:paddingBottom="1dp">
 
-    <!-- 상단 메인 행: 좌측 상태 · 중앙 금액 · 우측 2줄 스택 -->
+    <!-- 상단 메인 행: 좌측 2줄 · 중앙 금액+초당 · 우측 2줄 -->
     <LinearLayout
         android:id="@+id/slim_body_area"
         android:layout_width="match_parent"
@@ -26,12 +26,13 @@
         android:gravity="center_vertical"
         android:orientation="horizontal">
 
-        <!-- 좌측 끝: ● 근무 중 / 출근 전 / 퇴근 -->
+        <!-- 좌측 끝 2줄 스택: ● 근무 중 (위) / 근무시간 (아래) -->
         <LinearLayout
-            android:layout_width="wrap_content"
+            android:layout_width="0dp"
             android:layout_height="wrap_content"
+            android:layout_weight="1"
             android:gravity="start|center_vertical"
-            android:orientation="horizontal">
+            android:orientation="vertical">
 
             <TextView
                 android:id="@+id/slim_status_on"
@@ -55,15 +56,49 @@
                 android:textColor="@color/widget_text2"
                 android:textSize="13sp"
                 android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/slim_status_sep"
+                android:layout_width="0dp"
+                android:layout_height="0dp"
+                android:visibility="gone" />
+
+            <FrameLayout
+                android:id="@+id/slim_timer_area"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:visibility="gone">
+
+                <Chronometer
+                    android:id="@+id/slim_chronometer"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:fontFeatureSettings="'tnum'"
+                    android:includeFontPadding="false"
+                    android:letterSpacing="0.01"
+                    android:singleLine="true"
+                    android:textColor="@color/widget_accent"
+                    android:textSize="14sp"
+                    android:textStyle="bold"
+                    android:visibility="gone" />
+
+                <TextView
+                    android:id="@+id/slim_timer_idle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:fontFeatureSettings="'tnum'"
+                    android:includeFontPadding="false"
+                    android:letterSpacing="0.01"
+                    android:singleLine="true"
+                    android:text="00:00:00"
+                    android:textColor="@color/widget_text2"
+                    android:textSize="14sp"
+                    android:textStyle="bold" />
+            </FrameLayout>
         </LinearLayout>
 
-        <TextView
-            android:layout_width="0dp"
-            android:layout_height="1dp"
-            android:layout_weight="1.15"
-            android:importantForAccessibility="no" />
-
-        <!-- 정중앙: 오늘 금액 + 원 (위 시계 위젯과 수직 중앙 정렬) -->
+        <!-- 정중앙: 초대형 오늘 금액 + 원 + 바로 옆 +00원/초 -->
         <LinearLayout
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
@@ -82,7 +117,7 @@
                 android:maxLines="1"
                 android:text="0"
                 android:textColor="@color/widget_text"
-                android:textSize="38sp"
+                android:textSize="44sp"
                 android:textStyle="bold" />
 
             <TextView
@@ -93,120 +128,56 @@
                 android:includeFontPadding="false"
                 android:text="원"
                 android:textColor="@color/widget_text2"
-                android:textSize="19sp"
+                android:textSize="20sp"
                 android:textStyle="bold" />
-        </LinearLayout>
 
-        <TextView
-            android:layout_width="0dp"
-            android:layout_height="1dp"
-            android:layout_weight="0.85"
-            android:importantForAccessibility="no" />
-
-        <!-- 우측 끝: 2줄 스택 (위: 근무시간 · +초당 / 아래: 누적액) -->
-        <LinearLayout
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:gravity="end|center_vertical"
-            android:orientation="vertical">
-
-            <!-- 1행: 근무시간 · +초당 (또는 idle 시간 · 세후) -->
-            <LinearLayout
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:gravity="end|center_vertical"
-                android:orientation="horizontal">
-
-                <FrameLayout
-                    android:id="@+id/slim_timer_area"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:visibility="gone">
-
-                    <Chronometer
-                        android:id="@+id/slim_chronometer"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:fontFeatureSettings="'tnum'"
-                        android:includeFontPadding="false"
-                        android:letterSpacing="0.01"
-                        android:singleLine="true"
-                        android:textColor="@color/widget_accent"
-                        android:textSize="14sp"
-                        android:textStyle="bold"
-                        android:visibility="gone" />
-
-                    <TextView
-                        android:id="@+id/slim_timer_idle"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:fontFeatureSettings="'tnum'"
-                        android:includeFontPadding="false"
-                        android:letterSpacing="0.01"
-                        android:singleLine="true"
-                        android:text="00:00:00"
-                        android:textColor="@color/widget_text2"
-                        android:textSize="14sp"
-                        android:textStyle="bold" />
-                </FrameLayout>
-
-                <TextView
-                    android:id="@+id/slim_status_sep"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:includeFontPadding="false"
-                    android:singleLine="true"
-                    android:text=" · "
-                    android:textColor="@color/widget_accent"
-                    android:textSize="14sp"
-                    android:textStyle="bold"
-                    android:visibility="gone" />
-
-                <TextView
-                    android:id="@+id/slim_rate"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:ellipsize="end"
-                    android:fontFeatureSettings="'tnum'"
-                    android:includeFontPadding="false"
-                    android:letterSpacing="0.01"
-                    android:maxLines="1"
-                    android:text="+0.00/초"
-                    android:textColor="@color/widget_accent"
-                    android:textSize="14sp"
-                    android:textStyle="bold"
-                    android:visibility="gone" />
-
-                <TextView
-                    android:id="@+id/slim_mode_tag"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:includeFontPadding="false"
-                    android:singleLine="true"
-                    android:text="세후"
-                    android:textColor="@color/widget_text2"
-                    android:textSize="13sp"
-                    android:textStyle="bold"
-                    android:visibility="gone" />
-            </LinearLayout>
-
-            <!-- 2행: 이번 달 누적 -->
             <TextView
-                android:id="@+id/slim_sub"
+                android:id="@+id/slim_rate"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="4dp"
+                android:layout_marginStart="5dp"
                 android:ellipsize="end"
                 android:fontFeatureSettings="'tnum'"
-                android:gravity="end"
                 android:includeFontPadding="false"
                 android:letterSpacing="0.01"
                 android:maxLines="1"
-                android:text="누적 0원"
+                android:text="+0.00원/초"
+                android:textColor="@color/widget_accent"
+                android:textSize="13sp"
+                android:textStyle="bold"
+                android:visibility="gone" />
+
+            <TextView
+                android:id="@+id/slim_mode_tag"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="5dp"
+                android:includeFontPadding="false"
+                android:singleLine="true"
+                android:text="세후"
                 android:textColor="@color/widget_text2"
                 android:textSize="13sp"
-                android:textStyle="bold" />
+                android:textStyle="bold"
+                android:visibility="gone" />
         </LinearLayout>
+
+        <!-- 우측 맨 끝 2줄 스택: 누적 (위) / 2,579,924원 (아래) -->
+        <TextView
+            android:id="@+id/slim_sub"
+            android:layout_width="0dp"
+            android:layout_weight="1"
+            android:layout_height="wrap_content"
+            android:ellipsize="end"
+            android:fontFeatureSettings="'tnum'"
+            android:gravity="end"
+            android:includeFontPadding="false"
+            android:letterSpacing="0.01"
+            android:lineSpacingExtra="3dp"
+            android:maxLines="2"
+            android:text="누적&#10;0원"
+            android:textColor="@color/widget_text2"
+            android:textSize="13sp"
+            android:textStyle="bold" />
     </LinearLayout>
 
     <!-- 바닥 얇은 공제 게이지 (API 31+ 포인트색 동적 연동) -->
@@ -214,8 +185,8 @@
         android:id="@+id/slim_tax_bar"
         style="?android:attr/progressBarStyleHorizontal"
         android:layout_width="match_parent"
-        android:layout_height="4dp"
-        android:layout_marginTop="6dp"
+        android:layout_height="2dp"
+        android:layout_marginTop="1dp"
         android:max="100"
         android:progress="85"
         android:progressDrawable="@drawable/widget_tax_progress"

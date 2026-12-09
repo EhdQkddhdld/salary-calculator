@@ -6,9 +6,12 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.res.ColorStateList
+import android.graphics.Typeface
 import android.os.Build
 import android.os.Bundle
+import android.text.TextPaint
 import android.util.SizeF
+import android.util.TypedValue
 import android.view.View
 import android.widget.RemoteViews
 import android.widget.Toast
@@ -126,18 +129,23 @@ class SlimBarWidgetProvider : AppWidgetProvider() {
             val views = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 // 런처가 실제 크기에 맞는 가장 큰 항목을 고른다 (폭·높이 모두 그 이하인 것 중 최대).
                 RemoteViews(
-                    mapOf(
-                        SizeF(140f, 52f) to buildViews(context, snap, R.layout.widget_slim_bar_compact),
-                        SizeF(WIDE_MIN_WIDTH_DP, 52f) to buildViews(context, snap, R.layout.widget_slim_bar),
-                        SizeF(140f, TALL_MIN_HEIGHT_DP) to buildViews(context, snap, R.layout.widget_slim_bar_compact),
-                        SizeF(WIDE_MIN_WIDTH_DP, TALL_MIN_HEIGHT_DP) to buildViews(context, snap, R.layout.widget_slim_bar_wide)
-                    )
+                    buildMap {
+                        put(SizeF(140f, 52f), buildViews(context, snap, R.layout.widget_slim_bar_compact))
+                        put(SizeF(140f, TALL_MIN_HEIGHT_DP), buildViews(context, snap, R.layout.widget_slim_bar_compact))
+                        put(SizeF(WIDE_MIN_WIDTH_DP, TALL_MIN_HEIGHT_DP), buildViews(context, snap, R.layout.widget_slim_bar_wide))
+                        for (width in listOf(WIDE_MIN_WIDTH_DP, 320f, 380f)) {
+                            for (height in listOf(52f, 60f)) {
+                                val size = SizeF(width, height)
+                                put(size, buildViews(context, snap, R.layout.widget_slim_bar, size))
+                            }
+                        }
+                    }
                 )
             } else {
                 val options = appWidgetManager.getAppWidgetOptions(appWidgetId)
                 val width = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH)
                 val height = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT)
-                buildViews(context, snap, layoutFor(width.toFloat(), height.toFloat()))
+                buildViews(context, snap, layoutFor(width.toFloat(), height.toFloat()), SizeF(width.toFloat(), height.toFloat()))
             }
             appWidgetManager.updateAppWidget(appWidgetId, views)
         }
@@ -150,10 +158,38 @@ class SlimBarWidgetProvider : AppWidgetProvider() {
             else -> R.layout.widget_slim_bar
         }
 
+        /** Keep the amount/rate centered, with equal space for the two side stacks. */
+        private fun slimAmountSize(context: Context, snap: WidgetDisplaySnapshot, size: SizeF, started: Boolean): Float {
+            val metrics = context.resources.displayMetrics
+            val paint = TextPaint().apply { typeface = Typeface.DEFAULT_BOLD }
+            fun dp(n: Float) = n * metrics.density
+            fun width(text: String, sp: Float): Float {
+                paint.textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, sp, metrics)
+                return paint.measureText(text)
+            }
+            val today = WidgetDataHelper.formatWon(PayBarRenderer.todayWon(snap))
+            val accrued = "${WidgetDataHelper.formatWon(PayBarRenderer.accruedWon(snap))}원"
+            val side = maxOf(dp(61f), width(accrued, 13f), width("● 휴일 근무", 13f))
+            val center = dp(size.width - 16f) - side * 2f
+            val tag = if (started) PayBarRenderer.perSecRateText(snap, compactUnit = false) else "세후"
+            val tagWidth = width(tag, 13f) + dp(9f)
+            val height = dp(size.height - if (snap.showAfterTax && snap.todayGrossWon > 0L) 5f else 2f)
+            val preferred = PayBarRenderer.amountTextSizeSp(today, large = false, slimBar = true).toInt()
+            for (sp in preferred downTo 16) {
+                val numberWidth = width(today, sp.toFloat())
+                val lineHeight = paint.fontMetrics.run { descent - ascent }
+                if (lineHeight <= height && numberWidth + width("원", kotlin.math.round(sp * 0.55f)) + tagWidth <= center) {
+                    return sp.toFloat()
+                }
+            }
+            return 16f
+        }
+
         private fun buildViews(
             context: Context,
             snap: WidgetDisplaySnapshot,
-            layout: Int
+            layout: Int,
+            slimSize: SizeF? = null
         ): RemoteViews {
             val views = RemoteViews(context.packageName, layout)
             val openApp = WidgetDataHelper.openAppPendingIntent(context, 2230)
@@ -176,16 +212,17 @@ class SlimBarWidgetProvider : AppWidgetProvider() {
                 views.setViewVisibility(R.id.slim_clock_in_button, if (working) View.GONE else View.VISIBLE)
             }
 
-            PayBarRenderer.bindAmount(views, snap, large = isWide)
+            val fittedAmountSize = slimSize?.takeIf { !isWide && !isCompact }?.let {
+                slimAmountSize(context, snap, it, started)
+            }
+            PayBarRenderer.bindAmount(views, snap, large = isWide, amountSizeOverride = fittedAmountSize)
             PayBarRenderer.bindStatus(views, snap)
             if (!isWide && !isCompact) {
                 if (started) {
                     val color = PayBarRenderer.tierColor(snap)
                     views.setTextColor(R.id.slim_chronometer, color)
                     views.setTextColor(R.id.slim_timer_idle, color)
-                    views.setTextColor(R.id.slim_status_sep, color)
-                    views.setTextViewText(R.id.slim_status_sep, " · ")
-                    views.setViewVisibility(R.id.slim_status_sep, View.VISIBLE)
+                    views.setViewVisibility(R.id.slim_status_sep, View.GONE)
                     // 4×1 좌측 끝: '● 근무 중' (또는 '● 휴게 중' / '● 휴일') 포인트색 표시
                     val shortStatus = when {
                         snap.live?.isOnBreak == true -> "● 휴게 중"
@@ -215,7 +252,8 @@ class SlimBarWidgetProvider : AppWidgetProvider() {
             val accruedFormatted = "${WidgetDataHelper.formatWon(PayBarRenderer.accruedWon(snap))}원"
             val subText = when {
                 isWide -> "이번 정산 누적 $accruedFormatted"
-                else -> "누적 $accruedFormatted"
+                isCompact -> "누적 $accruedFormatted"
+                else -> "누적\n$accruedFormatted"
             }
             views.setTextColor(R.id.slim_sub, PayBarRenderer.secondaryTextColorInt(snap))
             views.setTextViewText(R.id.slim_sub, subText)
@@ -229,9 +267,9 @@ class SlimBarWidgetProvider : AppWidgetProvider() {
                     views.setTextViewText(R.id.slim_rate, if (started) PayBarRenderer.perSecRateText(snap) else "")
                     views.setViewVisibility(R.id.slim_rate, if (started) View.VISIBLE else View.GONE)
                 } else {
-                    // 4x1 1줄 티커: 근무 중이면 +5.65/초 압축 표기(사용자 포인트색), 대기/퇴근 중이면 세후/세전 태그 표시
+                    // 4×1: 근무 중에는 원/초를, 대기·퇴근 중에는 세후/세전 태그를 표시한다.
                     views.setTextColor(R.id.slim_rate, PayBarRenderer.accentColorInt(snap))
-                    views.setTextViewText(R.id.slim_rate, if (started) PayBarRenderer.perSecRateText(snap, compactUnit = true) else "")
+                    views.setTextViewText(R.id.slim_rate, if (started) PayBarRenderer.perSecRateText(snap, compactUnit = false) else "")
                     views.setViewVisibility(R.id.slim_rate, if (started) View.VISIBLE else View.GONE)
                     views.setTextColor(R.id.slim_mode_tag, PayBarRenderer.secondaryTextColorInt(snap))
                     views.setTextViewText(R.id.slim_mode_tag, modeTag)

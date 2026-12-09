@@ -210,7 +210,7 @@ export function HistoryView({
         </div>
 
         {/* 누적 지급·비례 공제 세부 명세 아코디언 토글 */}
-        <div className="mt-4 border-t border-white/8 pt-3">
+        <div className="pt-4">
           <div className="ds-rowflex">
             <span className="ds-lbl">최근 6개월 {showAfterTax ? '실수령' : '세전'} 추이</span>
             <span className="ds-cap ds-tnum">{trendMonths[trendMonths.length - 1]?.label} 기준</span>
@@ -607,15 +607,16 @@ function HistoryCalendar({
 }) {
   const nextMonthStart = addMonths(monthStart, 1);
   const monthDate = parseLocalDate(monthStart);
-  const recordsByDate = new Map<string, { count: number; workedHours: number; overtimeHours: number }>();
+  const recordsByDate = new Map<string, { count: number; workedHours: number; overtimeHours: number; nightHours: number }>();
   for (const record of records) {
     const date = recordDate(record);
     if (date < monthStart || date >= nextMonthStart) continue;
     const shift = calculateRecordShift(record, settings);
-    const day = recordsByDate.get(date) ?? { count: 0, workedHours: 0, overtimeHours: 0 };
+    const day = recordsByDate.get(date) ?? { count: 0, workedHours: 0, overtimeHours: 0, nightHours: 0 };
     day.count++;
     day.workedHours += shift.totalWorkedHours;
     day.overtimeHours += Math.max(0, shift.totalWorkedHours - shift.regularHours);
+    day.nightHours += shift.nightHolidayHours;
     recordsByDate.set(date, day);
   }
 
@@ -666,7 +667,8 @@ function HistoryCalendar({
         ) : (
           <span className="flex flex-wrap gap-x-2 text-slate-300">
             <span className="text-emerald-300">실근무</span>
-            <span className="text-amber-300">+ OT</span>
+            <span className="text-amber-300">+ 총OT</span>
+            <span className="ds-tag-night">야+ 야간</span>
           </span>
         )}
       </div>
@@ -683,6 +685,9 @@ function HistoryCalendar({
           const overtimeLabel = work && work.overtimeHours > 0
             ? `+${Number(work.overtimeHours.toFixed(2))}h`
             : '';
+          const nightLabel = work && work.nightHours > 0
+            ? `야+${Number(work.nightHours.toFixed(2))}h`
+            : '';
           const selected = date === selectedDate;
           let color = 'bg-[var(--surface)] text-slate-300';
           if (selected) color = 'bg-sky-400/20 text-sky-100 ring-1 ring-inset ring-sky-400';
@@ -692,7 +697,7 @@ function HistoryCalendar({
             <button
               key={date}
               type="button"
-              aria-label={`${formatDateKorean(date)} 근무 기록 ${work?.count ?? 0}건${work ? ` · 실근무 ${workedLabel}` : ''}${overtimeLabel ? ` · OT ${overtimeLabel}` : ''}`}
+              aria-label={`${formatDateKorean(date)} 근무 기록 ${work?.count ?? 0}건${work ? ` · 실근무 ${workedLabel}` : ''}${overtimeLabel ? ` · 총 OT ${overtimeLabel}` : ''}${nightLabel ? ` · ${nightLabel}` : ''}`}
               aria-pressed={selected}
               aria-current={date === today ? 'date' : undefined}
               onClick={() => onSelectDate(selected ? null : date)}
@@ -701,6 +706,7 @@ function HistoryCalendar({
               <span>{Number(date.slice(8))}</span>
               <span className="whitespace-nowrap text-caption leading-tight text-emerald-300">{workedLabel}</span>
               <span className="whitespace-nowrap text-caption leading-tight text-amber-300">{overtimeLabel}</span>
+              {nightLabel && <span className="whitespace-nowrap text-[10px] leading-tight ds-tag-night">{nightLabel}</span>}
             </button>
           );
         })}

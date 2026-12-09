@@ -19,7 +19,7 @@ import kotlin.math.roundToInt
 internal object PayBarRenderer {
 
     /** 금액 글자 크기(sp). 큰 크기에서 자릿수가 늘면 한 단계씩 줄이고, 4×1 · 2×2는 22sp 밑으로 내리지 않는다. */
-    fun amountTextSizeSp(amountText: String, large: Boolean, notification: Boolean = false): Float {
+    fun amountTextSizeSp(amountText: String, large: Boolean, notification: Boolean = false, slimBar: Boolean = false): Float {
         val len = amountText.length // "101,798" = 7, "1,234,567" = 9
         return when {
             large -> when {
@@ -31,6 +31,12 @@ internal object PayBarRenderer {
                 len <= 7 -> 26f
                 len <= 9 -> 23f
                 else -> 20f
+            }
+            slimBar -> when {
+                len <= 6 -> 44f
+                len <= 7 -> 38f
+                len <= 9 -> 30f
+                else -> 24f
             }
             else -> when {
                 len <= 6 -> 38f
@@ -48,10 +54,10 @@ internal object PayBarRenderer {
         if (snap.showAfterTax) snap.accruedNetPay else snap.accruedGrossPay
 
     /** 금액 숫자와 "원"을 따로 넣는다 ("원"은 XML에서 0.55배 · 보조색). */
-    fun bindAmount(views: RemoteViews, snap: WidgetDisplaySnapshot, large: Boolean, notification: Boolean = false) {
+    fun bindAmount(views: RemoteViews, snap: WidgetDisplaySnapshot, large: Boolean, notification: Boolean = false, amountSizeOverride: Float? = null) {
         val modeLabel = if (snap.showAfterTax) "세후" else "세전"
         val number = WidgetDataHelper.formatWon(todayWon(snap))
-        val size = amountTextSizeSp(number, large, notification)
+        val size = amountSizeOverride ?: amountTextSizeSp(number, large, notification)
         views.setTextViewText(R.id.slim_amount, number)
         views.setTextViewTextSize(R.id.slim_amount, TypedValue.COMPLEX_UNIT_SP, size)
         views.setTextViewTextSize(
