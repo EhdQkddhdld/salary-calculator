@@ -364,6 +364,9 @@ class SalaryRepository internal constructor(private val prefs: SharedPreferences
             accentColor = obj.optString("accentColor", d.accentColor).trim().lowercase().takeIf {
                 it.matches(Regex("^#[0-9a-f]{6}$"))
             } ?: d.accentColor,
+            secondaryTextColor = obj.optString("secondaryTextColor", d.secondaryTextColor).trim().lowercase().takeIf {
+                it.matches(Regex("^#[0-9a-f]{6}$"))
+            } ?: d.secondaryTextColor,
             workingDaysPerMonthForDailyView = obj.optInt("workingDaysPerMonthForDailyView", d.workingDaysPerMonthForDailyView),
             enableClockInSnap = obj.optBoolean("enableClockInSnap", d.enableClockInSnap),
             clockInUnitMinutes = obj.optInt("clockInUnitMinutes", d.clockInUnitMinutes).coerceIn(5, 60),
@@ -414,6 +417,7 @@ class SalaryRepository internal constructor(private val prefs: SharedPreferences
         put("lunchEndHour", settings.lunchEndHour)
         put("lunchEndMinute", settings.lunchEndMinute)
         put("accentColor", settings.accentColor)
+        put("secondaryTextColor", settings.secondaryTextColor)
         put("workingDaysPerMonthForDailyView", settings.workingDaysPerMonthForDailyView)
         put("enableClockInSnap", settings.enableClockInSnap)
         put("clockInUnitMinutes", settings.clockInUnitMinutes)

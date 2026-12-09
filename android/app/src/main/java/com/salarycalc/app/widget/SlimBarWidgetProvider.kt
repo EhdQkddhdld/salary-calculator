@@ -5,6 +5,7 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.res.ColorStateList
 import android.os.Build
 import android.os.Bundle
 import android.util.SizeF
@@ -178,34 +179,46 @@ class SlimBarWidgetProvider : AppWidgetProvider() {
             PayBarRenderer.bindAmount(views, snap, large = isWide)
             PayBarRenderer.bindStatus(views, snap)
             if (!isWide && !isCompact) {
-                views.setViewVisibility(R.id.slim_status_sep, View.GONE)
                 if (started) {
                     val color = PayBarRenderer.tierColor(snap)
                     views.setTextColor(R.id.slim_chronometer, color)
                     views.setTextColor(R.id.slim_timer_idle, color)
-                    // 4×1 1줄 티커: 근무 중이면 '근무 중' 라벨을 숨기고 시간 숫자 색으로 배율 표시
+                    views.setTextColor(R.id.slim_status_sep, color)
+                    views.setTextViewText(R.id.slim_status_sep, " · ")
+                    views.setViewVisibility(R.id.slim_status_sep, View.VISIBLE)
+                    // 4×1 A안 시계 싱크로: 근무 중이면 '근무 중' 라벨을 숨기고 우측 1행에 '3:41:13 · +3.77/초' 표시
                     if (snap.live?.isOnBreak != true) {
                         views.setViewVisibility(R.id.slim_status_on, View.GONE)
                     }
+                } else {
+                    views.setViewVisibility(R.id.slim_status_sep, View.GONE)
                 }
             }
 
             val showGauge = snap.showAfterTax && snap.todayGrossWon > 0L
             views.setProgressBar(R.id.slim_tax_bar, 100, snap.netPct, false)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                views.setColorStateList(
+                    R.id.slim_tax_bar,
+                    "setProgressTintList",
+                    ColorStateList.valueOf(PayBarRenderer.accentColorInt(snap))
+                )
+            }
             views.setViewVisibility(R.id.slim_tax_bar, if (showGauge) View.VISIBLE else View.GONE)
 
             val accruedFormatted = "${WidgetDataHelper.formatWon(PayBarRenderer.accruedWon(snap))}원"
             val subText = when {
                 isWide -> "이번 정산 누적 $accruedFormatted"
-                isCompact -> "누적 $accruedFormatted"
-                else -> accruedFormatted
+                else -> "누적 $accruedFormatted"
             }
+            views.setTextColor(R.id.slim_sub, PayBarRenderer.secondaryTextColorInt(snap))
             views.setTextViewText(R.id.slim_sub, subText)
             views.setContentDescription(R.id.slim_sub, "이번 정산 누적 $accruedFormatted")
 
             if (!isCompact) {
                 val modeTag = if (snap.showAfterTax) "세후" else "세전"
                 if (isWide) {
+                    views.setTextColor(R.id.slim_mode_tag, PayBarRenderer.secondaryTextColorInt(snap))
                     views.setTextViewText(R.id.slim_mode_tag, "· $modeTag")
                     views.setTextViewText(R.id.slim_rate, if (started) PayBarRenderer.perSecRateText(snap) else "")
                     views.setViewVisibility(R.id.slim_rate, if (started) View.VISIBLE else View.GONE)
@@ -214,7 +227,8 @@ class SlimBarWidgetProvider : AppWidgetProvider() {
                     views.setTextColor(R.id.slim_rate, PayBarRenderer.accentColorInt(snap))
                     views.setTextViewText(R.id.slim_rate, if (started) PayBarRenderer.perSecRateText(snap, compactUnit = true) else "")
                     views.setViewVisibility(R.id.slim_rate, if (started) View.VISIBLE else View.GONE)
-                    views.setTextViewText(R.id.slim_mode_tag, modeTag)
+                    views.setTextColor(R.id.slim_mode_tag, PayBarRenderer.secondaryTextColorInt(snap))
+                    views.setTextViewText(R.id.slim_mode_tag, " · $modeTag")
                     views.setViewVisibility(R.id.slim_mode_tag, if (started) View.GONE else View.VISIBLE)
                 }
             }

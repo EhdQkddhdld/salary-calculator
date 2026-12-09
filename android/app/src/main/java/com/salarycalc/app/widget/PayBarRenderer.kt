@@ -33,10 +33,10 @@ internal object PayBarRenderer {
                 else -> 20f
             }
             else -> when {
-                len <= 6 -> 38f
-                len <= 7 -> 35f
-                len <= 9 -> 28f
-                else -> 22f
+                len <= 6 -> 42f
+                len <= 7 -> 38f
+                len <= 9 -> 30f
+                else -> 24f
             }
         }
     }
@@ -57,6 +57,7 @@ internal object PayBarRenderer {
         views.setTextViewTextSize(
             R.id.slim_amount_unit, TypedValue.COMPLEX_UNIT_SP, (size * 0.55f).roundToInt().toFloat()
         )
+        views.setTextColor(R.id.slim_amount_unit, secondaryTextColorInt(snap))
         views.setContentDescription(R.id.slim_amount, "오늘 $modeLabel 급여 ${number}원")
     }
 
@@ -89,6 +90,7 @@ internal object PayBarRenderer {
             views.setViewVisibility(R.id.slim_status_on, View.VISIBLE)
             views.setViewVisibility(R.id.slim_status_off, View.GONE)
         } else {
+            views.setTextColor(R.id.slim_status_off, secondaryTextColorInt(snap))
             views.setTextViewText(R.id.slim_status_off, offLabel)
             views.setViewVisibility(R.id.slim_status_on, View.GONE)
             views.setViewVisibility(R.id.slim_status_off, View.VISIBLE)
@@ -117,6 +119,7 @@ internal object PayBarRenderer {
         views.setViewVisibility(R.id.slim_chronometer, if (ticking) View.VISIBLE else View.GONE)
         views.setViewVisibility(R.id.slim_timer_idle, if (!ticking && idleText != null) View.VISIBLE else View.GONE)
         if (idleText != null) {
+            views.setTextColor(R.id.slim_timer_idle, secondaryTextColorInt(snap))
             views.setTextViewText(R.id.slim_timer_idle, idleText)
             views.setContentDescription(
                 R.id.slim_timer_idle,
@@ -146,6 +149,14 @@ internal object PayBarRenderer {
             Color.parseColor(snap.accentColor)
         } catch (_: Exception) {
             Color.parseColor("#34d399")
+        }
+
+    /** 사용자 지정 보조 글자 색상(기본 회색 #a3a9b5). */
+    fun secondaryTextColorInt(snap: WidgetDisplaySnapshot): Int =
+        try {
+            Color.parseColor(snap.secondaryTextColor)
+        } catch (_: Exception) {
+            Color.parseColor("#a3a9b5")
         }
 
     /** 배율 구간별 상태/타이머 강조색 (정규 사용자색 · 연장 주황 · 2배+ 보라 · 휴게 슬레이트). */

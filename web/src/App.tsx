@@ -204,6 +204,13 @@ export function App() {
   }, [state.settings.accentColor]);
 
   useEffect(() => {
+    const secColor = state.settings.secondaryTextColor && /^#[0-9a-fA-F]{6}$/.test(state.settings.secondaryTextColor)
+      ? state.settings.secondaryTextColor
+      : '#a3a9b5';
+    document.documentElement.style.setProperty('--text2', secColor);
+  }, [state.settings.secondaryTextColor]);
+
+  useEffect(() => {
     const handler = (sessionStartMillis?: number, referenceMillis?: number) => {
       setTab('home');
       setClockOutRequest({

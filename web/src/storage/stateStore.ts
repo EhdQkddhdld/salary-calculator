@@ -169,6 +169,9 @@ export function parseSettingsObject(obj: Record<string, unknown> | null | undefi
     accentColor: typeof obj.accentColor === 'string' && /^#[0-9a-fA-F]{6}$/.test(obj.accentColor.trim())
       ? obj.accentColor.trim().toLowerCase()
       : (d.accentColor ?? '#34d399'),
+    secondaryTextColor: typeof obj.secondaryTextColor === 'string' && /^#[0-9a-fA-F]{6}$/.test(obj.secondaryTextColor.trim())
+      ? obj.secondaryTextColor.trim().toLowerCase()
+      : (d.secondaryTextColor ?? '#a3a9b5'),
     workingDaysPerMonthForDailyView: clamp(
       Math.trunc(toNum(obj.workingDaysPerMonthForDailyView, d.workingDaysPerMonthForDailyView)),
       1,
