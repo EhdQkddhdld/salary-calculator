@@ -259,11 +259,11 @@ export function SettingsView({
         </div>
       )}
 
-      {/* 0. 글자 · 포인트 색상 (전체 탭 + 위젯 연동) */}
+      {/* 0. 글자 · 포인트 색상 (전체 탭 + 상시알림 연동) */}
       <SectionCard
         id="settings-accent-color"
         title="글자 · 포인트 색상"
-        description="전체 탭과 Android 위젯의 강조색·보조 글자색(평일 정규·출근 취소·라벨·누적액)을 바꿔요."
+        description="전체 탭과 상시알림의 강조색·보조 글자색(평일 정규·출근 취소·라벨·누적액)을 바꿔요."
       >
         <p className="mb-2 text-xs font-semibold text-slate-300">포인트 색상</p>
         <div className="grid grid-cols-3 gap-2">
@@ -582,7 +582,7 @@ export function SettingsView({
               <ToggleSwitch
                 inList
                 label="근무 중 상시표시 알림창"
-                description="출근 중일 때 상단 알림창·잠금화면에 홈 위젯과 같은 디자인으로 오늘 급여·초당 단가·타이머·이번 달 누적을 띄워요"
+                description="출근 중일 때 상단 알림창·잠금화면에 오늘 급여·초당 단가·타이머·이번 달 누적을 띄워요"
                 checked={locStatus.ongoingWorkNotification}
                 onChange={(next) => {
                   if (next && !locStatus.notificationGranted) {
@@ -1268,7 +1268,7 @@ export function SettingsView({
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-1.5">
             <Smartphone className="h-3.5 w-3.5" />
-            <span>{bridgeActive ? 'Android 위젯 · 위치 연동 지원' : '웹 PWA 로컬 전용 모드'}</span>
+            <span>{bridgeActive ? 'Android 상시알림 · 위치 연동 지원' : '웹 PWA 로컬 전용 모드'}</span>
           </div>
           <span>웹 v{WEB_VERSION}</span>
         </div>

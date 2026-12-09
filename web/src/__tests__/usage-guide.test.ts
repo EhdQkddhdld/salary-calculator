@@ -8,7 +8,7 @@ describe('settings usage guide', () => {
     const html = renderToStaticMarkup(createElement(UsageGuide, { locationSupported: true }));
     expect(html).toMatch(/^<details id="settings-usage-guide"/);
     expect(html).not.toMatch(/<details[^>]+\sopen(?:=|\s|>)/);
-    for (const label of ['내 급여 설정하기', '출근·퇴근 기록하기', '홈과 기록 탭의 금액 읽기', '자동 출퇴근 · GPS', '홈 화면 위젯', '백업 · 기기 옮기기']) {
+    for (const label of ['내 급여 설정하기', '출근·퇴근 기록하기', '홈과 기록 탭의 금액 읽기', '자동 출퇴근 · GPS', '백업 · 기기 옮기기']) {
       expect(html).toContain(label);
     }
     expect(html).toContain('자동 출퇴근 설정 열기');

@@ -60,10 +60,6 @@ export function UsageGuide({ locationSupported }: { locationSupported: boolean }
           )}
         </GuideTopic>
 
-        <GuideTopic title="홈 화면 위젯">
-          <p className="app-help">Android 홈의 빈 곳을 길게 눌러 위젯 목록에서 월급계산기를 추가해요. 4×1 · 2×2 · 4×2 크기 조절 지원이고, 앱을 열지 않고 출퇴근할 수 있어요.</p>
-        </GuideTopic>
-
         <GuideTopic title="백업 · 기기 옮기기">
           <p className="app-help">설정의 <strong>백업 · 기기 옮기기</strong>에서 <strong>백업 파일 저장</strong>을 눌러요. 새 기기에서 <strong>백업 파일 불러오기</strong>로 복원하면 기존 기록을 백업 내용으로 바꾸니, 필요한 기록은 먼저 저장해 두세요.</p>
         </GuideTopic>

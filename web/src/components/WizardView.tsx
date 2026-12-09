@@ -436,7 +436,7 @@ function CalibrationReport({
         />
       </div>
 
-      <p className="app-help mt-3">저장하면 연봉·분할수·월 고정급·시급이 함께 바뀌고, 홈·기록·위젯 금액도 새 시급으로 바로 연동돼요.</p>
+      <p className="app-help mt-3">저장하면 연봉·분할수·월 고정급·시급이 함께 바뀌고, 홈·기록 금액도 새 시급으로 바로 연동돼요.</p>
       <button
         id="btn-wizard-apply"
         type="button"

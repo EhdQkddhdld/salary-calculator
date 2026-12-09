@@ -1,8 +1,16 @@
-export const WEB_VERSION = '2.7.0';
+export const WEB_VERSION = '2.7.1';
 
 export const PATCH_HISTORY = [
   {
     version: WEB_VERSION,
+    title: 'Android 홈 화면 위젯 기능 제거',
+    items: [
+      'Android 홈 화면 위젯 등록과 관련 레이아웃·그래픽 리소스를 제거해 앱 구조를 가볍게 정리했어요.',
+      '근무 중 상시표시 알림창과 위치 기반 자동 출퇴근 기능은 그대로 유지돼요.',
+    ],
+  },
+  {
+    version: '2.7.0',
     title: 'Android 홈 위젯 플래그십 그래픽 리뉴얼 (4×1 · 4×2)',
     items: [
       '4×1 · 4×2 홈 위젯에 고해상도 Canvas 메탈릭 그라데이션 금액, 반투명 네온 캡슐 뱃지(+원/초), 인셋 글로우 실수령 게이지 바를 적용했어요.',
