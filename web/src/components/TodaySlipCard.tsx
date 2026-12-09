@@ -6,7 +6,7 @@ const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'];
 
 export function formatKoreanDayLabel(millis: number): string {
   const d = new Date(millis);
-  return `${d.getMonth() + 1}월 ${d.getDate()}일 (${WEEKDAYS[d.getDay()]})`;
+  return `${d.getFullYear()}년 ${d.getMonth() + 1}월 ${d.getDate()}일 (${WEEKDAYS[d.getDay()]})`;
 }
 
 const minus = (value: number) => (value > 0 ? `−${formatWon(value)}` : formatWon(0));

@@ -24,7 +24,7 @@ describe('오늘 명세서 (design v2.5)', () => {
   it('shares plain text with every line of the card', () => {
     const text = todaySlipText(pay);
     const { lines } = buildTodaySlip(pay);
-    expect(text.split('\n')[0]).toBe('오늘 명세서 · 12월 8일 (화)');
+    expect(text.split('\n')[0]).toBe('오늘 명세서 · 2026년 12월 8일 (화)');
     expect(text).toContain('출근 08:30 → 퇴근 17:45');
     for (const line of lines) expect(text).toContain(line.value);
     expect(text).toContain('(예상)');

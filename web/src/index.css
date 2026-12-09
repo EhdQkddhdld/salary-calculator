@@ -375,7 +375,7 @@ header button.tabular-nums:hover::before {
   font-variant-numeric: tabular-nums; font-feature-settings: 'tnum' 1;
 }
 .ds-rate { font-size: 22px; font-weight: 700; color: var(--accent); line-height: 1.2; white-space: nowrap; }
-.ds-timer { font-size: 16px; color: var(--text2); margin-top: 2px; }
+.ds-timer { font-size: 16px; font-weight: 700; color: var(--text2); margin-top: 2px; }
 .ds-chips { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 8px; }
 .ds-chip {
   min-height: 52px; border: 1px solid var(--line); border-radius: 12px; text-align: center; font-size: 16px;
@@ -393,7 +393,7 @@ header button.tabular-nums:hover::before {
   font-variant-numeric: tabular-nums; font-feature-settings: 'tnum' 1;
 }
 .ds-wkamt .ds-u { font-size: 14px; font-weight: 600; color: var(--text2); margin-left: 1px; }
-.ds-cancel { flex: none; padding: 0 4px; font-size: 14px; }
+.ds-cancel { flex: none; min-height: 32px; padding: 4px 11px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); font-size: 13px; font-weight: 600; color: var(--text2); }
 .ds-ot-ok { --ot: var(--ot-ok); }
 .ds-ot-low { --ot: var(--ot-low); }
 .ds-ot-over { --ot: var(--ot-over); }
@@ -507,3 +507,11 @@ header button.tabular-nums:hover::before {
 .text-slate-500 {
   color: var(--text2) !important;
 }
+
+/* v2.6.4 History semantic work-type badge colors (조출 · 연장 · 휴일 · 휴일연장 · 야간 · 연차) */
+.ds-tag-early { color: #38bdf8 !important; font-weight: 600; }
+.ds-tag-ot { color: #fbbf24 !important; font-weight: 600; }
+.ds-tag-holiday { color: #fb7185 !important; font-weight: 600; }
+.ds-tag-hol-ot { color: #f97316 !important; font-weight: 600; }
+.ds-tag-night { color: #a78bfa !important; font-weight: 600; }
+.ds-tag-leave { color: #2dd4bf !important; font-weight: 600; }

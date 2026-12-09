@@ -249,7 +249,7 @@ export function HomeView({
       <div className="ds-status mt-2">
         <div className="min-w-0">
           {activeSession ? (
-            <><span className={`ds-acc ds-b ${tierClass}`}>{liveSnapshot?.isOnBreak ? '휴게 중' : '근무 중'}</span> <span className="ds-t2">· {liveSnapshot ? liveSnapshot.modeLabel.replace(' (1.0배)', '') : holidayLabel}</span></>
+            <><span className={`ds-acc ds-b ${tierClass}`}>{liveSnapshot?.isOnBreak ? '휴게 중' : '근무 중'}</span> <span className="ds-t2 font-semibold">· {liveSnapshot ? liveSnapshot.modeLabel.replace(' (1.0배)', '') : holidayLabel}</span></>
           ) : hasClockedOutToday ? (
             <><span className="ds-b">퇴근</span> <span className="ds-t2">· {holidayLabel}</span></>
           ) : (
@@ -279,7 +279,7 @@ export function HomeView({
           </span>
         </button>
       </div>
-      <div className="ds-cap ds-tnum mt-1">
+      <div className="ds-cap ds-tnum mt-1 font-bold">
         {activeSession ? (
           <>
             출근 {todayLocalDateStr(activeSession.recognizedStartEpochMillis) !== todayStr ? '어제 ' : ''}

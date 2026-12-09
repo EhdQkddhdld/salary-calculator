@@ -483,29 +483,38 @@ export function HistoryView({
             const endDateStr = localDateFromMillis(rec.endEpochMillis);
             const shiftGross = valued.gross;
             const shiftNet = pay.shiftNet(valued);
-            const parts = [
-              b.earlyOvertimeHours > 0 ? `조출 ${formatHours(b.earlyOvertimeHours)}` : '',
-              b.weekdayOvertimeHours > 0 ? `연장 ${formatHours(b.weekdayOvertimeHours)}` : '',
-              b.holidayHours > 0 ? `휴일 ${formatHours(b.holidayHours)}` : '',
-              b.holidayOvertimeHours > 0 ? `휴일연장 ${formatHours(b.holidayOvertimeHours)}` : '',
-              b.nightHolidayHours > 0 ? `야간 +${formatHours(b.nightHolidayHours)}` : '',
-            ].filter(Boolean);
+            const taggedParts: Array<{ text: string; cls: string }> = [
+              b.earlyOvertimeHours > 0 ? { text: `조출 ${formatHours(b.earlyOvertimeHours)}`, cls: 'ds-tag-early' } : null,
+              b.weekdayOvertimeHours > 0 ? { text: `연장 ${formatHours(b.weekdayOvertimeHours)}`, cls: 'ds-tag-ot' } : null,
+              b.holidayHours > 0 ? { text: `휴일 ${formatHours(b.holidayHours)}`, cls: 'ds-tag-holiday' } : null,
+              b.holidayOvertimeHours > 0 ? { text: `휴일연장 ${formatHours(b.holidayOvertimeHours)}`, cls: 'ds-tag-hol-ot' } : null,
+              b.nightHolidayHours > 0 ? { text: `야간 +${formatHours(b.nightHolidayHours)}`, cls: 'ds-tag-night' } : null,
+            ].filter((x): x is { text: string; cls: string } => x !== null);
             return (
               <li key={rec.id} className="ds-row">
                 <div className="min-w-0">
                   <span>
                     {formatDateKorean(dateStr)}
-                    {rec.isHoliday && <span className="ds-cap"> · 휴일</span>}
-                    {rec.leaveType === 'annual' && <span className="ds-cap"> · 연차</span>}
-                    {rec.leaveType === 'half_am' && <span className="ds-cap"> · 오전 반차</span>}
-                    {rec.leaveType === 'half_pm' && <span className="ds-cap"> · 오후 반차</span>}
+                    {rec.isHoliday && <span className="ds-cap ds-tag-holiday"> · 휴일</span>}
+                    {rec.leaveType === 'annual' && <span className="ds-cap ds-tag-leave"> · 연차</span>}
+                    {rec.leaveType === 'half_am' && <span className="ds-cap ds-tag-leave"> · 오전 반차</span>}
+                    {rec.leaveType === 'half_pm' && <span className="ds-cap ds-tag-leave"> · 오후 반차</span>}
                   </span>
                   <span className="ds-sub ds-tnum">
                     출근 {formatTime(rec.recognizedStartEpochMillis)} →{' '}
                     {endDateStr !== dateStr && `${formatDateKorean(endDateStr)} `}
                     {formatTime(rec.endEpochMillis)} · {formatDurationKorean(b.totalWorkedHours)}
                   </span>
-                  {parts.length > 0 && <span className="ds-sub ds-tnum">{parts.join(' · ')}</span>}
+                  {taggedParts.length > 0 && (
+                    <span className="ds-sub ds-tnum">
+                      {taggedParts.map((part, idx) => (
+                        <span key={part.text}>
+                          {idx > 0 && <span className="ds-t2"> · </span>}
+                          <span className={part.cls}>{part.text}</span>
+                        </span>
+                      ))}
+                    </span>
+                  )}
                   {rec.memo && <span className="ds-sub">{rec.memo}</span>}
                 </div>
                 <div className="flex shrink-0 items-center">

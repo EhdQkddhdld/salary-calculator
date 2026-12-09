@@ -186,10 +186,16 @@ class SlimBarWidgetProvider : AppWidgetProvider() {
                     views.setTextColor(R.id.slim_status_sep, color)
                     views.setTextViewText(R.id.slim_status_sep, " · ")
                     views.setViewVisibility(R.id.slim_status_sep, View.VISIBLE)
-                    // 4×1 A안 시계 싱크로: 근무 중이면 '근무 중' 라벨을 숨기고 우측 1행에 '3:41:13 · +3.77/초' 표시
-                    if (snap.live?.isOnBreak != true) {
-                        views.setViewVisibility(R.id.slim_status_on, View.GONE)
+                    // 4×1 좌측 끝: '● 근무 중' (또는 '● 휴게 중' / '● 휴일') 포인트색 표시
+                    val shortStatus = when {
+                        snap.live?.isOnBreak == true -> "● 휴게 중"
+                        snap.active?.isHoliday == true -> "● 휴일 근무"
+                        else -> "● 근무 중"
                     }
+                    views.setTextColor(R.id.slim_status_on, color)
+                    views.setTextViewText(R.id.slim_status_on, shortStatus)
+                    views.setViewVisibility(R.id.slim_status_on, View.VISIBLE)
+                    views.setViewVisibility(R.id.slim_status_off, View.GONE)
                 } else {
                     views.setViewVisibility(R.id.slim_status_sep, View.GONE)
                 }
@@ -228,7 +234,7 @@ class SlimBarWidgetProvider : AppWidgetProvider() {
                     views.setTextViewText(R.id.slim_rate, if (started) PayBarRenderer.perSecRateText(snap, compactUnit = true) else "")
                     views.setViewVisibility(R.id.slim_rate, if (started) View.VISIBLE else View.GONE)
                     views.setTextColor(R.id.slim_mode_tag, PayBarRenderer.secondaryTextColorInt(snap))
-                    views.setTextViewText(R.id.slim_mode_tag, " · $modeTag")
+                    views.setTextViewText(R.id.slim_mode_tag, modeTag)
                     views.setViewVisibility(R.id.slim_mode_tag, if (started) View.GONE else View.VISIBLE)
                 }
             }
