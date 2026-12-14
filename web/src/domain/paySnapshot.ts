@@ -109,7 +109,16 @@ export function createPaySnapshot(
   };
   const periodAccrued = (period: BillingPeriod) => {
     const included = values.filter(v => contains(v.workDate, period));
+    const weightedOvertime = included.reduce((sum, v) => {
+      const s = v.shift;
+      return sum
+        + (s.earlyOvertimeHours + s.weekdayOvertimeHours) * settings.overtimeMultiplier
+        + s.holidayHours * settings.holidayMultiplier
+        + s.holidayOvertimeHours * settings.holidayOvertimeMultiplier
+        + s.nightHolidayHours * settings.nightAddMultiplier;
+    }, 0);
     return { ...settle(totalWork(included), referenceFor(period), settings, true),
+      weightedOvertime,
       days: new Set(included.map(v => v.workDate)).size,
       count: included.length,
     };
