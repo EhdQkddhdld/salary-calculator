@@ -2,7 +2,7 @@ diff --git a/android/app/build.gradle.kts b/android/app/build.gradle.kts
 index 48287e3..44c2cbf 100644
 --- a/android/app/build.gradle.kts
 +++ b/android/app/build.gradle.kts
-@@ -8,7 +8,7 @@ android {
+@@ -8,14 +8,14 @@ android {
      compileSdk = 35
 
      defaultConfig {
@@ -10,8 +10,7 @@ index 48287e3..44c2cbf 100644
 +        applicationId = "com.salarycalc.app.fixed"
          minSdk = 26
          targetSdk = 35
-         versionCode = 73
-@@ -17,7 +17,7 @@ android {
+
          buildConfigField(
              "String",
              "WEBAPP_URL",
@@ -114,8 +113,8 @@ diff --git a/android/app/src/main/res/values/strings.xml b/android/app/src/main/
 index c555090..de0e44e 100644
 --- a/android/app/src/main/res/values/strings.xml
 +++ b/android/app/src/main/res/values/strings.xml
-@@ -3,5 +3,5 @@
-     <string name="widget_refresh_label">근무 정보 새로고침</string>
+@@ -2,5 +2,5 @@
+ <resources>
      <string name="back_press_again_to_exit">한 번 더 누르면 종료</string>
      <string name="clock_out_before_start">출근 시각(%1$s)보다 빨라요</string>
 -    <string name="app_name">월급 계산기</string>

@@ -269,6 +269,9 @@ object LocationNotificationHelper {
             .build()
 
         postAttendanceNotification(context, if (isTest) NOTIF_ID_TEST_CLOCK_OUT else NOTIF_ID_CLOCK_OUT, notif)
+        if (!isTest) {
+            OngoingWorkNotificationHelper.cancel(context)
+        }
     }
 
 

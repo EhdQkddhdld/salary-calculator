@@ -187,7 +187,7 @@ export function HistoryView({
           <span> · </span>
           <span className="ds-tag-early">{formatDurationKorean(periodAccrued.hours)}</span>
           <span> · </span>
-          <span className="ds-tag-ot">
+          <span className="ds-tag-ot whitespace-nowrap">
             OT {formatDurationKorean(periodAccrued.overtime)}
             {periodAccrued.weightedOvertime > 0 && (
               <span className="ml-1 text-[13px] opacity-85">
@@ -721,7 +721,7 @@ function HistoryCalendar({
               <span>{Number(date.slice(8))}</span>
               <span className="whitespace-nowrap text-caption leading-tight text-emerald-300">{workedLabel}</span>
               <span className="whitespace-nowrap text-caption leading-tight text-amber-300">{overtimeLabel}</span>
-              {nightLabel && <span className="whitespace-nowrap text-[10px] leading-tight ds-tag-night">{nightLabel}</span>}
+              {nightLabel && <span className="whitespace-nowrap text-[11px] leading-tight ds-tag-night">{nightLabel}</span>}
             </button>
           );
         })}

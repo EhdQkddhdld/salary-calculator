@@ -11,8 +11,6 @@ android {
         applicationId = "com.salarycalc.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 76
-        versionName = "2.7.4"
 
         buildConfigField(
             "String",
@@ -26,6 +24,9 @@ android {
         )
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+        versionCode = 77
+        versionName = "2.7.5"
     }
 
     signingConfigs {

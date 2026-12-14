@@ -502,13 +502,6 @@ header button.tabular-nums:hover::before {
 .text-sky-200 {
   color: var(--accent) !important;
 }
-.ds-tier-overtime { color: #fbbf24 !important; }
-.ds-tier-night { color: #818cf8 !important; }
-.ds-tier-holiday { color: #38bdf8 !important; }
-.ds-tier-holiday-night { color: #c084fc !important; }
-.ds-tier-holiday-night-ot { color: #f472b6 !important; }
-.ds-tier-high { color: #c084fc !important; }
-.ds-tier-break { color: #94a3b8 !important; }
 
 /* v2.6.3 Global Custom Secondary Text Color across all tabs */
 .text-slate-400,
