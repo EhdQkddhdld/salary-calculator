@@ -107,7 +107,10 @@ class GeofenceBroadcastReceiver : BroadcastReceiver() {
             Geofence.GEOFENCE_TRANSITION_ENTER -> {
                 store.recordGeofenceTransition(entered = true, nowMillis = nowMillis)
                 LocationNotificationHelper.cancelActiveClockOutPrompt(context)
-                if (active != null) return
+                if (active != null) {
+                    SlimBarWidgetProvider.refreshAllWidgets(context)
+                    return
+                }
                 if (nowMillis - config.lastEventEpochMillis < COOLDOWN_MILLIS) return
                 store.markEventTimestamp(nowMillis)
 
@@ -169,6 +172,7 @@ class GeofenceBroadcastReceiver : BroadcastReceiver() {
                     return
                 }
 
+                OngoingWorkNotificationHelper.cancel(context)
                 LocationNotificationHelper.showExitQuarterPromptNotification(
                     context = context,
                     exitMillis = nowMillis,
@@ -176,6 +180,7 @@ class GeofenceBroadcastReceiver : BroadcastReceiver() {
                     nearSlotMillis = nearSlot,
                     session = active
                 )
+                com.salarycalc.app.widget.WidgetDataHelper.syncTickerAlarm(context, isWorking = false)
             }
         }
     }
