@@ -1,0 +1,45 @@
+name: Salary Calculator v2.7.4 candidate QA
+on:
+  push:
+    branches: ['qa/salary-v2.7.4-v2-r4']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: a9dde7c88550905168ad90056aad7013ea821667
+          persist-credentials: false
+      - name: Verify exact candidate
+        run: test "$(git rev-parse HEAD)" = "a9dde7c88550905168ad90056aad7013ea821667"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Web tests and production build
+        working-directory: web
+        run: npm ci && npm test && npm run build && npm run typecheck
+      - name: Bundle web for Android
+        run: mkdir -p android/app/src/main/assets/web && cp -a web/dist/. android/app/src/main/assets/web/
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Check preinstalled Android SDK
+        run: test -d "$ANDROID_HOME/platforms/android-35"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Android tests and debug APK
+        working-directory: android
+        run: |
+          ./gradlew --no-daemon testDebugUnitTest assembleDebug
+          python3 - <<'PY'
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
+          files = list(Path("app/build/test-results/testDebugUnitTest").glob("TEST-*.xml"))
+          assert files
+          print("Android unit tests passed:", sum(int(ET.parse(f).getroot().get("tests",0)) for f in files))
+          PY
