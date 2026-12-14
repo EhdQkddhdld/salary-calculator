@@ -1,0 +1,54 @@
+name: Salary Calculator v2.7.5 candidate QA
+on:
+  push:
+    branches: ['qa/salary-v2.7.5']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [regular, fixed]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: a9ff2aa65e32383d882d4785751f9d65eeca9ecc
+          persist-credentials: false
+      - name: Verify exact candidate
+        run: test "$(git rev-parse HEAD)" = "a9ff2aa65e32383d882d4785751f9d65eeca9ecc"
+      - name: Apply fixed profile
+        if: matrix.variant == 'fixed'
+        run: git apply --check --whitespace=error .github/android/fixed-build.patch && git apply --whitespace=error .github/android/fixed-build.patch
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Web tests and production build
+        working-directory: web
+        run: npm ci && npm run typecheck && npm test && npm run build
+      - name: Bundle web for Android
+        run: mkdir -p android/app/src/main/assets/web && cp -a web/dist/. android/app/src/main/assets/web/
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Android tests and debug APK
+        working-directory: android
+        env:
+          FIXED_BUNDLE: ${{ matrix.variant == 'fixed' && 'true' || 'false' }}
+        run: |
+          ./gradlew --no-daemon testDebugUnitTest assembleDebug
+          python3 - <<'PY'
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
+          files = list(Path("app/build/test-results/testDebugUnitTest").glob("TEST-*.xml"))
+          assert files
+          print("Android unit tests passed:", sum(int(ET.parse(f).getroot().get("tests",0)) for f in files))
+          PY
