@@ -37,13 +37,13 @@ class PaySnapshotTest {
         val records = days.map { PaySnapshot.project(active(it), millis(it, 17, 30), settings) }
         val projected = PaySnapshot.forPeriod(records + shift, period, settings, emptyList(), now)
         val saved = PaySnapshot.forPeriod(records + shift.copy(id = "saved"), period, settings, emptyList(), now)
-        assertEquals(PaySnapshot.Amount(832500, 707625), projected)
+        assertEquals(PaySnapshot.Amount(1_007_500, 856_375), projected)
         assertEquals(projected, saved)
         val withAdjustment = PaySnapshot.forPeriod(
             records + shift, period, settings,
             listOf(PeriodAdjustment(periodKey = "2026-11-16", label = "test", amount = 10000, isTaxable = false)), now
         )
-        assertEquals(PaySnapshot.Amount(842500, 717625), withAdjustment)
+        assertEquals(PaySnapshot.Amount(1_017_500, 866_375), withAdjustment)
         val next = PaySnapshot.project(active(day), now + 1000, settings)
         assertTrue(PaySnapshot.shiftGross(next, settings) > PaySnapshot.shiftGross(shift, settings))
     }
@@ -75,5 +75,19 @@ class PaySnapshotTest {
             PaySnapshot.forPeriod(listOf(shift), old, settings, emptyList(), now)
         )
         assertEquals(PaySnapshot.shiftGross(shift, settings), PaySnapshot.shiftGross(shift.copy(scheduledBreakMinutes = null), settings))
+    }
+
+    @Test
+    fun fullPeriodWeekdaysReachExactMonthlyFixedBase() {
+        val period = SalaryCalculator.getBillingPeriod(LocalDate.parse("2026-12-15"), 16)
+        val allWeekdays = listOf(
+            "2026-11-16", "2026-11-17", "2026-11-18", "2026-11-19", "2026-11-20",
+            "2026-11-23", "2026-11-24", "2026-11-25", "2026-11-26", "2026-11-27",
+            "2026-11-30", "2026-12-01", "2026-12-02", "2026-12-03", "2026-12-04",
+            "2026-12-07", "2026-12-08", "2026-12-09", "2026-12-10", "2026-12-11",
+            "2026-12-14", "2026-12-15"
+        ).map { PaySnapshot.project(active(it), millis(it, 17, 30), settings) }
+        val result = PaySnapshot.forPeriod(allWeekdays, period, settings, emptyList(), millis("2026-12-15", 18))
+        assertEquals(PaySnapshot.Amount(2_000_000, 1_700_000), result)
     }
 }

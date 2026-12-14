@@ -23,7 +23,7 @@ describe('one pay projection for tiered views', () => {
     const pay = createPaySnapshot(records, active, settings, [], now);
     expect(pay.todayLiveSnapshot).toMatchObject({totalLiveWon: 82500, net: 70125, workDate: '2026-12-08'});
     expect(pay.week).toMatchObject({gross: 157500, netPay: 133875});
-    expect(pay.currentAccrued).toMatchObject({gross: 832500, netPay: 707625});
+    expect(pay.currentAccrued).toMatchObject({baseAccrued: 1_000_000, gross: 1_007_500, netPay: 856_375});
     const tick = createPaySnapshot(records, active, settings, [], now + 1000);
     const delta = tick.todayLiveSnapshot!.totalLiveWon - 82500;
     expect(delta).toBeGreaterThan(0);
@@ -61,8 +61,8 @@ describe('one pay projection for tiered views', () => {
     const pay = createPaySnapshot(records, session('2026-12-17'), settings, [], now);
     expect(pay.week).toMatchObject({gross: 300000, crossesPeriod: true});
     expect(createPaySnapshot(records.slice(0, 2), null, settings, [], t('2026-12-15',18)).week.crossesPeriod).toBe(true);
-    expect(pay.currentAccrued).toMatchObject({gross: 150000, count: 2});
-    expect(pay.periodAccrued(getBillingPeriod('2026-12-15',16))).toMatchObject({gross: 150000, count: 2});
+    expect(pay.currentAccrued).toMatchObject({gross: 173_913, count: 2});
+    expect(pay.periodAccrued(getBillingPeriod('2026-12-15',16))).toMatchObject({gross: 181_818, count: 2});
     expect(pay.periodAccrued(getBillingPeriod('2027-01-20',16))).toMatchObject({gross: 0, count: 0});
   });
 
@@ -73,8 +73,8 @@ describe('one pay projection for tiered views', () => {
     const pay = (adjustments: PeriodAdjustment[]) => createPaySnapshot(source, null, settings, adjustments, now);
     const old = pay([]);
     const next = pay([adjustment(10_000),adjustment(-5_000)]);
-    expect(old.currentAccrued).toMatchObject({gross: 75_000, netPay: 63_750});
-    expect(next.currentAccrued).toMatchObject({gross: 85_000, netPay: 68_750, extraDeduction: 5000});
+    expect(old.currentAccrued).toMatchObject({gross: 86_956, netPay: 73_912});
+    expect(next.currentAccrued).toMatchObject({gross: 96_956, netPay: 78_912, extraDeduction: 5000});
     expect(next.week).toEqual(old.week);
     expect(pay([]).currentAccrued).toEqual(old.currentAccrued);
   });
@@ -88,7 +88,19 @@ describe('one pay projection for tiered views', () => {
     const state = parseStateJson(before)!;
     expect(state.records[0].memo).toBe('keep');
     expect(state.records[0].scheduledBreakMinutes).toBeUndefined();
-    expect(createPaySnapshot(state.records, null, state.settings, [], t(day,18)).currentAccrued.gross).toBe(75000);
+    expect(createPaySnapshot(state.records, null, state.settings, [], t(day,18)).currentAccrued.gross).toBe(86_956);
     expect(JSON.stringify(input)).toBe(before);
+  });
+
+  it('reaches 100% of monthly fixed base when all weekdays in the period are worked', () => {
+    const allWeekdays = [
+      '2026-11-16','2026-11-17','2026-11-18','2026-11-19','2026-11-20',
+      '2026-11-23','2026-11-24','2026-11-25','2026-11-26','2026-11-27',
+      '2026-11-30','2026-12-01','2026-12-02','2026-12-03','2026-12-04',
+      '2026-12-07','2026-12-08','2026-12-09','2026-12-10','2026-12-11',
+      '2026-12-14','2026-12-15',
+    ].map(d => line(d));
+    const pay = createPaySnapshot(allWeekdays, null, settings, [], t('2026-12-15', 18));
+    expect(pay.currentAccrued).toMatchObject({baseAccrued: 2_000_000, gross: 2_000_000, netPay: 1_700_000, days: 22});
   });
 });

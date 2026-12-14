@@ -6,6 +6,7 @@ import com.salarycalc.app.data.PeriodAdjustment
 import com.salarycalc.app.data.PeriodSummary
 import com.salarycalc.app.data.SalarySettings
 import com.salarycalc.app.data.WorkRecord
+import java.time.DayOfWeek
 import kotlin.math.floor
 
 /** Native projection for offline widgets. Kept in parity with web/src/domain/paySnapshot.ts. */
@@ -48,11 +49,34 @@ object PaySnapshot {
             period, settings, nowMillis = now, adjustments = adjustments
         )
 
+    fun countWeekdaysInPeriod(period: BillingPeriod): Int {
+        var count = 0
+        var cur = period.startDate
+        while (!cur.isAfter(period.endDate)) {
+            if (cur.dayOfWeek != DayOfWeek.SATURDAY && cur.dayOfWeek != DayOfWeek.SUNDAY) count++
+            cur = cur.plusDays(1)
+        }
+        return count
+    }
+
     fun forPeriod(
         records: List<WorkRecord>, period: BillingPeriod, settings: SalarySettings,
         adjustments: List<PeriodAdjustment>, now: Long
     ): Amount {
-        val gross = records.filter { SalaryCalculator.isInPeriod(it, period) }.sumOf { shiftGross(it, settings) }
-        return settle(gross, reference(records, period, settings, adjustments, now), settings, true)
+        val shifts = records.filter { SalaryCalculator.isInPeriod(it, period) }
+            .map { SalaryCalculator.calculateRecordShift(it, settings, precise = true) }
+        val rawBase = shifts.sumOf { floor(it.regularHours * settings.hourlyWage).toLong() }
+        val extra = shifts.sumOf { it.totalExtraPay }
+        val fixedBaseTotal = settings.fixedBaseTotal
+        val weekdays = countWeekdaysInPeriod(period)
+        val regularDayUnits = shifts.sumOf { s ->
+            if (s.scheduledRegularHours > 0.0) s.regularHours / s.scheduledRegularHours else 0.0
+        }
+        val baseAccrued = if (fixedBaseTotal > 0L && weekdays > 0) {
+            floor(fixedBaseTotal.toDouble() * minOf(1.0, regularDayUnits / weekdays.toDouble())).toLong()
+        } else {
+            rawBase
+        }
+        return settle(baseAccrued + extra, reference(records, period, settings, adjustments, now), settings, true)
     }
 }

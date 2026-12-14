@@ -1,8 +1,16 @@
-export const WEB_VERSION = '2.7.5';
+export const WEB_VERSION = '2.7.6';
 
 export const PATCH_HISTORY = [
   {
     version: WEB_VERSION,
+    title: '정산 누적 급여 주휴·월 고정급 일할 보정 (웹 · Android 공통)',
+    items: [
+      '기록 탭과 Android 상시알림의 정산 누적 기본급에 주휴수당·고정수당이 포함된 월 고정급을 정산 기간 평일 수 기준 일할로 반영해요.',
+      'OT 통상시급(÷209시간)은 그대로 유지하면서 정산 마감일(평일 만근 시)에 실제 월급날 예상액과 100% 일치하도록 맞췄어요.',
+    ],
+  },
+  {
+    version: '2.7.5',
     title: '고정판 빌드 안정화 · 이탈 상시알림 보강 · UI/코드 정리',
     items: [
       '버전 업데이트 시 고정판(Fixed) APK 패치가 충돌하지 않도록 Android 빌드 설정과 패치 파일을 구조적으로 안정화했어요.',

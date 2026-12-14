@@ -264,7 +264,7 @@ export function HistoryView({
             <h3 className="text-xs font-bold text-slate-200">누적 지급 내역 (세전)</h3>
             <div className="mt-2 space-y-1.5 text-xs">
               <SummaryLine
-                label="누적 기본급 (실근무 기준)"
+                label={getFixedBaseTotal(settings) > 0 ? "누적 기본급 (주휴·고정급 일할)" : "누적 기본급 (실근무 기준)"}
                 value={formatWon(periodAccrued.baseAccrued)}
               />
               <SummaryLine

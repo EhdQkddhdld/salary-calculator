@@ -2,7 +2,7 @@ import {
   addDays, calculateLiveEarnings, calculatePeriodSummary, calculateRecordShift,
   floorToTen, getBillingPeriod, localDateFromMillis, parseLocalDate, recordDate,
 } from './calculator';
-import type { ActiveSession, BillingPeriod, PeriodAdjustment, SalarySettings, WorkRecord } from './models';
+import { getFixedBaseTotal, type ActiveSession, type BillingPeriod, type PeriodAdjustment, type SalarySettings, type WorkRecord } from './models';
 
 const contains = (date: string, range: Pick<BillingPeriod, 'startDate' | 'endDate'>) =>
   date >= range.startDate && date <= range.endDate;
@@ -109,6 +109,16 @@ export function createPaySnapshot(
   };
   const periodAccrued = (period: BillingPeriod) => {
     const included = values.filter(v => contains(v.workDate, period));
+    const work = totalWork(included);
+    const fixedBaseTotal = getFixedBaseTotal(settings);
+    const weekdays = countWeekdaysInPeriod(period);
+    const regularDayUnits = included.reduce((sum, v) => {
+      const denom = v.shift.scheduledRegularHours;
+      return denom > 0 ? sum + v.shift.regularHours / denom : sum;
+    }, 0);
+    const baseAccrued = fixedBaseTotal > 0 && weekdays > 0
+      ? Math.floor(fixedBaseTotal * Math.min(1, regularDayUnits / weekdays))
+      : work.baseAccrued;
     const weightedOvertime = included.reduce((sum, v) => {
       const s = v.shift;
       return sum
@@ -117,7 +127,7 @@ export function createPaySnapshot(
         + s.holidayOvertimeHours * settings.holidayOvertimeMultiplier
         + s.nightHolidayHours * settings.nightAddMultiplier;
     }, 0);
-    return { ...settle(totalWork(included), referenceFor(period), settings, true),
+    return { ...settle({ ...work, baseAccrued }, referenceFor(period), settings, true),
       weightedOvertime,
       days: new Set(included.map(v => v.workDate)).size,
       count: included.length,
@@ -216,4 +226,16 @@ export type PaySnapshot = ReturnType<typeof createPaySnapshot>;
 export function daysUntilClose(today: string, period: BillingPeriod) {
   const dateKey = (s: string) => Date.parse(s + 'T00:00:00Z');
   return Math.max(0, (dateKey(period.endDate) - dateKey(today)) / 86_400_000);
+}
+
+export function countWeekdaysInPeriod(period: Pick<BillingPeriod, 'startDate' | 'endDate'>): number {
+  let count = 0;
+  const cur = parseLocalDate(period.startDate);
+  const end = parseLocalDate(period.endDate);
+  while (cur <= end) {
+    const dow = cur.getDay();
+    if (dow !== 0 && dow !== 6) count += 1;
+    cur.setDate(cur.getDate() + 1);
+  }
+  return count;
 }
