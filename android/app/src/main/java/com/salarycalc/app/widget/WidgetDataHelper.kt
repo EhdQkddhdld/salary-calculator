@@ -199,7 +199,9 @@ object WidgetDataHelper {
     fun syncTickerAlarm(context: Context, isWorking: Boolean) {
         val am = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
         val pending = refreshPendingIntent(context, REQ_TICKER_ALARM)
-        val needTicker = isWorking &&
+        val suppressedByExitPrompt =
+            com.salarycalc.app.location.LocationNotificationHelper.activeClockOutPrompt(context) != null
+        val needTicker = isWorking && !suppressedByExitPrompt &&
             com.salarycalc.app.location.OngoingWorkNotificationHelper.isEnabledAndPermitted(context)
         if (!needTicker) {
             am.cancel(pending)

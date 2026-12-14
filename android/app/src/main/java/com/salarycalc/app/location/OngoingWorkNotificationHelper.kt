@@ -56,15 +56,28 @@ object OngoingWorkNotificationHelper {
         return true
     }
 
+    fun cancel(context: Context) = synchronized(syncLock) {
+        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return@synchronized
+        nm.cancel(NOTIF_ID_ONGOING)
+    }
+
+    internal fun isSuppressedByExitPrompt(context: Context, sessionStartMillis: Long?): Boolean {
+        if (sessionStartMillis == null) return false
+        return LocationNotificationHelper.activeClockOutPrompt(context)?.sessionStartMillis == sessionStartMillis
+    }
+
     fun syncFromCurrentState(context: Context) = synchronized(syncLock) {
         val snap = WidgetDataHelper.computeSnapshot(context)
-        val repost = shouldRepostAfterDismiss(
+        val suppressed = isSuppressedByExitPrompt(context, snap.active?.rawStartEpochMillis)
+        val repost = !suppressed && shouldRepostAfterDismiss(
             hasActiveShift = snap.active != null,
             hasLive = snap.live != null,
             enabledAndPermitted = isEnabledAndPermitted(context)
         )
         if (repost) {
             sync(context, snap)
+        } else if (suppressed) {
+            cancel(context)
         }
     }
 
@@ -98,7 +111,9 @@ object OngoingWorkNotificationHelper {
         val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return@synchronized
         val active = snap.active
         val live = snap.live
-        if (active == null || live == null || !isEnabledAndPermitted(context)) {
+        if (active == null || live == null || !isEnabledAndPermitted(context) ||
+            isSuppressedByExitPrompt(context, active.rawStartEpochMillis)
+        ) {
             nm.cancel(NOTIF_ID_ONGOING)
             return@synchronized
         }

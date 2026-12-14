@@ -187,7 +187,14 @@ export function HistoryView({
           <span> · </span>
           <span className="ds-tag-early">{formatDurationKorean(periodAccrued.hours)}</span>
           <span> · </span>
-          <span className="ds-tag-ot">OT {formatDurationKorean(periodAccrued.overtime)}</span>
+          <span className="ds-tag-ot">
+            OT {formatDurationKorean(periodAccrued.overtime)}
+            {periodAccrued.weightedOvertime > 0 && (
+              <span className="ml-1 text-[13px] opacity-85">
+                ({Number(periodAccrued.weightedOvertime.toFixed(2))}h)
+              </span>
+            )}
+          </span>
         </p>
         {periodAccrued.gross > 0 && (
           <>

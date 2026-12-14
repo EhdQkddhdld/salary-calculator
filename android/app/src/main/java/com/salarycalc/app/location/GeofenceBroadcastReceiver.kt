@@ -107,7 +107,10 @@ class GeofenceBroadcastReceiver : BroadcastReceiver() {
             Geofence.GEOFENCE_TRANSITION_ENTER -> {
                 store.recordGeofenceTransition(entered = true, nowMillis = nowMillis)
                 LocationNotificationHelper.cancelActiveClockOutPrompt(context)
-                if (active != null) return
+                if (active != null) {
+                    SlimBarWidgetProvider.refreshAllWidgets(context)
+                    return
+                }
                 if (nowMillis - config.lastEventEpochMillis < COOLDOWN_MILLIS) return
                 store.markEventTimestamp(nowMillis)
 
@@ -176,6 +179,8 @@ class GeofenceBroadcastReceiver : BroadcastReceiver() {
                     nearSlotMillis = nearSlot,
                     session = active
                 )
+                // Suppress only if the exit prompt was actually posted for the active session.
+                SlimBarWidgetProvider.refreshAllWidgets(context)
             }
         }
     }
