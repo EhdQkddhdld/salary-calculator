@@ -1,3 +1,4 @@
+import { deriveFromAnnualSalary } from '../domain/calculator';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Bell,
@@ -971,12 +972,35 @@ export function SettingsView({
         </div>
       </SectionCard>
 
-      {/* 3. 연장 · 휴일 · 야간 수당 배율 */}
+      {/* 3. 통상시급 및 연장 · 휴일 · 야간 수당 배율 */}
       <SectionCard
         id="settings-allowance"
-        title="연장 · 휴일 · 야간 수당 배율"
-        description="근로기준법 기본값으로 맞춰져 있어요. 회사 규정이 다를 때만 수정하세요."
+        title="통상시급 · 수당 배율"
+        description="회사 약정통상시급이 연봉 ÷ 209와 다르면 여기서 직접 입력하거나, 급여산출기 명세서 검산에서 자동 역산할 수 있어요."
       >
+        <div className="mb-3 space-y-1.5">
+          <DecimalInput
+            label="약정 통상시급 (1.0배 · OT 계산 기준)"
+            value={s.hourlyWage}
+            onChange={(v) => patch({ hourlyWage: Math.max(0, Math.round(v * 100) / 100) })}
+            suffix="원"
+            compact
+            maxDecimals={2}
+          />
+          {s.annualSalary > 0 && (() => {
+            const autoWage = deriveFromAnnualSalary(s.annualSalary, s.annualDivisor, s.nonTaxableMonthly).hourlyWage;
+            if (autoWage <= 0 || Math.abs(s.hourlyWage - autoWage) < 0.01) return null;
+            return (
+              <button
+                type="button"
+                onClick={() => patch({ hourlyWage: autoWage })}
+                className="text-caption font-semibold text-sky-300 underline-offset-2 hover:underline"
+              >
+                연봉 ÷ 209 기본값({autoWage.toLocaleString('ko-KR', { maximumFractionDigits: 2 })}원)으로 복원
+              </button>
+            );
+          })()}
+        </div>
         <div className="grid grid-cols-2 gap-2.5">
           <DecimalInput
             label="평일 잔업 · 조출 (기본 1.5)"
