@@ -115,7 +115,7 @@ describe('wizard figures and payslip evidence', () => {
     expect(html).toContain('명세서로 정밀 검산');
     const detail = html.split('<details')[1].split('</details>')[0];
     const textInputs = [...detail.matchAll(/<input\b[^>]*>/g)].filter(([tag]) => /\stype="text"/.test(tag));
-    expect(textInputs).toHaveLength(6);
+    expect(textInputs).toHaveLength(7);
     expect(detail).toContain('지급총액 (원)');
     expect(detail).toContain('공제총액 (원)');
     expect(detail).toContain('연장수당 (원)');
@@ -160,4 +160,40 @@ describe('tax display preference', () => {
     expect(html).not.toContain('세후 시급');
   });
 
+
+  it('derives contractual hourly wage from payslip allowance total and weighted OT hours', () => {
+    const forecast = createAnnualForecast({ annualSalary: 36_000_000, annualDivisor: 12 }, settings);
+    const derived = verifyPayslipAgainstAnnual(
+      {
+        grossPay: 4_500_000,
+        totalDeduction: 650_000,
+        overtimePay: 1_200_000,
+        nightPay: 100_000,
+        holidayPay: 0,
+        holidayOvertimePay: 200_000,
+        weightedOtHours: 75,
+      },
+      forecast,
+      settings,
+    );
+    expect(derived.allowanceTotal).toBe(1_500_000);
+    expect(derived.derivedHourlyWage).toBe(20_000);
+    expect(derived.hourlyWageUsed).toBe(20_000);
+
+    const withoutHours = verifyPayslipAgainstAnnual(
+      {
+        grossPay: 4_500_000,
+        totalDeduction: 650_000,
+        overtimePay: 1_500_000,
+        nightPay: 0,
+        holidayPay: 0,
+        holidayOvertimePay: 0,
+        weightedOtHours: 0,
+      },
+      forecast,
+      settings,
+    );
+    expect(withoutHours.derivedHourlyWage).toBeNull();
+    expect(withoutHours.hourlyWageUsed).toBe(forecast.settings.hourlyWage);
+  });
 });

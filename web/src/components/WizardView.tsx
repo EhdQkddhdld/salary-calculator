@@ -26,6 +26,7 @@ interface WizardDraft {
   nightPay: number;
   holidayPay: number;
   holidayOvertimePay: number;
+  weightedOtHours: number;
 }
 
 function loadWizardDraft(s: SalarySettings): WizardDraft {
@@ -39,6 +40,7 @@ function loadWizardDraft(s: SalarySettings): WizardDraft {
     nightPay: 0,
     holidayPay: 0,
     holidayOvertimePay: 0,
+    weightedOtHours: 0,
   };
   if (typeof window === 'undefined' || !window.localStorage) return fallback;
   try {
@@ -91,6 +93,7 @@ export function WizardView({
   const [nightPay, setNightPay] = useState(initialDraft.nightPay);
   const [holidayPay, setHolidayPay] = useState(initialDraft.holidayPay);
   const [holidayOvertimePay, setHolidayOvertimePay] = useState(initialDraft.holidayOvertimePay);
+  const [weightedOtHours, setWeightedOtHours] = useState(initialDraft.weightedOtHours);
   const [result, setResult] = useState<WizardResult | null>(null);
 
   useEffect(() => {
@@ -120,6 +123,7 @@ export function WizardView({
         nightPay,
         holidayPay,
         holidayOvertimePay,
+        weightedOtHours,
       }));
     } catch {
       // ignore storage quota
@@ -135,6 +139,7 @@ export function WizardView({
     nightPay,
     holidayPay,
     holidayOvertimePay,
+    weightedOtHours,
   ]);
 
   const payslip = comparePayslipTotals(grossPay, totalDeduction, confirmZeroDeduction);
@@ -155,6 +160,7 @@ export function WizardView({
         nightPay,
         holidayPay,
         holidayOvertimePay,
+        weightedOtHours,
       },
       quickEstimate,
       currentSettings,
@@ -167,6 +173,7 @@ export function WizardView({
     nightPay,
     holidayPay,
     holidayOvertimePay,
+    weightedOtHours,
     quickEstimate,
     currentSettings,
   ]);
@@ -263,7 +270,7 @@ export function WizardView({
           <div className="mt-3 space-y-3.5">
             <WizardCard
               title="직전 명세서 대조"
-              subtitle="지급총액·공제총액과 수당 금액을 넣으면 위 연봉·시급과 일치하는지 검산해요. 시급은 연봉 기준으로 안전하게 유지돼요."
+              subtitle="지급총액·공제총액과 수당 금액을 대조하고, 명세서 할증 시간계를 입력하면 회사 약정통상시급(1.0배)을 자동 계산해 저장해요."
             >
               <div className="grid grid-cols-2 gap-2.5">
                 <MoneyInput label="지급총액 (원)" value={grossPay} onChange={setGrossPay} />
@@ -300,15 +307,34 @@ export function WizardView({
                 </div>
               </div>
 
+              <div className="pt-1">
+                <DecimalInput
+                  label="명세서 할증 시간계 (선택 · 약정통상시급 자동 계산)"
+                  value={weightedOtHours}
+                  onChange={(v) => setWeightedOtHours(Math.max(0, v))}
+                  suffix="시간"
+                  compact
+                  maxDecimals={2}
+                />
+                <p className="mt-1 text-caption text-slate-400">
+                  명세서 근태정보의 시간계(연장·야간·휴일·휴일연장 할증 합산)를 넣으면 수당 합계 ÷ 시간계로 회사 약정통상시급을 자동 계산해요.
+                </p>
+              </div>
+
               <div aria-live="polite" className="space-y-2.5">
                 {payslip.status === 'invalid' ? (
                   <p className="text-xs text-amber-300">공제총액이 지급총액보다 커요. 두 금액을 확인해 주세요.</p>
                 ) : payslipCheck ? (
                   <PayslipVerificationCard
                     check={payslipCheck}
-                    canSave={quickEstimate !== null && payslipCheck.status !== 'invalid_allowance'}
+                    canSave={
+                      payslipCheck.status !== 'invalid_allowance' &&
+                      (quickEstimate !== null || payslipCheck.derivedHourlyWage !== null)
+                    }
                     onSave={() => {
-                      if (quickEstimate) onApplySettings(quickEstimate.settings);
+                      const base = quickEstimate?.settings ?? { ...currentSettings, isConfigured: true };
+                      const nextHourly = payslipCheck.derivedHourlyWage ?? base.hourlyWage;
+                      onApplySettings({ ...base, hourlyWage: nextHourly });
                     }}
                   />
                 ) : null}
@@ -456,6 +482,7 @@ export interface PayslipCheckInput {
   nightPay: number;
   holidayPay: number;
   holidayOvertimePay: number;
+  weightedOtHours?: number;
 }
 
 export interface PayslipVerificationResult {
@@ -469,6 +496,7 @@ export interface PayslipVerificationResult {
   expectedDeductionAtGross: number;
   deductionDiff: number;
   hourlyWageUsed: number;
+  derivedHourlyWage: number | null;
   impliedHours: {
     overtime: number;
     night: number;
@@ -498,7 +526,12 @@ export function verifyPayslipAgainstAnnual(
 
   const baseSettings = annualForecast?.settings ?? currentSettings;
   const annualMonthlyBase = annualForecast?.monthlyGross ?? 0;
-  const hourlyWageUsed = baseSettings.hourlyWage;
+  const weightedOtHours = Math.max(0, input.weightedOtHours ?? 0);
+  const derivedHourlyWage =
+    allowanceTotal > 0 && weightedOtHours > 0
+      ? Math.round((allowanceTotal / weightedOtHours) * 100) / 100
+      : null;
+  const hourlyWageUsed = derivedHourlyWage ?? baseSettings.hourlyWage;
   const payslipFixedBase = grossPay - allowanceTotal;
   const fixedBaseDiff = annualMonthlyBase > 0 ? payslipFixedBase - annualMonthlyBase : 0;
 
@@ -559,6 +592,7 @@ export function verifyPayslipAgainstAnnual(
     expectedDeductionAtGross,
     deductionDiff,
     hourlyWageUsed,
+    derivedHourlyWage,
     impliedHours,
   };
 }
@@ -613,6 +647,15 @@ function PayslipVerificationCard({
 
       {check.allowanceTotal > 0 && (
         <ReportRow label="입력한 수당 합계" value={formatWon(check.allowanceTotal)} />
+      )}
+
+      {check.derivedHourlyWage !== null && (
+        <ReportRow
+          label="계산된 약정통상시급 (1.0배)"
+          value={`${check.derivedHourlyWage.toLocaleString('ko-KR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}원`}
+          bold
+          valueClass="text-emerald-400"
+        />
       )}
 
       {check.annualMonthlyBase > 0 ? (
@@ -682,9 +725,11 @@ function PayslipVerificationCard({
         onClick={onSave}
         className="mt-1 w-full rounded-xl bg-emerald-500 py-2.5 text-xs font-bold text-slate-950 transition hover:bg-emerald-400 disabled:cursor-not-allowed disabled:bg-slate-700 disabled:text-slate-300"
       >
-        {check.status === 'match'
-          ? '검산 일치 확인 · 급여 설정에 저장하기'
-          : '연봉 기준 급여 설정에 저장하기'}
+        {check.derivedHourlyWage !== null
+          ? '약정통상시급 반영 · 급여 설정에 저장하기'
+          : check.status === 'match'
+            ? '검산 일치 확인 · 급여 설정에 저장하기'
+            : '연봉 기준 급여 설정에 저장하기'}
       </button>
     </div>
   );
