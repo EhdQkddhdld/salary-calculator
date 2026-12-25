@@ -429,7 +429,8 @@ export function snapClockInMillis(
   const dateStr = formatLocalDate(dt);
   const totalMin = dt.getHours() * 60 + dt.getMinutes();
   const regularStartMin = settings.regularStartHour * 60 + settings.regularStartMinute;
-  const earlyDeadlineMin = settings.earlyDeadlineHour * 60 + settings.earlyDeadlineMinute;
+  const rawEarlyDeadlineMin = settings.earlyDeadlineHour * 60 + settings.earlyDeadlineMinute;
+  const earlyDeadlineMin = Math.min(rawEarlyDeadlineMin, Math.max(0, regularStartMin - 1));
 
   if (!isHoliday && totalMin >= earlyDeadlineMin + 1 && totalMin <= regularStartMin) {
     return localDateTimeToMillis(dateStr, settings.regularStartHour, settings.regularStartMinute);
@@ -557,23 +558,34 @@ export function calculateShift(
   const startDateStr = localDateFromMillis(recognizedStartMillis);
   let effectiveBreak: number;
   if (settings.useBreakWindow) {
-    const lsh = settings.lunchStartHour ?? 12;
-    const lsm = settings.lunchStartMinute ?? 0;
-    const leh = settings.lunchEndHour ?? 13;
-    const lem = settings.lunchEndMinute ?? 0;
-    let lunchOverlapMin = 0;
-    for (const dayOffset of [0, 1]) {
-      const dStr = dayOffset === 0 ? startDateStr : addDays(startDateStr, 1);
-      const wStart = localDateTimeToMillis(dStr, lsh, lsm);
-      let wEnd = localDateTimeToMillis(dStr, leh, lem);
-      if (wEnd <= wStart) wEnd += 86_400_000;
-      const oStart = Math.max(recognizedStartMillis, wStart);
-      const oEnd = Math.min(endEpochMillis, wEnd);
-      if (oEnd > oStart) lunchOverlapMin += (oEnd - oStart) / 60_000.0;
+    if (breakMinutes !== scheduledBreakMinutes) {
+      effectiveBreak = Math.min(rawMinutes, Math.max(0, breakMinutes));
+    } else {
+      const lsh = settings.lunchStartHour ?? 12;
+      const lsm = settings.lunchStartMinute ?? 0;
+      const leh = settings.lunchEndHour ?? 13;
+      const lem = settings.lunchEndMinute ?? 0;
+      let lunchOverlapMin = 0;
+      if (!(lsh === leh && lsm === lem)) {
+        for (const dayOffset of [-1, 0, 1]) {
+          const dStr = dayOffset === 0 ? startDateStr : addDays(startDateStr, dayOffset);
+          const wStart = localDateTimeToMillis(dStr, lsh, lsm);
+          let wEnd = localDateTimeToMillis(dStr, leh, lem);
+          if (wEnd <= wStart) wEnd += 86_400_000;
+          const oStart = Math.max(recognizedStartMillis, wStart);
+          const oEnd = Math.min(endEpochMillis, wEnd);
+          if (oEnd > oStart) lunchOverlapMin += (oEnd - oStart) / 60_000.0;
+        }
+      }
+      const extraBreak = Math.max(0, settings.morningBreakMinutes + settings.afternoonBreakMinutes);
+      const firstTierExtra = Math.min(extraBreak, 15);
+      const extraApplied = rawMinutes < 240
+        ? 0
+        : rawMinutes < 480
+          ? Math.min(rawMinutes - 240, firstTierExtra)
+          : Math.min(rawMinutes - 480 + firstTierExtra, extraBreak);
+      effectiveBreak = Math.min(rawMinutes, lunchOverlapMin + extraApplied);
     }
-    const extraBreak = Math.max(0, settings.morningBreakMinutes + settings.afternoonBreakMinutes);
-    const extraApplied = rawMinutes >= 480 ? extraBreak : rawMinutes >= 240 ? Math.min(extraBreak, 15) : 0;
-    effectiveBreak = Math.min(rawMinutes, lunchOverlapMin + extraApplied);
   } else if (breakMinutes <= 0) {
     effectiveBreak = 0;
   } else if (rawMinutes >= 240 && breakMinutes >= rawMinutes) {
@@ -596,7 +608,8 @@ export function calculateShift(
   let nightMinutes = 0;
   let earlyMinutes = 0;
 
-  for (let offsetMin = 0; offsetMin < rawMinutes; offsetMin++) {
+  const maxLoopMin = Math.min(rawMinutes, 48 * 60);
+  for (let offsetMin = 0; offsetMin < maxLoopMin; offsetMin++) {
     const curMillis = recognizedStartMillis + offsetMin * 60_000;
     const fraction = Math.min(1, rawMinutes - offsetMin);
     const h = new Date(curMillis).getHours();
@@ -680,13 +693,70 @@ export function calculateShift(
 }
 
 export function calculateRecordShift(record: WorkRecord, settings: SalarySettings, precise = false): ShiftBreakdown {
-  if (record.leaveType === 'annual' || record.leaveType === 'half_am' || record.leaveType === 'half_pm') {
+  if (record.leaveType === 'annual') {
     const fullReg = getRegularHoursPerDay(settings);
-    const paidHours = record.leaveType === 'annual' ? fullReg : fullReg / 2;
     return {
       scheduledRegularHours: fullReg,
-      totalWorkedHours: paidHours,
-      regularHours: paidHours,
+      totalWorkedHours: fullReg,
+      regularHours: fullReg,
+      earlyOvertimeHours: 0,
+      weekdayOvertimeHours: 0,
+      nightHolidayHours: 0,
+      holidayHours: 0,
+      holidayOvertimeHours: 0,
+      equivalentOvertimeHours: 0,
+      overtimePay: 0,
+      holidayAndNightPay: 0,
+      totalExtraPay: 0,
+    };
+  }
+  if (record.leaveType === 'half_am' || record.leaveType === 'half_pm') {
+    const fullReg = getRegularHoursPerDay(settings);
+    const halfReg = fullReg / 2;
+    if (record.endEpochMillis > record.recognizedStartEpochMillis) {
+      const actual = calculateShift(
+        record.recognizedStartEpochMillis,
+        record.endEpochMillis,
+        record.isHoliday,
+        record.breakMinutes,
+        settings,
+        getRecordedBreakSchedule(record),
+        precise,
+      );
+      const combinedHours = halfReg + actual.totalWorkedHours;
+      const regularHours = record.isHoliday ? 0 : Math.min(fullReg, combinedHours);
+      const totalOvertime = record.isHoliday ? 0 : Math.max(0, combinedHours - fullReg);
+      const earlyOvertimeHours = Math.min(actual.earlyOvertimeHours, totalOvertime);
+      const weekdayOvertimeHours = Math.max(0, totalOvertime - earlyOvertimeHours);
+      const roundPay = precise ? Math.floor : Math.round;
+      const overtimePay = record.isHoliday
+        ? 0
+        : roundPay((earlyOvertimeHours + weekdayOvertimeHours) * settings.hourlyWage * settings.overtimeMultiplier);
+      const holidayAndNightPay = actual.holidayAndNightPay;
+      const totalExtraPay = overtimePay + holidayAndNightPay;
+      const equivalentOvertimeHours =
+        settings.hourlyWage > 0 && settings.overtimeMultiplier > 0
+          ? totalExtraPay / (settings.hourlyWage * settings.overtimeMultiplier)
+          : 0;
+      return {
+        scheduledRegularHours: fullReg,
+        totalWorkedHours: combinedHours,
+        regularHours,
+        earlyOvertimeHours,
+        weekdayOvertimeHours,
+        nightHolidayHours: actual.nightHolidayHours,
+        holidayHours: actual.holidayHours,
+        holidayOvertimeHours: actual.holidayOvertimeHours,
+        equivalentOvertimeHours,
+        overtimePay,
+        holidayAndNightPay,
+        totalExtraPay,
+      };
+    }
+    return {
+      scheduledRegularHours: fullReg,
+      totalWorkedHours: halfReg,
+      regularHours: halfReg,
       earlyOvertimeHours: 0,
       weekdayOvertimeHours: 0,
       nightHolidayHours: 0,
@@ -751,14 +821,16 @@ export function calculateLiveEarnings(
     const lsm = settings.lunchStartMinute ?? 0;
     const leh = settings.lunchEndHour ?? 13;
     const lem = settings.lunchEndMinute ?? 0;
-    for (const dayOffset of [0, 1]) {
-      const dStr = dayOffset === 0 ? startDateStr : addDays(startDateStr, 1);
-      const wStart = localDateTimeToMillis(dStr, lsh, lsm);
-      let wEnd = localDateTimeToMillis(dStr, leh, lem);
-      if (wEnd <= wStart) wEnd += 86_400_000;
-      if (nowMillis >= wStart && nowMillis < wEnd) {
-        isOnBreak = true;
-        break;
+    if (!(lsh === leh && lsm === lem)) {
+      for (const dayOffset of [-1, 0, 1]) {
+        const dStr = dayOffset === 0 ? startDateStr : addDays(startDateStr, dayOffset);
+        const wStart = localDateTimeToMillis(dStr, lsh, lsm);
+        let wEnd = localDateTimeToMillis(dStr, leh, lem);
+        if (wEnd <= wStart) wEnd += 86_400_000;
+        if (nowMillis >= wStart && nowMillis < wEnd) {
+          isOnBreak = true;
+          break;
+        }
       }
     }
   }
@@ -784,7 +856,7 @@ export function calculateLiveEarnings(
         ? `휴일+야간 (${currentMult.toFixed(1)}배)`
         : `휴일 근무 (${currentMult.toFixed(1)}배)`;
     }
-  } else if (isEarlyBeforeRegular || workedHoursNow > regularCap) {
+  } else if (workedHoursNow > regularCap) {
     currentMult = settings.overtimeMultiplier + (isNightNow ? nightAdd : 0);
     const prefix = isEarlyBeforeRegular ? '조출 연장' : '평일 연장';
     modeLabel = isNightNow
@@ -792,9 +864,12 @@ export function calculateLiveEarnings(
       : `${prefix} (${currentMult.toFixed(1)}배)`;
   } else {
     currentMult = 1.0 + (isNightNow ? nightAdd : 0);
+    const prefix = isEarlyBeforeRegular ? '조출' : '정규';
     modeLabel = isNightNow
-      ? `정규+야간 (${currentMult.toFixed(1)}배)`
-      : '평일 정규 (1.0배)';
+      ? `${prefix}+야간 (${currentMult.toFixed(1)}배)`
+      : isEarlyBeforeRegular
+        ? '조출 근무 (1.0배)'
+        : '평일 정규 (1.0배)';
   }
 
   if (isOnBreak) {
@@ -1000,14 +1075,19 @@ export function calculatePeriodSummary(
     .reduce((s, a) => s + -a.amount, 0);
 
   const fixedBaseTotal = getFixedBaseTotal(settings);
-  const grossPay = fixedBaseTotal + totalExtraPay + bonusAndExtraAllowance;
+  const regularHoursTotal = breakdowns.reduce((s, b) => s + b.regularHours, 0);
+  const hourlyOnlyBase = fixedBaseTotal === 0 && settings.hourlyWage > 0
+    ? Math.round(regularHoursTotal * settings.hourlyWage)
+    : 0;
+  const baseForPeriod = fixedBaseTotal > 0 ? fixedBaseTotal : hourlyOnlyBase;
+  const grossPay = baseForPeriod + totalExtraPay + bonusAndExtraAllowance;
   const taxableGross = Math.max(0, grossPay - settings.nonTaxableMonthly - nonTaxableBonuses);
 
   let healthBase: number;
   let healthLtc: number;
   let pension: number;
   if (settings.useAutoInsurance) {
-    const insBase = Math.max(0, fixedBaseTotal - settings.nonTaxableMonthly);
+    const insBase = Math.max(0, baseForPeriod - settings.nonTaxableMonthly);
     if (insBase > 0) {
       // 2026년 4대보험 요율 (국민연금 4.75%·하한41만/상한659만 천원절사, 건보 3.595%·상하한, 장기요양 13.14%)
       const pensionBase = Math.floor(clamp(insBase, 410_000, 6_590_000) / 1_000) * 1_000;
@@ -1020,9 +1100,17 @@ export function calculatePeriodSummary(
       healthLtc = 0;
     }
   } else {
-    healthBase = settings.healthInsuranceBase;
-    healthLtc = settings.healthInsuranceLongTerm;
-    pension = settings.nationalPension;
+    const rawInsSum = settings.healthInsuranceBase + settings.healthInsuranceLongTerm + settings.nationalPension;
+    if (fixedBaseTotal === 0 && rawInsSum > grossPay) {
+      const insScale = grossPay > 0 ? grossPay / rawInsSum : 0;
+      healthBase = floorToTen(settings.healthInsuranceBase * insScale);
+      healthLtc = floorToTen(settings.healthInsuranceLongTerm * insScale);
+      pension = floorToTen(settings.nationalPension * insScale);
+    } else {
+      healthBase = settings.healthInsuranceBase;
+      healthLtc = settings.healthInsuranceLongTerm;
+      pension = settings.nationalPension;
+    }
   }
 
   const employmentInsurance = floorToTen(taxableGross * settings.employmentInsuranceRate);

@@ -30,9 +30,14 @@ object PaySnapshot {
 
     fun settle(workGross: Long, reference: PeriodSummary, settings: SalarySettings, includeAdjustments: Boolean): Amount {
         val gross = workGross + if (includeAdjustments) reference.bonusAndExtraAllowance else 0L
-        val ratio = if (gross > 0L) gross.toDouble() / maxOf(reference.grossPay, gross) else 0.0
-        val nonTaxableShare = (if (includeAdjustments) reference.nonTaxableBonuses.toDouble() else 0.0) +
-            (if (reference.grossPay > 0L) settings.nonTaxableMonthly * ratio else 0.0)
+        val nonTaxableBonus = if (includeAdjustments) reference.nonTaxableBonuses else 0L
+        val taxableGrossForRatio = (gross - nonTaxableBonus).coerceAtLeast(0L)
+        val refTaxableForRatio = (reference.grossPay - reference.nonTaxableBonuses).coerceAtLeast(0L)
+        val ratio = if (taxableGrossForRatio > 0L && refTaxableForRatio > 0L) {
+            (taxableGrossForRatio.toDouble() / maxOf(refTaxableForRatio, taxableGrossForRatio)).coerceAtMost(1.0)
+        } else 0.0
+        val nonTaxableShare = nonTaxableBonus.toDouble() +
+            (if (refTaxableForRatio > 0L) settings.nonTaxableMonthly * ratio else 0.0)
         val taxableForEmpIns = (gross - nonTaxableShare).coerceAtLeast(0.0)
         val proportionalDeduction = (reference.incomeTax + reference.localIncomeTax + reference.healthInsuranceBase +
             reference.healthInsuranceLongTerm + reference.nationalPension + reference.unionFee) * ratio +

@@ -17,7 +17,7 @@ function renderHome(showAfterTax: boolean) {
   return renderToStaticMarkup(createElement(HomeView, {
     settings, pay, showAfterTax, onShowAfterTaxChange: noop, activeSession, hasClockedOutToday: false,
     clockOutRequest: null, onClockOutRequestHandled: noop, onClockIn: noop, onClockInWithPreset: noop,
-    onClockOut: noop, onGeofenceClockOut: () => 'stale' as const, onCancelActiveSession: noop,
+    onClockOut: () => true, onGeofenceClockOut: () => 'stale' as const, onCancelActiveSession: noop,
     onToggleActiveHoliday: noop, onOpenWizard: noop,
   }));
 }

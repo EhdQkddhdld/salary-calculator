@@ -25,8 +25,8 @@ android {
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
-        versionCode = 80
-        versionName = "2.7.8"
+        versionCode = 81
+        versionName = "2.7.9"
     }
 
     signingConfigs {
