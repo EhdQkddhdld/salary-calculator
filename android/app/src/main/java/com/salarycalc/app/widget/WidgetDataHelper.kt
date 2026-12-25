@@ -133,11 +133,11 @@ object WidgetDataHelper {
             todayWorkedHours = todayWorkedHours,
             hasTodayCompletedRecord = completedTodayRecords.isNotEmpty(),
             liveWorkedMillis = liveWorkedMillis,
-            liveTimerPaused = active != null && (
-                (live?.isOnBreak == true) ||
-                SalaryCalculator.isLiveTimerPaused(
-                    nowMillis - active.recognizedStartEpochMillis, settings.defaultBreakMinutes
-                )
+            liveTimerPaused = active != null && isLiveTimerPausedForWidget(
+                useBreakWindow = settings.useBreakWindow,
+                isOnBreak = live?.isOnBreak == true,
+                elapsedMillis = nowMillis - active.recognizedStartEpochMillis,
+                defaultBreakMinutes = settings.defaultBreakMinutes
             ),
             accentColor = settings.accentColor,
             secondaryTextColor = settings.secondaryTextColor
@@ -196,11 +196,37 @@ object WidgetDataHelper {
      * 근무 중이고 상시표시 알림창이 켜져 있을 때만 비-웨이크업 1분 주기 갱신 예약.
      * 화면이 꺼져 있을 때는 CPU를 깨우지 않으며, 퇴근 시 즉시 알람을 해제합니다.
      */
-    fun syncTickerAlarm(context: Context, isWorking: Boolean) {
+    internal fun isLiveTimerPausedForWidget(
+        useBreakWindow: Boolean,
+        isOnBreak: Boolean,
+        elapsedMillis: Long,
+        defaultBreakMinutes: Int
+    ): Boolean {
+        if (isOnBreak) return true
+        if (useBreakWindow) return false
+        return SalaryCalculator.isLiveTimerPaused(elapsedMillis, defaultBreakMinutes)
+    }
+
+    internal fun shouldSuppressTickerForPrompt(
+        promptSessionStartMillis: Long?,
+        activeSessionStartMillis: Long?
+    ): Boolean {
+        if (promptSessionStartMillis == null) return false
+        return activeSessionStartMillis == null || promptSessionStartMillis == activeSessionStartMillis
+    }
+
+    fun syncTickerAlarm(
+        context: Context,
+        isWorking: Boolean,
+        activeSessionStartMillis: Long? = null
+    ) {
         val am = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
         val pending = refreshPendingIntent(context, REQ_TICKER_ALARM)
-        val suppressedByExitPrompt =
-            com.salarycalc.app.location.LocationNotificationHelper.activeClockOutPrompt(context) != null
+        val prompt = com.salarycalc.app.location.LocationNotificationHelper.activeClockOutPrompt(context)
+        val suppressedByExitPrompt = shouldSuppressTickerForPrompt(
+            promptSessionStartMillis = prompt?.sessionStartMillis,
+            activeSessionStartMillis = activeSessionStartMillis
+        )
         val needTicker = isWorking && !suppressedByExitPrompt &&
             com.salarycalc.app.location.OngoingWorkNotificationHelper.isEnabledAndPermitted(context)
         if (!needTicker) {

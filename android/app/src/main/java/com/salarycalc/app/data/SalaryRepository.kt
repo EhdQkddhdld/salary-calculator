@@ -114,7 +114,7 @@ class SalaryRepository internal constructor(private val prefs: SharedPreferences
     }
 
     private fun saveActiveSession(session: ActiveSession?): Boolean {
-        val updatedAt = maxOf(System.currentTimeMillis(), loadUpdatedAtMillis())
+        val updatedAt = maxOf(System.currentTimeMillis(), loadUpdatedAtMillis() + 1L)
         val editor = prefs.edit().putLong(KEY_UPDATED_AT, updatedAt)
         if (session == null) {
             editor
@@ -160,7 +160,7 @@ class SalaryRepository internal constructor(private val prefs: SharedPreferences
         if (loadActiveSession() != null) {
             prefs.edit()
                 .putLong(KEY_ACTIVE_REC_START, recognizedMillis)
-                .putLong(KEY_UPDATED_AT, System.currentTimeMillis())
+                .putLong(KEY_UPDATED_AT, maxOf(System.currentTimeMillis(), loadUpdatedAtMillis() + 1L))
                 .commit()
         }
     }
@@ -169,7 +169,7 @@ class SalaryRepository internal constructor(private val prefs: SharedPreferences
         if (loadActiveSession() != null) {
             prefs.edit()
                 .putBoolean(KEY_ACTIVE_HOLIDAY, isHoliday)
-                .putLong(KEY_UPDATED_AT, System.currentTimeMillis())
+                .putLong(KEY_UPDATED_AT, maxOf(System.currentTimeMillis(), loadUpdatedAtMillis() + 1L))
                 .commit()
         }
     }
@@ -181,7 +181,7 @@ class SalaryRepository internal constructor(private val prefs: SharedPreferences
             it.rawStartEpochMillis == rawStartMillis && it.endEpochMillis == endMillis
         } ?: return false
         val kept = records.filterNot { it.id == match.id }
-        val updatedAt = maxOf(System.currentTimeMillis(), loadUpdatedAtMillis())
+        val updatedAt = maxOf(System.currentTimeMillis(), loadUpdatedAtMillis() + 1L)
         prefs.edit()
             .putString(KEY_RECORDS, serializeRecordsJson(kept).toString())
             .putLong(KEY_ACTIVE_RAW_START, match.rawStartEpochMillis)
@@ -229,7 +229,7 @@ class SalaryRepository internal constructor(private val prefs: SharedPreferences
             .remove(KEY_ACTIVE_RAW_START)
             .remove(KEY_ACTIVE_REC_START)
             .remove(KEY_ACTIVE_HOLIDAY)
-            .putLong(KEY_UPDATED_AT, maxOf(savedAt, loadUpdatedAtMillis()))
+            .putLong(KEY_UPDATED_AT, maxOf(savedAt, loadUpdatedAtMillis() + 1L))
             .commit()
         if (saved) record else null
     }

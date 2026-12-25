@@ -171,6 +171,12 @@ object OngoingWorkNotificationHelper {
      */
     private const val STATUS_LINE_MAX_CHARS = 33
 
+    internal fun shouldHideStatusLabel(
+        startedForLine: Boolean,
+        isHoliday: Boolean,
+        isOnBreak: Boolean
+    ): Boolean = startedForLine && !isHoliday && !isOnBreak
+
     private fun buildBarViews(
         context: Context,
         snap: WidgetDisplaySnapshot
@@ -184,8 +190,8 @@ object OngoingWorkNotificationHelper {
         views.setViewVisibility(R.id.slim_tax_bar, if (showGauge) View.VISIBLE else View.GONE)
         val startedForLine = snap.active != null && snap.live?.isPendingStart == false
         PayBarRenderer.bindStatus(views, snap)
-        // 평일 근무 중일 때만 라벨 축약, 휴일 근무 중에는 "휴일 근무 중" 표시 유지
-        if (startedForLine && snap.active?.isHoliday != true) {
+        // 평일 일반 근무 중일 때만 라벨 축약, 휴일 근무 중 · 점심·휴게 중에는 상태 라벨 표시 유지
+        if (shouldHideStatusLabel(startedForLine, snap.active?.isHoliday == true, snap.live?.isOnBreak == true)) {
             views.setViewVisibility(R.id.slim_status_on, View.GONE)
             views.setViewVisibility(R.id.slim_status_off, View.GONE)
             views.setViewVisibility(R.id.slim_status_sep, View.GONE)
@@ -199,7 +205,8 @@ object OngoingWorkNotificationHelper {
         views.setTextViewText(R.id.slim_month_amount, monthAmount)
         // 보이는 아랫줄만 센다: 근무 중이면 "00:00:00 · 이번 달 …원", 출근 대기면 "출근 대기 · 08:30 · 이번 달 …원".
         val lineChars = if (startedForLine) {
-            "00:00:00 · 이번 달 $monthAmount".length
+            val prefix = if (snap.live?.isOnBreak == true) "점심·휴게 중 · " else ""
+            "${prefix}00:00:00 · 이번 달 $monthAmount".length
         } else {
             "출근 대기 · 08:30 · 이번 달 $monthAmount".length
         }

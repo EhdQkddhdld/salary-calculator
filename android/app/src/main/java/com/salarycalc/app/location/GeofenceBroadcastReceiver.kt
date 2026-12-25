@@ -7,6 +7,8 @@ import android.widget.Toast
 import com.google.android.gms.location.Geofence
 import com.google.android.gms.location.GeofencingEvent
 import com.salarycalc.app.data.SalaryRepository
+import com.salarycalc.app.data.SalarySettings
+import com.salarycalc.app.domain.KoreanHolidays
 import com.salarycalc.app.domain.SalaryCalculator
 import com.salarycalc.app.widget.SlimBarWidgetProvider
 import java.time.Instant
@@ -30,7 +32,7 @@ class GeofenceBroadcastReceiver : BroadcastReceiver() {
                     val settings = repo.loadSettings()
                     val arrivalDate = java.time.Instant.ofEpochMilli(rawMillis)
                         .atZone(java.time.ZoneId.systemDefault()).toLocalDate()
-                    val isHoliday = SalaryCalculator.isWeekend(arrivalDate)
+                    val isHoliday = KoreanHolidays.isWeekendOrHoliday(arrivalDate)
                     val snapped = SalaryCalculator.snapClockInWithUnit(
                         rawMillis,
                         isHoliday,
@@ -50,6 +52,12 @@ class GeofenceBroadcastReceiver : BroadcastReceiver() {
                 val repo = SalaryRepository(context)
                 val sessionStart = intent.getLongExtra(EXTRA_SESSION_START_MILLIS, -1L)
                 if (!repo.cancelClockIn(sessionStart)) return
+                val canceledDate = if (sessionStart > 0L) {
+                    Instant.ofEpochMilli(sessionStart).atZone(ZoneId.systemDefault()).toLocalDate()
+                } else {
+                    LocalDate.now()
+                }
+                LocationConfigStore(context).suppressAutoClockInForDate(canceledDate)
                 notifyAppAndWidget(context)
                 LocationNotificationHelper.cancel(context, LocationNotificationHelper.NOTIF_ID_CLOCK_IN)
             }
@@ -69,6 +77,9 @@ class GeofenceBroadcastReceiver : BroadcastReceiver() {
                     repo.clockOut(endMillis = chosenMillis, expectedStartMillis = sessionStart)
                         ?.also { store.consumeClockOutPrompt(event) }
                 } ?: return
+                val clockOutDate = Instant.ofEpochMilli(record.endEpochMillis)
+                    .atZone(ZoneId.systemDefault()).toLocalDate()
+                store.suppressAutoClockInForDate(clockOutDate)
                 notifyAppAndWidget(context)
                 LocationNotificationHelper.clockOutBeforeStartWarning(
                     context, record.recognizedStartEpochMillis, record.endEpochMillis
@@ -80,6 +91,7 @@ class GeofenceBroadcastReceiver : BroadcastReceiver() {
                 val sessionStart = intent.getLongExtra(EXTRA_SESSION_START_MILLIS, -1L)
                 val endMillis = intent.getLongExtra(EXTRA_TIME_MILLIS, -1L)
                 if (repo.undoClockOut(sessionStart, endMillis)) {
+                    LocationConfigStore(context).clearSuppressedAutoClockInDate()
                     notifyAppAndWidget(context)
                     if (LocationNotificationHelper.activeClockOutPrompt(context) == null) {
                         LocationNotificationHelper.cancel(context, LocationNotificationHelper.NOTIF_ID_CLOCK_OUT)
@@ -99,23 +111,44 @@ class GeofenceBroadcastReceiver : BroadcastReceiver() {
             return
         }
 
+        val triggerLocation = event.triggeringLocation
+        if (triggerLocation != null &&
+            !GeofenceGuard.isAccuracyAcceptable(
+                hasAccuracy = triggerLocation.hasAccuracy(),
+                accuracyMeters = triggerLocation.accuracy,
+                radiusMeters = config.radiusMeters
+            )
+        ) {
+            return
+        }
+
         val nowMillis = System.currentTimeMillis()
         val repo = SalaryRepository(context)
         val active = repo.loadActiveSession()
+        val today = Instant.ofEpochMilli(nowMillis).atZone(ZoneId.systemDefault()).toLocalDate()
 
         when (event.geofenceTransition) {
-            Geofence.GEOFENCE_TRANSITION_ENTER -> {
+            Geofence.GEOFENCE_TRANSITION_ENTER,
+            Geofence.GEOFENCE_TRANSITION_DWELL -> {
                 store.recordGeofenceTransition(entered = true, nowMillis = nowMillis)
                 LocationNotificationHelper.cancelActiveClockOutPrompt(context)
                 if (active != null) {
                     SlimBarWidgetProvider.refreshAllWidgets(context)
                     return
                 }
+                if (GeofenceGuard.shouldSkipAutoClockIn(
+                        date = today,
+                        skipWeekendAndHoliday = config.skipWeekendAndHoliday,
+                        suppressedDate = store.getSuppressedAutoClockInDate()
+                    )
+                ) {
+                    return
+                }
                 if (nowMillis - config.lastEventEpochMillis < COOLDOWN_MILLIS) return
                 store.markEventTimestamp(nowMillis)
 
                 val settings = repo.loadSettings()
-                val isHoliday = SalaryCalculator.isWeekend(LocalDate.now())
+                val isHoliday = KoreanHolidays.isWeekendOrHoliday(today)
                 val snapped = SalaryCalculator.snapClockInWithUnit(
                     nowMillis,
                     isHoliday,
@@ -146,7 +179,7 @@ class GeofenceBroadcastReceiver : BroadcastReceiver() {
                 }
             }
             Geofence.GEOFENCE_TRANSITION_EXIT -> {
-                if (config.skipLunchExit && isLunchWindow(nowMillis)) return
+                if (config.skipLunchExit && GeofenceGuard.isLunchWindow(nowMillis, repo.loadSettings())) return
                 store.recordGeofenceTransition(entered = false, nowMillis = nowMillis)
                 LocationNotificationHelper.cancelActiveClockOutPrompt(context)
                 if (active == null) return
@@ -185,11 +218,7 @@ class GeofenceBroadcastReceiver : BroadcastReceiver() {
         }
     }
 
-    private fun isLunchWindow(nowMillis: Long): Boolean {
-        val zdt = Instant.ofEpochMilli(nowMillis).atZone(ZoneId.systemDefault())
-        val totalMin = zdt.hour * 60 + zdt.minute
-        return totalMin in (11 * 60 + 30)..(13 * 60 + 30)
-    }
+    // Lunch window logic delegated to GeofenceGuard.isLunchWindow(nowMillis, settings).
 
     private fun notifyAppAndWidget(context: Context) {
         SlimBarWidgetProvider.refreshAllWidgets(context)
@@ -210,5 +239,54 @@ class GeofenceBroadcastReceiver : BroadcastReceiver() {
         const val EXTRA_SESSION_START_MILLIS = "extra_session_start_millis"
         const val EXTRA_EXIT_EVENT_MILLIS = "extra_exit_event_millis"
         private const val COOLDOWN_MILLIS = 15 * 60_000L
+    }
+}
+
+/**
+ * 지오펜스 오작동 방어를 위한 순수 가드 로직 (단위 테스트 대상).
+ */
+object GeofenceGuard {
+    const val DEFAULT_LUNCH_BUFFER_MINUTES = 30
+    const val MIN_MAX_ACCURACY_METERS = 100f
+
+    fun isAccuracyAcceptable(
+        hasAccuracy: Boolean,
+        accuracyMeters: Float,
+        radiusMeters: Int
+    ): Boolean {
+        if (!hasAccuracy) return true
+        if (!accuracyMeters.isFinite() || accuracyMeters <= 0f) return false
+        val maxAllowed = maxOf(MIN_MAX_ACCURACY_METERS, radiusMeters * 0.75f)
+        return accuracyMeters <= maxAllowed
+    }
+
+    fun shouldSkipAutoClockIn(
+        date: LocalDate,
+        skipWeekendAndHoliday: Boolean,
+        suppressedDate: String?
+    ): Boolean {
+        if (suppressedDate != null && suppressedDate == date.toString()) return true
+        if (skipWeekendAndHoliday && KoreanHolidays.isWeekendOrHoliday(date)) return true
+        return false
+    }
+
+    fun isLunchWindow(
+        nowMillis: Long,
+        settings: SalarySettings,
+        bufferMinutes: Int = DEFAULT_LUNCH_BUFFER_MINUTES,
+        zoneId: ZoneId = ZoneId.systemDefault()
+    ): Boolean {
+        val zdt = Instant.ofEpochMilli(nowMillis).atZone(zoneId)
+        val totalMin = zdt.hour * 60 + zdt.minute
+        val lunchStartMin = settings.lunchStartHour * 60 + settings.lunchStartMinute
+        val lunchEndMin = settings.lunchEndHour * 60 + settings.lunchEndMinute
+        val safeBuffer = bufferMinutes.coerceIn(0, 120)
+        val start = ((lunchStartMin - safeBuffer) % 1440 + 1440) % 1440
+        val end = ((lunchEndMin + safeBuffer) % 1440 + 1440) % 1440
+        return if (start <= end) {
+            totalMin in start..end
+        } else {
+            totalMin >= start || totalMin <= end
+        }
     }
 }

@@ -16,6 +16,8 @@ import com.salarycalc.app.location.WorkplaceGeofenceManager
 import com.salarycalc.app.widget.SlimBarWidgetProvider
 import org.json.JSONObject
 import java.io.File
+import java.time.Instant
+import java.time.ZoneId
 
 /**
  * WebView PWA ↔ Android SharedPreferences · 한 줄 홈 위젯 · 위치 Geofencing 양방향 브리지
@@ -37,8 +39,14 @@ class SalaryJsBridge(
 
     @JavascriptInterface
     fun syncState(json: String): Boolean {
+        val hadActive = repository.loadActiveSession() != null
         val ok = repository.importFullStateJson(json)
         if (ok) {
+            val hasActive = repository.loadActiveSession() != null
+            if (hadActive && !hasActive) {
+                LocationNotificationHelper.cancel(context, LocationNotificationHelper.NOTIF_ID_CLOCK_IN)
+                LocationNotificationHelper.cancel(context, LocationNotificationHelper.NOTIF_ID_CLOCK_OUT)
+            }
             SlimBarWidgetProvider.refreshAllWidgets(context)
         }
         return ok
@@ -76,7 +84,11 @@ class SalaryJsBridge(
             } else if (repository.loadActiveSession() != active) "stale" else "invalid"
         } ?: "stale"
         if (result == "saved") {
+            val clockOutDate = Instant.ofEpochMilli(selectedEndMillis)
+                .atZone(ZoneId.systemDefault()).toLocalDate()
+            store.suppressAutoClockInForDate(clockOutDate)
             LocationNotificationHelper.cancelActiveClockOutPrompt(context, event)
+            LocationNotificationHelper.cancel(context, LocationNotificationHelper.NOTIF_ID_CLOCK_IN)
             SlimBarWidgetProvider.refreshAllWidgets(context)
         }
         return result
@@ -184,6 +196,7 @@ class SalaryJsBridge(
                 notifyOnAutoClockIn = obj.optBoolean("notifyOnAutoClockIn", prev.notifyOnAutoClockIn),
                 notifyOnExit = obj.optBoolean("notifyOnExit", prev.notifyOnExit),
                 skipLunchExit = obj.optBoolean("skipLunchExit", prev.skipLunchExit),
+                skipWeekendAndHoliday = obj.optBoolean("skipWeekendAndHoliday", prev.skipWeekendAndHoliday),
                 ongoingWorkNotification = obj.optBoolean("ongoingWorkNotification", prev.ongoingWorkNotification),
                 lastEventEpochMillis = prev.lastEventEpochMillis
             )
@@ -194,13 +207,27 @@ class SalaryJsBridge(
                 }
             }
             SlimBarWidgetProvider.refreshAllWidgets(context)
-            WorkplaceGeofenceManager.syncGeofence(context) { _, msg ->
-                onPushLocationStatus(store.exportStatusJson(msg))
+            val needsGeofenceSync =
+                prev.enabled != next.enabled ||
+                    prev.latitude != next.latitude ||
+                    prev.longitude != next.longitude ||
+                    prev.radiusMeters != next.radiusMeters
+            if (needsGeofenceSync) {
+                WorkplaceGeofenceManager.syncGeofence(context, initialEnter = next.enabled) { _, msg ->
+                    onPushLocationStatus(store.exportStatusJson(msg))
+                }
+            } else {
+                onPushLocationStatus(store.exportStatusJson())
             }
             true
         } catch (_: Exception) {
             false
         }
+    }
+
+    @JavascriptInterface
+    fun suppressAutoClockInForDate(isoDate: String): Boolean {
+        return LocationConfigStore(context).suppressAutoClockInForDateString(isoDate)
     }
 
     @JavascriptInterface

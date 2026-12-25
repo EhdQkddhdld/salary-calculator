@@ -24,6 +24,8 @@ export interface LocationBridgeStatus {
   notifyOnAutoClockIn: boolean;
   notifyOnExit: boolean;
   skipLunchExit: boolean;
+  skipWeekendAndHoliday?: boolean;
+  suppressedAutoClockInDate?: string;
   ongoingWorkNotification: boolean;
   fineGranted: boolean;
   backgroundGranted: boolean;
@@ -55,6 +57,7 @@ export interface SalaryNativeBridgeApi {
   getAppInfo?(): string;
   getLocationConfig?(): string;
   saveLocationConfig?(json: string): boolean;
+  suppressAutoClockInForDate?(isoDate: string): boolean;
   requestLocationPermissions?(): void;
   captureCurrentLocationAsWorkplace?(): void;
   checkWorkplaceDistance?(): void;
@@ -423,6 +426,8 @@ function writeLocalStorageState(state: AppStateSnapshot): void {
 /**
  * 초기 상태 로드: Android 브리지(SharedPreferences) 우선 동기화, 일반 브라우저는 localStorage
  */
+let lastPersistedUpdatedAt = 0;
+
 export function loadInitialState(): AppStateSnapshot {
   const local = readLocalStorageState();
   if (isAndroidBridgeAvailable()) {
@@ -438,36 +443,56 @@ export function loadInitialState(): AppStateSnapshot {
           nativeState.updatedAtMillis > 0;
 
         if (nativeHasData && (!local || nativeState.updatedAtMillis >= local.updatedAtMillis)) {
+          lastPersistedUpdatedAt = Math.max(lastPersistedUpdatedAt, nativeState.updatedAtMillis);
           writeLocalStorageState(nativeState);
           return nativeState;
         }
         if (local && local.updatedAtMillis > nativeState.updatedAtMillis) {
+          lastPersistedUpdatedAt = Math.max(lastPersistedUpdatedAt, local.updatedAtMillis);
           window.SalaryNativeBridge!.syncState(serializeStateJson(local, false));
           return local;
         }
+        lastPersistedUpdatedAt = Math.max(lastPersistedUpdatedAt, nativeState.updatedAtMillis);
         return nativeState;
       }
     } catch {
       // fallback to localStorage
     }
   }
-  return local ?? createInitialAppState();
+  const fallback = local ?? createInitialAppState();
+  lastPersistedUpdatedAt = Math.max(lastPersistedUpdatedAt, fallback.updatedAtMillis);
+  return fallback;
 }
 
 /**
  * 상태 영속화: localStorage 저장 + Android 브리지(SharedPreferences + 홈 위젯 즉시 갱신)
  */
 export function persistState(state: AppStateSnapshot): AppStateSnapshot {
+  const nextUpdatedAt = Math.max(
+    Date.now(),
+    (state.updatedAtMillis || 0) + 1,
+    lastPersistedUpdatedAt + 1,
+  );
+  lastPersistedUpdatedAt = nextUpdatedAt;
   const stamped: AppStateSnapshot = {
     ...state,
     schemaVersion: 2,
-    updatedAtMillis: Date.now(),
+    updatedAtMillis: nextUpdatedAt,
   };
   writeLocalStorageState(stamped);
 
   if (isAndroidBridgeAvailable()) {
     try {
-      window.SalaryNativeBridge!.syncState(serializeStateJson(stamped, false));
+      const ok = window.SalaryNativeBridge!.syncState(serializeStateJson(stamped, false));
+      if (ok === false) {
+        const nativeRaw = window.SalaryNativeBridge!.getState();
+        const nativeState = parseStateJson(nativeRaw);
+        if (nativeState && nativeState.updatedAtMillis >= stamped.updatedAtMillis) {
+          lastPersistedUpdatedAt = Math.max(lastPersistedUpdatedAt, nativeState.updatedAtMillis);
+          writeLocalStorageState(nativeState);
+          return nativeState;
+        }
+      }
     } catch {
       // ignore bridge error
     }
@@ -486,6 +511,12 @@ export function subscribeNativeStateUpdates(
   const handler = (json: string) => {
     const parsed = parseStateJson(json);
     if (!parsed) return;
+    const local = readLocalStorageState();
+    const minAccepted = Math.max(local?.updatedAtMillis ?? 0, lastPersistedUpdatedAt);
+    if (parsed.updatedAtMillis < minAccepted) {
+      return;
+    }
+    lastPersistedUpdatedAt = Math.max(lastPersistedUpdatedAt, parsed.updatedAtMillis);
     writeLocalStorageState(parsed);
     onUpdate(parsed);
   };
@@ -524,6 +555,11 @@ export function parseLocationBridgeStatus(json: string): LocationBridgeStatus | 
       notifyOnAutoClockIn: toBool(o.notifyOnAutoClockIn, true),
       notifyOnExit: toBool(o.notifyOnExit, true),
       skipLunchExit: toBool(o.skipLunchExit, true),
+      skipWeekendAndHoliday: toBool(o.skipWeekendAndHoliday, true),
+      suppressedAutoClockInDate:
+        typeof o.suppressedAutoClockInDate === 'string' && o.suppressedAutoClockInDate
+          ? o.suppressedAutoClockInDate
+          : undefined,
       ongoingWorkNotification: toBool(o.ongoingWorkNotification, false),
       fineGranted: toBool(o.fineGranted, false),
       backgroundGranted: toBool(o.backgroundGranted, false),
@@ -572,6 +608,7 @@ export function saveLocationConfigToBridge(
       | 'notifyOnAutoClockIn'
       | 'notifyOnExit'
       | 'skipLunchExit'
+      | 'skipWeekendAndHoliday'
       | 'ongoingWorkNotification'
     >
   >,
@@ -602,3 +639,14 @@ export function subscribeLocationStatusUpdates(
   };
 }
 
+
+export function suppressAutoClockInForDate(isoDate: string): boolean {
+  if (!isAndroidBridgeAvailable() || !window.SalaryNativeBridge?.suppressAutoClockInForDate) {
+    return false;
+  }
+  try {
+    return window.SalaryNativeBridge.suppressAutoClockInForDate(isoDate);
+  } catch {
+    return false;
+  }
+}

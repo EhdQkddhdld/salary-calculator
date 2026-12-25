@@ -33,6 +33,7 @@ import {
   loadInitialState,
   persistState,
   subscribeNativeStateUpdates,
+  suppressAutoClockInForDate,
 } from './storage/stateStore';
 
 type NavTab = 'home' | 'history' | 'wizard' | 'settings';
@@ -334,6 +335,7 @@ export function App() {
       showToast('근무 상태가 바뀌었어요. 다시 확인해 주세요.');
       return;
     }
+    suppressAutoClockInForDate(todayLocalDateStr(roundedEnd));
     setSlipHidden(false);
     setTab('home');
     const hhmm = formatTime(roundedEnd);
@@ -394,10 +396,12 @@ export function App() {
   };
 
   const handleCancelActiveSession = () => {
+    const activeStart = currentState.current.activeSession?.rawStartEpochMillis;
     commit((prev) => ({
       ...prev,
       activeSession: null,
     }));
+    suppressAutoClockInForDate(todayLocalDateStr(activeStart));
     showToast('출근 상태를 취소했습니다.');
   };
 
@@ -454,10 +458,14 @@ export function App() {
   const handleUpdateRecord = (updated: WorkRecord) => saveManualRecord(updated, true);
 
   const handleDeleteRecord = (id: string) => {
+    const target = currentState.current.records.find((r) => r.id === id);
     const deleted = commit((prev) => {
       if (prev.records.filter((r) => r.id === id).length !== 1) return prev;
       return { ...prev, records: prev.records.filter((r) => r.id !== id) };
     });
+    if (deleted && target && todayLocalDateStr(target.recognizedStartEpochMillis) === todayLocalDateStr()) {
+      suppressAutoClockInForDate(todayLocalDateStr());
+    }
     showToast(deleted ? '근무 기록을 삭제했습니다.' : '삭제할 기록을 하나로 확인할 수 없어요.');
   };
 

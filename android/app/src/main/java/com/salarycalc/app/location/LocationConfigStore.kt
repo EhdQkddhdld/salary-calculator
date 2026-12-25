@@ -7,6 +7,7 @@ import android.os.Build
 import androidx.core.content.ContextCompat
 import com.salarycalc.app.BuildConfig
 import org.json.JSONObject
+import java.time.LocalDate
 
 data class LocationConfig(
     val enabled: Boolean = false,
@@ -23,6 +24,7 @@ data class LocationConfig(
     val notifyOnAutoClockIn: Boolean = true,
     val notifyOnExit: Boolean = true,
     val skipLunchExit: Boolean = true,
+    val skipWeekendAndHoliday: Boolean = true,
     val ongoingWorkNotification: Boolean = false,
     val lastEventEpochMillis: Long = 0L
 ) {
@@ -55,6 +57,7 @@ class LocationConfigStore(private val context: Context) {
                 notifyOnAutoClockIn = obj.optBoolean("notifyOnAutoClockIn", true),
                 notifyOnExit = obj.optBoolean("notifyOnExit", true),
                 skipLunchExit = obj.optBoolean("skipLunchExit", true),
+                skipWeekendAndHoliday = obj.optBoolean("skipWeekendAndHoliday", true),
                 ongoingWorkNotification = obj.optBoolean("ongoingWorkNotification", false),
                 lastEventEpochMillis = obj.optLong("lastEventEpochMillis", 0L)
             )
@@ -76,6 +79,7 @@ class LocationConfigStore(private val context: Context) {
             put("notifyOnAutoClockIn", config.notifyOnAutoClockIn)
             put("notifyOnExit", config.notifyOnExit)
             put("skipLunchExit", config.skipLunchExit)
+            put("skipWeekendAndHoliday", config.skipWeekendAndHoliday)
             put("ongoingWorkNotification", config.ongoingWorkNotification)
             put("lastEventEpochMillis", config.lastEventEpochMillis)
         }
@@ -106,6 +110,25 @@ class LocationConfigStore(private val context: Context) {
     fun markEventTimestamp(nowMillis: Long = System.currentTimeMillis()) = synchronized(clockOutPromptLock) {
         save(load().copy(lastEventEpochMillis = nowMillis))
     }
+
+    fun suppressAutoClockInForDate(date: LocalDate = LocalDate.now()): Boolean =
+        suppressAutoClockInForDateString(date.toString())
+
+    fun suppressAutoClockInForDateString(isoDate: String): Boolean = synchronized(clockOutPromptLock) {
+        val valid = runCatching { LocalDate.parse(isoDate).toString() }.getOrNull() ?: return false
+        prefs.edit().putString(KEY_SUPPRESSED_AUTO_CLOCK_IN_DATE, valid).commit()
+    }
+
+    fun getSuppressedAutoClockInDate(): String? = synchronized(clockOutPromptLock) {
+        prefs.getString(KEY_SUPPRESSED_AUTO_CLOCK_IN_DATE, null)
+    }
+
+    fun clearSuppressedAutoClockInDate(): Boolean = synchronized(clockOutPromptLock) {
+        prefs.edit().remove(KEY_SUPPRESSED_AUTO_CLOCK_IN_DATE).commit()
+    }
+
+    fun isAutoClockInSuppressed(date: LocalDate): Boolean =
+        getSuppressedAutoClockInDate() == date.toString()
 
     fun hasRegisteredCurrentVersion(): Boolean =
         prefs.getInt("geofence_registered_version", 0) == BuildConfig.VERSION_CODE
@@ -234,6 +257,8 @@ class LocationConfigStore(private val context: Context) {
             put("notifyOnAutoClockIn", cfg.notifyOnAutoClockIn)
             put("notifyOnExit", cfg.notifyOnExit)
             put("skipLunchExit", cfg.skipLunchExit)
+            put("skipWeekendAndHoliday", cfg.skipWeekendAndHoliday)
+            put("suppressedAutoClockInDate", getSuppressedAutoClockInDate())
             put("ongoingWorkNotification", cfg.ongoingWorkNotification)
             put("fineGranted", hasFineLocationPermission())
             put("backgroundGranted", hasBackgroundLocationPermission())
@@ -252,6 +277,7 @@ class LocationConfigStore(private val context: Context) {
         private const val PREFS_NAME = "salary_location_prefs"
         private const val KEY_CONFIG = "location_config_json"
         private const val KEY_PENDING_CLOCK_OUT = "pending_clock_out_prompt"
+        private const val KEY_SUPPRESSED_AUTO_CLOCK_IN_DATE = "suppressed_auto_clock_in_date"
         private val clockOutPromptLock = Any()
     }
 }
