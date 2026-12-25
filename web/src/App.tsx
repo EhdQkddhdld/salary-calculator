@@ -32,6 +32,7 @@ import {
   isAndroidBridgeAvailable,
   loadInitialState,
   persistState,
+  saveLocationConfigToBridge,
   subscribeNativeStateUpdates,
   suppressAutoClockInForDate,
 } from './storage/stateStore';
@@ -211,14 +212,21 @@ export function App() {
     document.documentElement.style.setProperty('--text2', secColor);
   }, [state.settings.secondaryTextColor]);
 
+  const pendingClockOutRef = useRef<ClockOutPromptRequest | null>(null);
   useEffect(() => {
     const handler = (sessionStartMillis?: number, referenceMillis?: number) => {
-      setTab('home');
-      setClockOutRequest({
+      const request: ClockOutPromptRequest = {
         sessionStartMillis,
         referenceMillis,
         geofenceExitMillis: Number.isFinite(sessionStartMillis) && Number.isFinite(referenceMillis) ? referenceMillis : undefined,
-      });
+      };
+      if (!currentState.current.activeSession && Number.isFinite(sessionStartMillis)) {
+        pendingClockOutRef.current = request;
+        return;
+      }
+      pendingClockOutRef.current = null;
+      setTab('home');
+      setClockOutRequest(request);
     };
     window.__openManualClockOutPrompt = handler;
     return () => {
@@ -227,6 +235,16 @@ export function App() {
       }
     };
   }, [setTab]);
+
+  useEffect(() => {
+    const pending = pendingClockOutRef.current;
+    if (!pending || !state.activeSession) return;
+    if (pending.sessionStartMillis === undefined || state.activeSession.rawStartEpochMillis === pending.sessionStartMillis) {
+      pendingClockOutRef.current = null;
+      setTab('home');
+      setClockOutRequest(pending);
+    }
+  }, [state.activeSession, setTab]);
 
   useEffect(() => {
     try {
@@ -302,27 +320,33 @@ export function App() {
     );
   };
 
-  const handleClockOut = (customEndMillis?: number) => {
+  const handleClockOut = (customEndMillis?: number): boolean => {
     const rawNow = Date.now();
     const targetEnd = customEndMillis ?? rawNow;
     const latest = currentState.current;
     const requestedSession = latest.activeSession;
-    if (!requestedSession) return;
+    if (!requestedSession) return false;
     if (!Number.isFinite(targetEnd) || targetEnd > rawNow) {
       showToast('퇴근 시각은 현재 시각 이내로 선택해 주세요.');
-      return;
+      return false;
     }
     const roundedEnd = snapClockOutMillis(targetEnd, latest.settings.clockOutUnitMinutes);
     if (roundedEnd <= 0 || requestedSession.recognizedStartEpochMillis - roundedEnd > 86_400_000) {
       showToast('퇴근 시각이 출근 시각과 너무 멀어요.');
-      return;
+      return false;
     }
+    let conflictMsg: string | null = null;
     const saved = commit((prev) => {
       if (
         prev.activeSession?.rawStartEpochMillis !== requestedSession.rawStartEpochMillis ||
         prev.activeSession.recognizedStartEpochMillis !== requestedSession.recognizedStartEpochMillis
       ) return prev;
       const newRecord: WorkRecord = {...projectActiveRecord(prev.activeSession, roundedEnd, prev.settings), id: generateId()};
+      const conflict = findWorkRecordConflict(newRecord, prev.records);
+      if (conflict) {
+        conflictMsg = workRecordConflictMessage(conflict);
+        return prev;
+      }
       return {
         ...prev,
         records: [newRecord, ...prev.records].sort(
@@ -332,8 +356,8 @@ export function App() {
       };
     });
     if (!saved) {
-      showToast('근무 상태가 바뀌었어요. 다시 확인해 주세요.');
-      return;
+      showToast(conflictMsg ?? '근무 상태가 바뀌었어요. 다시 확인해 주세요.');
+      return false;
     }
     suppressAutoClockInForDate(todayLocalDateStr(roundedEnd));
     setSlipHidden(false);
@@ -344,6 +368,7 @@ export function App() {
     } else {
       showToast(`${hhmm} 퇴근 완료! 근무 기록이 저장되었습니다.`);
     }
+    return true;
   };
 
   const handleGeofenceClockOut = (
@@ -514,6 +539,10 @@ export function App() {
       // ignore storage errors
     }
     commit(() => nextState);
+    saveLocationConfigToBridge({
+      clockInUnitMinutes: nextState.settings.clockInUnitMinutes,
+      clockOutUnitMinutes: nextState.settings.clockOutUnitMinutes,
+    });
   };
 
   const handleResetAll = () => {
@@ -522,7 +551,12 @@ export function App() {
     } catch {
       // ignore storage errors
     }
-    commit(() => createInitialAppState());
+    const fresh = createInitialAppState();
+    commit(() => fresh);
+    saveLocationConfigToBridge({
+      clockInUnitMinutes: fresh.settings.clockInUnitMinutes,
+      clockOutUnitMinutes: fresh.settings.clockOutUnitMinutes,
+    });
   };
 
   const hasClockedOutToday = pay !== null && !state.activeSession && state.records.some((record) =>
@@ -534,7 +568,7 @@ export function App() {
   const showSlip = canShowTodaySlip && !slipHidden && tab === 'home';
   useLayoutEffect(() => {
     decideBack.current = () => {
-      const isWideSplit = typeof window !== 'undefined' && window.matchMedia?.('(min-width: 768px)').matches;
+      const isWideSplit = typeof window !== 'undefined' && window.matchMedia?.('(min-width: 700px)').matches;
       if (closeTopOverlay()) {
         lastBackAt.current = null;
       } else if (showSlip) {

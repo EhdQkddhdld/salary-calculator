@@ -326,7 +326,8 @@ object SalaryCalculator {
         val time = zdt.toLocalTime()
         val totalMin = time.hour * 60 + time.minute
         val regularStartMin = settings.regularStartHour * 60 + settings.regularStartMinute
-        val earlyDeadlineMin = settings.earlyDeadlineHour * 60 + settings.earlyDeadlineMinute
+        val rawEarlyDeadlineMin = settings.earlyDeadlineHour * 60 + settings.earlyDeadlineMinute
+        val earlyDeadlineMin = min(rawEarlyDeadlineMin, max(0, regularStartMin - 1))
 
         val unit = settings.clockInUnitMinutes.coerceIn(5, 60)
         val snappedTime: LocalTime = if (!isHoliday && totalMin in (earlyDeadlineMin + 1)..regularStartMin) {
@@ -359,7 +360,8 @@ object SalaryCalculator {
         val date = zdt.toLocalDate()
         val totalMin = zdt.hour * 60 + zdt.minute
         val regularStartMin = settings.regularStartHour * 60 + settings.regularStartMinute
-        val earlyDeadlineMin = settings.earlyDeadlineHour * 60 + settings.earlyDeadlineMinute
+        val rawEarlyDeadlineMin = settings.earlyDeadlineHour * 60 + settings.earlyDeadlineMinute
+        val earlyDeadlineMin = min(rawEarlyDeadlineMin, max(0, regularStartMin - 1))
 
         val snappedTime: LocalTime = if (!isHoliday && totalMin in (earlyDeadlineMin + 1)..regularStartMin) {
             LocalTime.of(settings.regularStartHour, settings.regularStartMinute)
@@ -458,25 +460,32 @@ object SalaryCalculator {
 
         val startZdt = Instant.ofEpochMilli(recognizedStartMillis).atZone(zoneId)
         val effectiveBreak = if (settings.useBreakWindow) {
-            var lunchOverlapMin = 0.0
-            for (dayOffset in 0L..1L) {
-                val d = startZdt.toLocalDate().plusDays(dayOffset)
-                val wStart = LocalDateTime.of(d, LocalTime.of(settings.lunchStartHour, settings.lunchStartMinute))
-                    .atZone(zoneId).toInstant().toEpochMilli()
-                var wEnd = LocalDateTime.of(d, LocalTime.of(settings.lunchEndHour, settings.lunchEndMinute))
-                    .atZone(zoneId).toInstant().toEpochMilli()
-                if (wEnd <= wStart) wEnd += 86_400_000L
-                val oStart = max(recognizedStartMillis, wStart)
-                val oEnd = min(endEpochMillis, wEnd)
-                if (oEnd > oStart) lunchOverlapMin += (oEnd - oStart) / 60_000.0
+            if (breakMinutes != scheduledBreakMinutes) {
+                min(rawMinutes, max(0, breakMinutes).toDouble())
+            } else {
+                var lunchOverlapMin = 0.0
+                if (!(settings.lunchStartHour == settings.lunchEndHour && settings.lunchStartMinute == settings.lunchEndMinute)) {
+                    for (dayOffset in -1L..1L) {
+                        val d = startZdt.toLocalDate().plusDays(dayOffset)
+                        val wStart = LocalDateTime.of(d, LocalTime.of(settings.lunchStartHour, settings.lunchStartMinute))
+                            .atZone(zoneId).toInstant().toEpochMilli()
+                        var wEnd = LocalDateTime.of(d, LocalTime.of(settings.lunchEndHour, settings.lunchEndMinute))
+                            .atZone(zoneId).toInstant().toEpochMilli()
+                        if (wEnd <= wStart) wEnd += 86_400_000L
+                        val oStart = max(recognizedStartMillis, wStart)
+                        val oEnd = min(endEpochMillis, wEnd)
+                        if (oEnd > oStart) lunchOverlapMin += (oEnd - oStart) / 60_000.0
+                    }
+                }
+                val extraBreak = max(0, settings.morningBreakMinutes + settings.afternoonBreakMinutes).toDouble()
+                val firstTierExtra = min(extraBreak, 15.0)
+                val extraApplied = when {
+                    rawMinutes < 240.0 -> 0.0
+                    rawMinutes < 480.0 -> min(rawMinutes - 240.0, firstTierExtra)
+                    else -> min(rawMinutes - 480.0 + firstTierExtra, extraBreak)
+                }
+                min(rawMinutes, lunchOverlapMin + extraApplied)
             }
-            val extraBreak = max(0, settings.morningBreakMinutes + settings.afternoonBreakMinutes).toDouble()
-            val extraApplied = when {
-                rawMinutes >= 480.0 -> extraBreak
-                rawMinutes >= 240.0 -> min(extraBreak, 15.0)
-                else -> 0.0
-            }
-            min(rawMinutes, lunchOverlapMin + extraApplied)
         } else {
             effectiveBreakMinutes(rawMinutes, breakMinutes)
         }
@@ -488,7 +497,8 @@ object SalaryCalculator {
         var nightMinutes = 0.0
         var earlyMinutes = 0.0
 
-        for (offsetMin in 0 until kotlin.math.ceil(rawMinutes).toInt()) {
+        val maxLoopMin = min(kotlin.math.ceil(rawMinutes).toInt(), 48 * 60)
+        for (offsetMin in 0 until maxLoopMin) {
             val fraction = min(1.0, rawMinutes - offsetMin)
             val curMillis = recognizedStartMillis + offsetMin * 60_000L
             val zdt = Instant.ofEpochMilli(curMillis).atZone(zoneId)
@@ -562,12 +572,67 @@ object SalaryCalculator {
     }
 
     fun calculateRecordShift(record: WorkRecord, settings: SalarySettings, precise: Boolean = false): ShiftBreakdown {
-        if (record.leaveType == "annual" || record.leaveType == "half_am" || record.leaveType == "half_pm") {
+        if (record.leaveType == "annual") {
             val fullReg = settings.regularHours()
-            val paidHours = if (record.leaveType == "annual") fullReg else fullReg / 2.0
             return ShiftBreakdown(
-                totalWorkedHours = paidHours,
-                regularHours = paidHours,
+                totalWorkedHours = fullReg,
+                regularHours = fullReg,
+                earlyOvertimeHours = 0.0,
+                weekdayOvertimeHours = 0.0,
+                nightHolidayHours = 0.0,
+                holidayHours = 0.0,
+                holidayOvertimeHours = 0.0,
+                equivalentOvertimeHours = 0.0,
+                overtimePay = 0L,
+                holidayAndNightPay = 0L,
+                scheduledRegularHours = fullReg
+            )
+        }
+        if (record.leaveType == "half_am" || record.leaveType == "half_pm") {
+            val fullReg = settings.regularHours()
+            val halfReg = fullReg / 2.0
+            if (record.endEpochMillis > record.recognizedStartEpochMillis) {
+                val actual = calculateShift(
+                    record.recognizedStartEpochMillis,
+                    record.endEpochMillis,
+                    record.isHoliday,
+                    record.breakMinutes,
+                    settings,
+                    record.scheduledBreakMinutes ?: max(60, record.breakMinutes),
+                    precise
+                )
+                val combinedHours = halfReg + actual.totalWorkedHours
+                val regularHours = if (record.isHoliday) 0.0 else min(fullReg, combinedHours)
+                val totalOvertime = if (record.isHoliday) 0.0 else max(0.0, combinedHours - fullReg)
+                val earlyOvertimeHours = min(actual.earlyOvertimeHours, totalOvertime)
+                val weekdayOvertimeHours = max(0.0, totalOvertime - earlyOvertimeHours)
+                val overtimePay = if (record.isHoliday) {
+                    0L
+                } else {
+                    val raw = (earlyOvertimeHours + weekdayOvertimeHours) * settings.hourlyWage * settings.overtimeMultiplier
+                    if (precise) floor(raw).toLong() else raw.roundToLong()
+                }
+                val holidayAndNightPay = actual.holidayAndNightPay
+                val equivHours = if (settings.hourlyWage > 0.0 && settings.overtimeMultiplier > 0.0) {
+                    (overtimePay + holidayAndNightPay).toDouble() / (settings.hourlyWage * settings.overtimeMultiplier)
+                } else 0.0
+                return ShiftBreakdown(
+                    totalWorkedHours = combinedHours,
+                    regularHours = regularHours,
+                    earlyOvertimeHours = earlyOvertimeHours,
+                    weekdayOvertimeHours = weekdayOvertimeHours,
+                    nightHolidayHours = actual.nightHolidayHours,
+                    holidayHours = actual.holidayHours,
+                    holidayOvertimeHours = actual.holidayOvertimeHours,
+                    equivalentOvertimeHours = equivHours,
+                    overtimePay = overtimePay,
+                    holidayAndNightPay = holidayAndNightPay,
+                    scheduledRegularHours = fullReg
+                )
+            }
+            return ShiftBreakdown(
+                totalWorkedHours = halfReg,
+                regularHours = halfReg,
                 earlyOvertimeHours = 0.0,
                 weekdayOvertimeHours = 0.0,
                 nightHolidayHours = 0.0,
@@ -633,8 +698,8 @@ object SalaryCalculator {
 
         val startZdt = Instant.ofEpochMilli(recognizedStartMillis).atZone(zoneId)
         var isOnBreak = false
-        if (settings.useBreakWindow) {
-            for (dayOffset in 0L..1L) {
+        if (settings.useBreakWindow && !(settings.lunchStartHour == settings.lunchEndHour && settings.lunchStartMinute == settings.lunchEndMinute)) {
+            for (dayOffset in -1L..1L) {
                 val d = startZdt.toLocalDate().plusDays(dayOffset)
                 val wStart = LocalDateTime.of(d, LocalTime.of(settings.lunchStartHour, settings.lunchStartMinute))
                     .atZone(zoneId).toInstant().toEpochMilli()
@@ -675,7 +740,7 @@ object SalaryCalculator {
                     String.format(Locale.US, "휴일 근무 (%.1f배)", currentMult)
                 }
             }
-        } else if (isEarlyBeforeRegular || workedHoursNow > regularCap) {
+        } else if (workedHoursNow > regularCap) {
             currentMult = settings.overtimeMultiplier + (if (isNightNow) nightAdd else 0.0)
             val prefix = if (isEarlyBeforeRegular) "조출 연장" else "평일 연장"
             modeLabel = if (isNightNow) {
@@ -685,8 +750,11 @@ object SalaryCalculator {
             }
         } else {
             currentMult = 1.0 + (if (isNightNow) nightAdd else 0.0)
+            val prefix = if (isEarlyBeforeRegular) "조출" else "정규"
             modeLabel = if (isNightNow) {
-                String.format(Locale.US, "정규+야간 (%.1f배)", currentMult)
+                String.format(Locale.US, "%s+야간 (%.1f배)", prefix, currentMult)
+            } else if (isEarlyBeforeRegular) {
+                "조출 근무 (1.0배)"
             } else {
                 "평일 정규 (1.0배)"
             }
@@ -861,14 +929,20 @@ object SalaryCalculator {
         val bonusAndExtraAllowance = taxableBonuses + nonTaxableBonuses
         val extraDeduction = periodAdjustments.filter { it.amount < 0L }.sumOf { -it.amount }
 
-        val grossPay = settings.fixedBaseTotal + totalExtraPay + bonusAndExtraAllowance
+        val fixedBaseTotal = settings.fixedBaseTotal
+        val regularHoursTotal = breakdowns.sumOf { it.regularHours }
+        val hourlyOnlyBase = if (fixedBaseTotal == 0L && settings.hourlyWage > 0.0) {
+            roundHalfUp(regularHoursTotal * settings.hourlyWage).toLong()
+        } else 0L
+        val baseForPeriod = if (fixedBaseTotal > 0L) fixedBaseTotal else hourlyOnlyBase
+        val grossPay = baseForPeriod + totalExtraPay + bonusAndExtraAllowance
         val taxableGross = max(0L, grossPay - settings.nonTaxableMonthly - nonTaxableBonuses)
 
         val healthBase: Long
         val healthLtc: Long
         val pension: Long
         if (settings.useAutoInsurance) {
-            val insBase = max(0L, settings.fixedBaseTotal - settings.nonTaxableMonthly)
+            val insBase = max(0L, baseForPeriod - settings.nonTaxableMonthly)
             if (insBase > 0L) {
                 // 2026년 4대보험 요율 (국민연금 4.75%·하한41만/상한659만 천원절사, 건보 3.595%·상하한, 장기요양 13.14%)
                 val pensionBase = (insBase.coerceIn(410_000L, 6_590_000L) / 1_000L) * 1_000L
@@ -881,9 +955,17 @@ object SalaryCalculator {
                 healthLtc = 0L
             }
         } else {
-            healthBase = settings.healthInsuranceBase
-            healthLtc = settings.healthInsuranceLongTerm
-            pension = settings.nationalPension
+            val rawInsSum = settings.healthInsuranceBase + settings.healthInsuranceLongTerm + settings.nationalPension
+            if (fixedBaseTotal == 0L && rawInsSum > grossPay) {
+                val insScale = if (grossPay > 0L) grossPay.toDouble() / rawInsSum.toDouble() else 0.0
+                healthBase = floorToTen(settings.healthInsuranceBase * insScale)
+                healthLtc = floorToTen(settings.healthInsuranceLongTerm * insScale)
+                pension = floorToTen(settings.nationalPension * insScale)
+            } else {
+                healthBase = settings.healthInsuranceBase
+                healthLtc = settings.healthInsuranceLongTerm
+                pension = settings.nationalPension
+            }
         }
 
         val employmentInsurance = floorToTen(taxableGross * settings.employmentInsuranceRate)

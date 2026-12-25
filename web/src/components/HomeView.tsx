@@ -53,7 +53,7 @@ interface HomeViewProps {
   onClockOutRequestHandled: () => void;
   onClockIn: (isHoliday: boolean) => void;
   onClockInWithPreset: (hour: number, minute: number, isHoliday: boolean, dayOffset?: number) => void;
-  onClockOut: (endEpochMillis?: number) => void;
+  onClockOut: (endEpochMillis?: number) => boolean;
   onGeofenceClockOut: (sessionStartMillis: number, exitMillis: number, selectedEndMillis: number) =>
     'saved' | 'stale' | 'invalid';
   onCancelActiveSession: () => void;
@@ -135,6 +135,9 @@ export function HomeView({
   }, [clockOutRequest, activeSession, onClockOutRequestHandled]);
 
   const { today: todayStr, nowMillis, week, todayLiveSnapshot: liveSnapshot } = pay;
+  useEffect(() => {
+    setIdleHoliday(isWeekend(todayStr));
+  }, [todayStr]);
   const nowDate = new Date(nowMillis);
   const isNightNow = isNightHour(nowDate.getHours(), settings);
   const liveShift = liveSnapshot?.shift;
@@ -220,7 +223,7 @@ export function HomeView({
       cancelled = true;
       observer?.disconnect();
     };
-  }, [heroText, live?.displayPerSec, liveSnapshot?.timerText]);
+  }, [heroText, live?.displayPerSec, liveSnapshot?.timerText?.length]);
 
   return (
     <div className="ds-home">
@@ -292,7 +295,7 @@ export function HomeView({
           <>
             <span className="ds-t2">출근 </span>
             <span className="font-bold text-[var(--text)]">
-              {todayLocalDateStr(activeSession.recognizedStartEpochMillis) !== todayStr ? '어제 ' : ''}
+              {(() => { const recDate = todayLocalDateStr(activeSession.recognizedStartEpochMillis); return recDate < todayStr ? '어제 ' : recDate > todayStr ? '내일 ' : ''; })()}
               {formatTime(activeSession.recognizedStartEpochMillis)}
             </span>
             {liveShift && (
@@ -494,7 +497,7 @@ export function HomeView({
           }
           initialDayOffset={
             activeSession &&
-            todayLocalDateStr(activeSession.recognizedStartEpochMillis) !== todayStr
+            todayLocalDateStr(activeSession.recognizedStartEpochMillis) < todayStr
               ? -1
               : 0
           }
@@ -521,8 +524,7 @@ export function HomeView({
               const result = onGeofenceClockOut(clockOutPrompt.sessionStartMillis, clockOutPrompt.geofenceExitMillis, endMillis);
               if (result !== 'invalid') setClockOutPrompt(null);
             } else {
-              onClockOut(endMillis);
-              setClockOutPrompt(null);
+              if (onClockOut(endMillis)) setClockOutPrompt(null);
             }
           }}
         />
@@ -747,12 +749,16 @@ function ManualClockOutModal({
     const [h, m] = customTime.split(':').map(Number);
     if (!Number.isFinite(h) || !Number.isFinite(m)) return;
 
+    const nowCheck = Date.now();
     let candidate = localDateTimeToMillis(refDateStr, h, m);
-    // Near midnight allow choosing the prior evening, not a later future time.
-    if (candidate > referenceMillis + 12 * 3600_000) {
+    // Near midnight allow choosing the prior evening, not a far future time.
+    if (candidate > Math.max(referenceMillis, nowCheck) + 12 * 3600_000) {
       candidate = localDateTimeToMillis(addDays(refDateStr, -1), h, m);
+    } else if (candidate > nowCheck && candidate <= nowCheck + 12 * 3600_000) {
+      setCustomTimeError(true);
+      return;
     }
-    if (candidate > Date.now() || snapClockOutMillis(candidate, unit) < earliestEnd) {
+    if (candidate > nowCheck || snapClockOutMillis(candidate, unit) < earliestEnd) {
       setCustomTimeError(true);
       return;
     }

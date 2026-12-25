@@ -1,4 +1,5 @@
 import { Fragment } from 'react';
+import { todayLocalDateStr } from '../domain/calculator';
 import { formatDurationKorean, formatTime, formatWon, formatWonPlain } from '../domain/formatters';
 import type { PaySnapshot } from '../domain/paySnapshot';
 
@@ -107,21 +108,25 @@ async function shareOrDownloadSlipImage(pay: PaySnapshot): Promise<void> {
 
   const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'));
   if (!blob) return;
-  const filename = `salary-slip-${new Date(pay.nowMillis).toISOString().slice(0, 10)}.png`;
-  const file = new File([blob], filename, { type: 'image/png' });
-  if (typeof navigator !== 'undefined' && navigator.canShare?.({ files: [file] })) {
-    try {
-      await navigator.share({ files: [file], title: '오늘 명세서' });
-      return;
-    } catch {
-      // Fall back to direct download if share is dismissed or unsupported
+  const filename = `salary-slip-${todayLocalDateStr(pay.nowMillis)}.png`;
+  if (typeof File === 'function' && typeof navigator !== 'undefined' && navigator.canShare) {
+    const file = new File([blob], filename, { type: 'image/png' });
+    if (navigator.canShare({ files: [file] })) {
+      try {
+        await navigator.share({ files: [file], title: '오늘 명세서' });
+        return;
+      } catch {
+        // Fall back to direct download if share is dismissed or unsupported
+      }
     }
   }
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
   a.download = filename;
+  document.body.appendChild(a);
   a.click();
+  a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 

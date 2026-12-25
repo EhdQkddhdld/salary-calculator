@@ -59,9 +59,14 @@ function settle(
   const bonus = includeAdjustments ? reference.bonusAndExtraAllowance : 0;
   const extraDeduction = includeAdjustments ? reference.extraDeduction : 0;
   const gross = Math.floor(work.baseAccrued + work.extraAccrued + bonus);
-  const ratio = gross > 0 ? gross / Math.max(reference.grossPay, gross) : 0;
-  const nonTaxableShare = (includeAdjustments ? reference.nonTaxableBonuses : 0)
-    + (reference.grossPay > 0 ? settings.nonTaxableMonthly * ratio : 0);
+  const nonTaxableBonus = includeAdjustments ? reference.nonTaxableBonuses : 0;
+  const taxableGrossForRatio = Math.max(0, gross - nonTaxableBonus);
+  const refTaxableForRatio = Math.max(0, reference.grossPay - reference.nonTaxableBonuses);
+  const ratio = taxableGrossForRatio > 0 && refTaxableForRatio > 0
+    ? Math.min(1, taxableGrossForRatio / Math.max(refTaxableForRatio, taxableGrossForRatio))
+    : 0;
+  const nonTaxableShare = nonTaxableBonus
+    + (refTaxableForRatio > 0 ? settings.nonTaxableMonthly * ratio : 0);
   const taxableForEmpIns = Math.max(0, gross - nonTaxableShare);
   const incomeTax = floorToTen(reference.incomeTax * ratio);
   const localIncomeTax = floorToTen(reference.localIncomeTax * ratio);
