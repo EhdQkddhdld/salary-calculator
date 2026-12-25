@@ -130,8 +130,8 @@ class Phase2PatchTest {
             hourlyWage = 15_000.0,
             useAutoInsurance = false,
             useSimplifiedTaxTable = false,
-            manualHealthInsurance = 5_000_000,
-            manualNationalPension = 5_000_000,
+            healthInsuranceBase = 5_000_000,
+            nationalPension = 5_000_000,
             employmentInsuranceRate = 0.009
         )
         val record = WorkRecord(
@@ -179,7 +179,7 @@ class Phase2PatchTest {
             earlyDeadlineMinute = 30
         )
         val raw = millis("2026-12-08", 9, 0)
-        assertEquals(raw, SalaryCalculator.snapClockInMillis(raw, settings, false))
+        assertEquals(raw, SalaryCalculator.snapClockInMillis(raw, false, settings))
     }
 
     @Test
