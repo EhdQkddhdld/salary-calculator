@@ -982,7 +982,7 @@ object SalaryCalculator {
         }
         val localIncomeTax = floorToTen(incomeTax * 0.1)
 
-        val totalDeduction = incomeTax +
+        val rawTotalDeduction = incomeTax +
             localIncomeTax +
             healthBase +
             healthLtc +
@@ -990,6 +990,7 @@ object SalaryCalculator {
             employmentInsurance +
             settings.unionFee +
             extraDeduction
+        val totalDeduction = if (fixedBaseTotal == 0L) minOf(grossPay, rawTotalDeduction) else rawTotalDeduction
 
         val netPay = grossPay - totalDeduction
 
