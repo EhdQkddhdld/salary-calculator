@@ -20,6 +20,7 @@ import com.google.android.gms.tasks.Tasks
 object WorkplaceGeofenceManager {
 
     private const val GEOFENCE_REQUEST_ID = "salary_calc_workplace_geofence"
+    private const val DWELL_LOITERING_DELAY_MS = 2 * 60_000
     private val mainHandler = Handler(Looper.getMainLooper())
     private var pendingSync: Task<Unit> = Tasks.forResult(Unit)
 
@@ -87,8 +88,12 @@ object WorkplaceGeofenceManager {
         return PendingIntent.getBroadcast(context, 2200, intent, flags)
     }
 
-    fun syncGeofence(context: Context, onDone: ((Boolean, String) -> Unit)? = null) {
-        enqueueSync(context, initialEnter = true, onlyIfNeeded = false, onDone = onDone)
+    fun syncGeofence(
+        context: Context,
+        initialEnter: Boolean = true,
+        onDone: ((Boolean, String) -> Unit)? = null
+    ) {
+        enqueueSync(context, initialEnter = initialEnter, onlyIfNeeded = false, onDone = onDone)
     }
 
     fun restoreGeofence(
@@ -128,6 +133,10 @@ object WorkplaceGeofenceManager {
 
         if (onlyIfNeeded && (!config.enabled || !config.hasWorkplace)) {
             onDone?.invoke(true, "위치 연동이 비활성화되었습니다.")
+            return Tasks.forResult(Unit)
+        }
+        if (onlyIfNeeded && existingIntent != null && store.hasRegisteredCurrentVersion()) {
+            onDone?.invoke(true, "회사 위치 감지(반경 ${config.radiusMeters}m)가 활성화되었습니다.")
             return Tasks.forResult(Unit)
         }
 
@@ -177,8 +186,11 @@ object WorkplaceGeofenceManager {
                 )
                 .setExpirationDuration(Geofence.NEVER_EXPIRE)
                 .setTransitionTypes(
-                    Geofence.GEOFENCE_TRANSITION_ENTER or Geofence.GEOFENCE_TRANSITION_EXIT
+                    Geofence.GEOFENCE_TRANSITION_ENTER or
+                        Geofence.GEOFENCE_TRANSITION_DWELL or
+                        Geofence.GEOFENCE_TRANSITION_EXIT
                 )
+                .setLoiteringDelay(DWELL_LOITERING_DELAY_MS)
                 .build()
 
             val request = GeofencingRequest.Builder()

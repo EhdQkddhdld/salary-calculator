@@ -167,6 +167,7 @@ export function SettingsView({
         | 'notifyOnAutoClockIn'
         | 'notifyOnExit'
         | 'skipLunchExit'
+        | 'skipWeekendAndHoliday'
         | 'ongoingWorkNotification'
       >
     >,
@@ -637,8 +638,15 @@ export function SettingsView({
                 />
                 <ToggleSwitch
                   inList
-                  label="점심시간(11:30~13:30) 외출 무시"
-                  description="점심 먹으러 나갔을 때 퇴근 알림이 울리지 않게 막아줘요"
+                  label="주말·공휴일 자동출근 안 함"
+                  description="토·일요일과 2026~2028년 법정 공휴일에는 자동 출근 및 도착 알림을 건너뛰어요"
+                  checked={locStatus.skipWeekendAndHoliday ?? true}
+                  onChange={(next) => patchLocation({ skipWeekendAndHoliday: next })}
+                />
+                <ToggleSwitch
+                  inList
+                  label={`점심시간(${String(s.lunchStartHour ?? 12).padStart(2, '0')}:${String(s.lunchStartMinute ?? 0).padStart(2, '0')}~${String(s.lunchEndHour ?? 13).padStart(2, '0')}:${String(s.lunchEndMinute ?? 0).padStart(2, '0')} ±30분) 외출 무시`}
+                  description="설정한 점심시간 전후 30분 외출 시 퇴근 알림이 울리지 않게 막아줘요"
                   checked={locStatus.skipLunchExit}
                   onChange={(next) => patchLocation({ skipLunchExit: next })}
                 />

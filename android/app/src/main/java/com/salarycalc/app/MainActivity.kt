@@ -61,6 +61,7 @@ class MainActivity : ComponentActivity() {
     private var isForeground = false
     private var promptInFlight = false
     private var webPageGeneration = 0
+    private var lastPushedStateUpdatedAt = -1L
     private var fileChooserCallback: ValueCallback<Array<Uri>>? = null
 
     private val fileChooserLauncher = registerForActivityResult(
@@ -100,7 +101,7 @@ class MainActivity : ComponentActivity() {
     private val widgetStateReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             if (intent?.action == SlimBarWidgetProvider.ACTION_STATE_CHANGED) {
-                pushNativeStateToWebView()
+                pushNativeStateToWebView(force = true)
             }
         }
     }
@@ -207,7 +208,7 @@ class MainActivity : ComponentActivity() {
                 override fun onPageFinished(view: WebView?, url: String?) {
                     super.onPageFinished(view, url)
                     pageReady = true
-                    pushNativeStateToWebView()
+                    pushNativeStateToWebView(force = true)
                     pushLocationStatusToWebView(locationStore.exportStatusJson())
                     showPendingClockOutPrompt()
                 }
@@ -312,7 +313,7 @@ class MainActivity : ComponentActivity() {
         if (intent.hasExtra(GeofenceBroadcastReceiver.EXTRA_SESSION_START_MILLIS)) {
             pendingClockOutIntent = intent
             if (pageReady) {
-                pushNativeStateToWebView()
+                pushNativeStateToWebView(force = true)
                 showPendingClockOutPrompt()
             }
         }
@@ -334,13 +335,8 @@ class MainActivity : ComponentActivity() {
         isForeground = true
         webView.onResume()
         SlimBarWidgetProvider.refreshAllWidgets(this)
-        WorkplaceGeofenceManager.restoreGeofence(this) {
-            if (!isDestroyed && pageReady) {
-                pushLocationStatusToWebView(locationStore.exportStatusJson())
-            }
-        }
         if (pageReady) {
-            pushNativeStateToWebView()
+            pushNativeStateToWebView(force = false)
             pushLocationStatusToWebView(locationStore.exportStatusJson())
             showPendingClockOutPrompt()
         }
@@ -418,8 +414,11 @@ class MainActivity : ComponentActivity() {
         webView.loadUrl(LOCAL_BUNDLE_URL)
     }
 
-    private fun pushNativeStateToWebView() {
+    private fun pushNativeStateToWebView(force: Boolean = false) {
         if (isDestroyed || isFinishing) return
+        val currentUpdatedAt = repository.loadUpdatedAtMillis()
+        if (!force && currentUpdatedAt <= lastPushedStateUpdatedAt) return
+        lastPushedStateUpdatedAt = currentUpdatedAt
         val stateJson = repository.exportFullStateJson()
         val quoted = JSONObject.quote(stateJson)
         val script = "window.__onNativeStateUpdated && window.__onNativeStateUpdated($quoted);"
