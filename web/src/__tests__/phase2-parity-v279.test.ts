@@ -122,8 +122,8 @@ describe('Phase 2 v2.7.9 parity & edge-case guards', () => {
       hourlyWage: 15_000,
       useAutoInsurance: false,
       useSimplifiedTaxTable: false,
-      manualHealthInsurance: 5_000_000,
-      manualNationalPension: 5_000_000,
+      healthInsuranceBase: 5_000_000,
+      nationalPension: 5_000_000,
       employmentInsuranceRate: 0.009,
     };
     const record: WorkRecord = {

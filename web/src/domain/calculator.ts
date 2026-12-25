@@ -1125,7 +1125,7 @@ export function calculatePeriodSummary(
     : floorToTen(taxableGross * settings.incomeTaxRate);
   const localIncomeTax = floorToTen(incomeTax * 0.1);
 
-  const totalDeduction =
+  const rawTotalDeduction =
     incomeTax +
     localIncomeTax +
     healthBase +
@@ -1134,6 +1134,7 @@ export function calculatePeriodSummary(
     employmentInsurance +
     settings.unionFee +
     extraDeduction;
+  const totalDeduction = fixedBaseTotal === 0 ? Math.min(grossPay, rawTotalDeduction) : rawTotalDeduction;
 
   const netPay = grossPay - totalDeduction;
 
