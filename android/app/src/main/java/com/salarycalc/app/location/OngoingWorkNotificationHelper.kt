@@ -57,6 +57,7 @@ object OngoingWorkNotificationHelper {
     }
 
     fun cancel(context: Context) = synchronized(syncLock) {
+        OngoingWorkTickerService.stop(context)
         val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return@synchronized
         nm.cancel(NOTIF_ID_ONGOING)
     }
@@ -76,8 +77,15 @@ object OngoingWorkNotificationHelper {
         )
         if (repost) {
             sync(context, snap)
-        } else if (suppressed) {
-            cancel(context)
+            OngoingWorkTickerService.sync(context, snap)
+            WidgetDataHelper.syncTickerAlarm(context, true, snap.active?.rawStartEpochMillis)
+        } else {
+            if (suppressed) {
+                cancel(context)
+            } else {
+                OngoingWorkTickerService.stop(context)
+            }
+            WidgetDataHelper.syncTickerAlarm(context, false, null)
         }
     }
 
@@ -107,15 +115,21 @@ object OngoingWorkNotificationHelper {
         enabledAndPermitted: Boolean
     ): Boolean = hasActiveShift && hasLive && enabledAndPermitted
 
-    fun sync(context: Context, snap: WidgetDisplaySnapshot) = synchronized(syncLock) {
-        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return@synchronized
-        val active = snap.active
-        val live = snap.live
-        if (active == null || live == null || !isEnabledAndPermitted(context) ||
-            isSuppressedByExitPrompt(context, active.rawStartEpochMillis)
-        ) {
-            nm.cancel(NOTIF_ID_ONGOING)
-            return@synchronized
+    internal fun buildMinimalStopNotification(context: Context): Notification {
+        ensureChannel(context)
+        return NotificationCompat.Builder(context, CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_app_launcher)
+            .setContentTitle("근무 상태 동기화 중")
+            .setSilent(true)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .build()
+    }
+
+    fun buildNotification(context: Context, snap: WidgetDisplaySnapshot): Notification? {
+        val active = snap.active ?: return null
+        snap.live ?: return null
+        if (!isEnabledAndPermitted(context) || isSuppressedByExitPrompt(context, active.rawStartEpochMillis)) {
+            return null
         }
 
         ensureChannel(context)
@@ -152,6 +166,17 @@ object OngoingWorkNotificationHelper {
         // setOngoing(true)는 FLAG_ONGOING_EVENT만 켠다. 모두 지우기에서도 남도록 FLAG_NO_CLEAR를 함께 켠다
         // (둘 다 유지). One UI가 그래도 지우면 위의 deleteIntent 리시버가 근무 중일 때만 다시 띄운다.
         notif.flags = notif.flags or Notification.FLAG_ONGOING_EVENT or Notification.FLAG_NO_CLEAR
+        return notif
+    }
+
+    fun sync(context: Context, snap: WidgetDisplaySnapshot) = synchronized(syncLock) {
+        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return@synchronized
+        val notif = buildNotification(context, snap)
+        if (notif == null) {
+            OngoingWorkTickerService.stop(context)
+            nm.cancel(NOTIF_ID_ONGOING)
+            return@synchronized
+        }
 
         try {
             nm.notify(NOTIF_ID_ONGOING, notif)

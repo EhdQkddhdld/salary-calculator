@@ -8,6 +8,7 @@ import com.salarycalc.app.data.SalaryRepository
 import com.salarycalc.app.location.LocationConfigStore
 import com.salarycalc.app.location.LocationNotificationHelper
 import com.salarycalc.app.location.OngoingWorkNotificationHelper
+import com.salarycalc.app.location.OngoingWorkTickerService
 
 /**
  * 상시표시 알림창 및 출퇴근 상태 동기화 브로드캐스트 리시버.
@@ -67,6 +68,7 @@ class SlimBarWidgetProvider : BroadcastReceiver() {
         fun refreshAllWidgets(context: Context) {
             val snap = WidgetDataHelper.computeSnapshot(context)
             OngoingWorkNotificationHelper.sync(context, snap)
+            OngoingWorkTickerService.sync(context, snap)
             WidgetDataHelper.syncTickerAlarm(context, snap.active != null, snap.active?.rawStartEpochMillis)
         }
     }
