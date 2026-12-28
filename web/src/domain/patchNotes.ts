@@ -1,8 +1,16 @@
-export const WEB_VERSION = '2.7.9';
+export const WEB_VERSION = '2.7.10';
 
 export const PATCH_HISTORY = [
   {
     version: WEB_VERSION,
+    title: '근무 중 상시표시 알림창 금액 실시간 갱신 안정화 (Android)',
+    items: [
+      '근무 중 경량 포그라운드 서비스(OngoingWorkTickerService)를 도입해 화면을 켜거나 잠금을 해제하는 즉시 상시알림 금액을 최신으로 갱신하고, 화면이 켜진 동안 15초마다 자동 업데이트해요.',
+      '화면이 꺼지면 갱신 타이머를 즉시 중지해 배터리 소모를 최소화하고, 백그라운드 폴백 알람도 절전(Doze) 대응(setAndAllowWhileIdle) 및 알림 재표시 시 알람 재예약으로 보강했어요.',
+    ],
+  },
+  {
+    version: '2.7.9',
     title: '계산 엔진 파리티·반차/시급 단독/비과세 보정 · 출퇴근 UX 안정화',
     items: [
       '휴게창 사용 시 오전/오후 휴게 15분 역행 점프, 시작=종료(12:00~12:00) 24시간 휴게 오판, 개별 기록 휴게시간 무시, 자정 걸친 휴게창을 TS/Kotlin 공통으로 수정했어요.',

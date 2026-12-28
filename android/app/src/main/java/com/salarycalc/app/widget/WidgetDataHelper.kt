@@ -235,7 +235,7 @@ object WidgetDataHelper {
         }
         try {
             val triggerAt = SystemClock.elapsedRealtime() + TICKER_INTERVAL_MS
-            am.set(AlarmManager.ELAPSED_REALTIME, triggerAt, pending)
+            am.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME, triggerAt, pending)
         } catch (_: Exception) {
             // ignore OS alarm restrictions safely
         }
