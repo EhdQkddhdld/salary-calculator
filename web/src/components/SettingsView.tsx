@@ -594,6 +594,29 @@ export function SettingsView({
                   patchLocation({ ongoingWorkNotification: next });
                 }}
               />
+              {locStatus.ongoingWorkNotification && locStatus.batteryOptimizationIgnored === false && (
+                <div className="border-t border-white/8 px-3 py-2.5 text-xs">
+                  <p className="app-help text-amber-200/90">
+                    자동 출근 뒤에도 고정알림 금액이 바로 올라가려면 배터리 사용량을{' '}
+                    <strong className="text-amber-100">제한 없음</strong>으로 바꿔 주세요.
+                  </p>
+                  {typeof window.SalaryNativeBridge?.openBatteryOptimizationSettings === 'function' && (
+                    <button
+                      id="btn-open-battery-settings"
+                      type="button"
+                      onClick={() => window.SalaryNativeBridge?.openBatteryOptimizationSettings?.()}
+                      className="mt-2 inline-flex min-h-9 items-center rounded-lg bg-amber-500/20 px-3 py-1.5 text-xs font-bold text-amber-200 ring-1 ring-amber-400/40 hover:bg-amber-500/30"
+                    >
+                      배터리 설정 열기
+                    </button>
+                  )}
+                </div>
+              )}
+              {locStatus.ongoingWorkNotification && locStatus.batteryOptimizationIgnored === true && (
+                <div className="border-t border-white/8 px-3 py-2 text-caption font-semibold text-emerald-300">
+                  배터리 제한 없음 적용됨 · 자동 출근 시에도 실시간 갱신
+                </div>
+              )}
             </div>
 
             {typeof window.SalaryNativeBridge?.saveAttendanceNotificationText === 'function' && (

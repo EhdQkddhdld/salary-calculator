@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
+import android.os.PowerManager
 import androidx.core.content.ContextCompat
 import com.salarycalc.app.BuildConfig
 import org.json.JSONObject
@@ -243,6 +244,15 @@ class LocationConfigStore(private val context: Context) {
         }
     }
 
+    fun isIgnoringBatteryOptimizations(): Boolean {
+        val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager ?: return false
+        return try {
+            pm.isIgnoringBatteryOptimizations(context.packageName)
+        } catch (_: Exception) {
+            false
+        }
+    }
+
     fun exportStatusJson(message: String? = null): String {
         val cfg = load()
         return JSONObject().apply {
@@ -263,6 +273,7 @@ class LocationConfigStore(private val context: Context) {
             put("fineGranted", hasFineLocationPermission())
             put("backgroundGranted", hasBackgroundLocationPermission())
             put("notificationGranted", hasNotificationPermission())
+            put("batteryOptimizationIgnored", isIgnoringBatteryOptimizations())
             put("geofenceRegistrationAt", prefs.getLong("geofence_registration_at", 0L))
             put("geofenceRegistrationMessage", prefs.getString("geofence_registration_message", null))
             put("geofenceTransitionAt", prefs.getLong("geofence_transition_at", 0L))

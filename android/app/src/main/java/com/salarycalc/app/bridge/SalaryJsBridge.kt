@@ -2,6 +2,8 @@ package com.salarycalc.app.bridge
 
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
 import android.webkit.JavascriptInterface
 import androidx.core.content.FileProvider
 import com.salarycalc.app.BuildConfig
@@ -233,6 +235,28 @@ class SalaryJsBridge(
     @JavascriptInterface
     fun requestLocationPermissions() {
         onRequestLocationPermissions()
+    }
+
+    @JavascriptInterface
+    fun openBatteryOptimizationSettings(): Boolean {
+        return try {
+            val intent = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(intent)
+            true
+        } catch (_: Exception) {
+            try {
+                val fallback = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                    data = Uri.fromParts("package", context.packageName, null)
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                context.startActivity(fallback)
+                true
+            } catch (_: Exception) {
+                false
+            }
+        }
     }
 
     @JavascriptInterface

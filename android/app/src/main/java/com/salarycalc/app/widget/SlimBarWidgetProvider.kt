@@ -69,7 +69,12 @@ class SlimBarWidgetProvider : BroadcastReceiver() {
             val snap = WidgetDataHelper.computeSnapshot(context)
             OngoingWorkNotificationHelper.sync(context, snap)
             OngoingWorkTickerService.sync(context, snap)
-            WidgetDataHelper.syncTickerAlarm(context, snap.active != null, snap.active?.rawStartEpochMillis)
+            WidgetDataHelper.syncTickerAlarm(
+                context,
+                snap.active != null,
+                snap.active?.rawStartEpochMillis,
+                snap.active?.recognizedStartEpochMillis
+            )
         }
     }
 }

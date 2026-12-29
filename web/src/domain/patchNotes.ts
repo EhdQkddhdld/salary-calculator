@@ -1,8 +1,17 @@
-export const WEB_VERSION = '2.7.10';
+export const WEB_VERSION = '2.7.11';
 
 export const PATCH_HISTORY = [
   {
     version: WEB_VERSION,
+    title: '지오펜스 자동 출근 뒤 고정알림 금액 멈춤 해결 · 배터리 설정 안내',
+    items: [
+      '백그라운드 자동 출근 뒤에도 출근 대기 → 근무 중 전환 정각(예: 07:30)에 정확히 갱신되도록 웨이크업 알람(ELAPSED_REALTIME_WAKEUP + 정확 알람 폴백)으로 강화했어요.',
+      '프로세스 레벨(SalaryApp) 화면 켜짐·잠금해제 보조 리시버를 추가해, 백그라운드 서비스 제한 환경에서도 화면을 켜면 즉시 금액을 동기화해요.',
+      '설정의 근무 중 상시표시 알림창 아래에 배터리 제한 없음 상태 표시와 배터리 설정 바로가기 버튼을 추가했어요.',
+    ],
+  },
+  {
+    version: '2.7.10',
     title: '근무 중 상시표시 알림창 금액 실시간 갱신 안정화 (Android)',
     items: [
       '근무 중 경량 포그라운드 서비스(OngoingWorkTickerService)를 도입해 화면을 켜거나 잠금을 해제하는 즉시 상시알림 금액을 최신으로 갱신하고, 화면이 켜진 동안 15초마다 자동 업데이트해요.',
