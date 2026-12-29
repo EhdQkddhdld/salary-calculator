@@ -78,7 +78,12 @@ object OngoingWorkNotificationHelper {
         if (repost) {
             sync(context, snap)
             OngoingWorkTickerService.sync(context, snap)
-            WidgetDataHelper.syncTickerAlarm(context, true, snap.active?.rawStartEpochMillis)
+            WidgetDataHelper.syncTickerAlarm(
+                context,
+                true,
+                snap.active?.rawStartEpochMillis,
+                snap.active?.recognizedStartEpochMillis
+            )
         } else {
             if (suppressed) {
                 cancel(context)

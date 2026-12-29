@@ -30,6 +30,7 @@ export interface LocationBridgeStatus {
   fineGranted: boolean;
   backgroundGranted: boolean;
   notificationGranted: boolean;
+  batteryOptimizationIgnored?: boolean;
   message?: string;
   workplaceCheckMessage?: string;
   geofenceRegistrationAt?: number;
@@ -59,6 +60,7 @@ export interface SalaryNativeBridgeApi {
   saveLocationConfig?(json: string): boolean;
   suppressAutoClockInForDate?(isoDate: string): boolean;
   requestLocationPermissions?(): void;
+  openBatteryOptimizationSettings?(): boolean;
   captureCurrentLocationAsWorkplace?(): void;
   checkWorkplaceDistance?(): void;
   getAttendanceNotificationText?(): string;
@@ -564,6 +566,10 @@ export function parseLocationBridgeStatus(json: string): LocationBridgeStatus | 
       fineGranted: toBool(o.fineGranted, false),
       backgroundGranted: toBool(o.backgroundGranted, false),
       notificationGranted: toBool(o.notificationGranted, false),
+      batteryOptimizationIgnored:
+        typeof o.batteryOptimizationIgnored === 'boolean'
+          ? o.batteryOptimizationIgnored
+          : undefined,
       message: typeof o.message === 'string' && o.message ? o.message : undefined,
       workplaceCheckMessage:
         typeof o.workplaceCheckMessage === 'string' ? o.workplaceCheckMessage : undefined,

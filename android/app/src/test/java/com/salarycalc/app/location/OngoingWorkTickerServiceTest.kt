@@ -1,5 +1,6 @@
 package com.salarycalc.app.location
 
+import com.salarycalc.app.widget.WidgetDataHelper
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -48,5 +49,37 @@ class OngoingWorkTickerServiceTest {
                 }
             }
         }
+    }
+
+    @Test
+    fun nextTickerDelay_clampsToRecognizedStartBoundaryWhenPending() {
+        val start = 1_700_000_000_000L
+        // 출근 20초 전 → 60초 전체가 아닌 20.5초 뒤에 깨어나야 한다
+        assertEquals(
+            20_500L,
+            WidgetDataHelper.computeNextTickerDelayMillis(
+                nowMillis = start - 20_000L,
+                recognizedStartEpochMillis = start,
+                intervalMs = 60_000L
+            )
+        )
+        // 출근 5분 전 → 기본 60초 주기 유지
+        assertEquals(
+            60_000L,
+            WidgetDataHelper.computeNextTickerDelayMillis(
+                nowMillis = start - 300_000L,
+                recognizedStartEpochMillis = start,
+                intervalMs = 60_000L
+            )
+        )
+        // 이미 근무 시작 이후 → 기본 60초 주기 유지
+        assertEquals(
+            60_000L,
+            WidgetDataHelper.computeNextTickerDelayMillis(
+                nowMillis = start + 10_000L,
+                recognizedStartEpochMillis = start,
+                intervalMs = 60_000L
+            )
+        )
     }
 }

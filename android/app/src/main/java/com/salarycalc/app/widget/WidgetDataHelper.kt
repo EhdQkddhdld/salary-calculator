@@ -5,6 +5,7 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.os.SystemClock
 import com.salarycalc.app.MainActivity
 import com.salarycalc.app.data.ActiveSession
@@ -215,10 +216,28 @@ object WidgetDataHelper {
         return activeSessionStartMillis == null || promptSessionStartMillis == activeSessionStartMillis
     }
 
+    /**
+     * 다음 갱신 알람까지의 지연(ms)을 계산한다.
+     * 출근 대기 구간(now < recognizedStart)에서는 정규 출근 시작 정각(+0.5초 버퍼)을 넘기지 않도록
+     * 남은 시간과 기본 1분 주기 중 더 짧은 값을 사용한다.
+     */
+    internal fun computeNextTickerDelayMillis(
+        nowMillis: Long,
+        recognizedStartEpochMillis: Long?,
+        intervalMs: Long = TICKER_INTERVAL_MS
+    ): Long {
+        if (recognizedStartEpochMillis != null && recognizedStartEpochMillis > nowMillis) {
+            val untilStart = (recognizedStartEpochMillis - nowMillis) + 500L
+            return minOf(intervalMs, untilStart).coerceAtLeast(1_000L)
+        }
+        return intervalMs
+    }
+
     fun syncTickerAlarm(
         context: Context,
         isWorking: Boolean,
-        activeSessionStartMillis: Long? = null
+        activeSessionStartMillis: Long? = null,
+        recognizedStartEpochMillis: Long? = null
     ) {
         val am = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
         val pending = refreshPendingIntent(context, REQ_TICKER_ALARM)
@@ -234,10 +253,24 @@ object WidgetDataHelper {
             return
         }
         try {
-            val triggerAt = SystemClock.elapsedRealtime() + TICKER_INTERVAL_MS
-            am.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME, triggerAt, pending)
+            val delayMs = computeNextTickerDelayMillis(
+                nowMillis = System.currentTimeMillis(),
+                recognizedStartEpochMillis = recognizedStartEpochMillis
+            )
+            val triggerAt = SystemClock.elapsedRealtime() + delayMs
+            val canExact = Build.VERSION.SDK_INT < Build.VERSION_CODES.S || am.canScheduleExactAlarms()
+            if (canExact) {
+                am.setExactAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, triggerAt, pending)
+            } else {
+                am.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, triggerAt, pending)
+            }
         } catch (_: Exception) {
-            // ignore OS alarm restrictions safely
+            try {
+                val triggerAt = SystemClock.elapsedRealtime() + TICKER_INTERVAL_MS
+                am.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, triggerAt, pending)
+            } catch (_: Exception) {
+                // ignore OS alarm restrictions safely
+            }
         }
     }
 }
